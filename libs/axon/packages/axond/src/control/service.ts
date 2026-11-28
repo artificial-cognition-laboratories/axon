@@ -7,6 +7,7 @@ import type { ModelsT } from "../models/index"
 import type { NetT } from "../net/index"
 import type { RemoteServerT } from "./remote/index"
 import type { ScheduleT } from "../schedule/index"
+import type { ControlsT } from "../controls/index"
 import type { DaemonPaths } from "../../types/index"
 import type { LifecycleT } from "./lifecycle"
 import type { ServerT } from "./server"
@@ -21,6 +22,8 @@ type ServiceOpts = {
     server: ServerT
     machine: MachineT
     schedule: ScheduleT
+    /** Control workspaces, kept live while the daemon serves. */
+    controls: ControlsT
     models: ModelsT
     dictation: DictationT
     agents: AgentsT
@@ -85,6 +88,7 @@ export function Service(opts: ServiceOpts) {
         // holding an Axond() to read paths must not start a timer.
         opts.machine.start()
         opts.schedule.start()
+        opts.controls.start()
         // What is on disk, read once at start rather than per render —
         // see Models.state(). Not awaited: a model store that cannot be
         // read must not keep the daemon (and every agent) from starting.
@@ -146,6 +150,7 @@ export function Service(opts: ServiceOpts) {
         await opts.models.dispose()
         opts.machine.stop()
         opts.schedule.stop()
+        opts.controls.stop()
         /*
          * Release the MICROPHONE before anything else goes.
          *

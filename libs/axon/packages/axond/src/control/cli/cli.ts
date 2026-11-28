@@ -6,6 +6,7 @@ import { Lifetime } from "./lifetime"
 import { MachineCommands } from "./machine"
 import { CatalogCommands } from "./catalog"
 import { JobCommands } from "./jobs"
+import { ControlCommands } from "./controls"
 import { ModelCommands } from "./models"
 import { PreferenceCommands } from "./preferences"
 import { DictationCommands } from "./dictation"
@@ -21,6 +22,7 @@ export function Cli(opts: { axond: AxondT }) {
     const machine = MachineCommands({ axond: opts.axond, renderer: renderer, format: format, client: client })
     const catalog = CatalogCommands({ axond: opts.axond, renderer: renderer, format: format, client: client })
     const jobs = JobCommands({ axond: opts.axond, renderer: renderer, format: format, client: client })
+    const controls = ControlCommands({ axond: opts.axond, renderer: renderer, format: format, client: client })
     const models = ModelCommands({ axond: opts.axond, renderer: renderer, format: format, client: client })
     const preferences = PreferenceCommands({ axond: opts.axond, renderer: renderer, format: format, client: client })
     const dictation = DictationCommands({ axond: opts.axond, renderer: renderer, format: format, client: client })
@@ -59,6 +61,14 @@ export function Cli(opts: { axond: AxondT }) {
         jobDone: jobs.jobDone,
         jobCancel: jobs.jobCancel,
         jobRetry: jobs.jobRetry,
+        controlPlan: controls.controlPlan,
+        controlApply: controls.controlApply,
+        controlStart: controls.controlStart,
+        controlSettled: controls.controlSettled,
+        controlSet: controls.controlSet,
+        controlReport: controls.controlReport,
+        controlVital: controls.controlVital,
+        controlEvent: controls.controlEvent,
         models: models.models,
         fetch: models.fetch,
         download: models.download,

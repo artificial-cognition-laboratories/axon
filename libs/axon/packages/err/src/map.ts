@@ -2866,6 +2866,48 @@ export const errorMap = {
         expected: true,
     },
 
+    CONTROL_NOT_FOUND: {
+        code: "AX-CTL-001",
+        title: "No Such Control",
+        description: "No readable control file under .agents/control matches. `axon control plan` lists the controls and says why any file can't be read.",
+        source: "cli",
+        severity: "degraded",
+        expected: true,
+    },
+
+    CONTROL_NOT_APPLIED: {
+        code: "AX-CTL-002",
+        title: "Control Not Applied Yet",
+        description: "The control file exists but has no job yet. Run `axon control apply` first.",
+        source: "cli",
+        severity: "degraded",
+        expected: true,
+    },
+    CONTROL_NOT_RUNNING: {
+        code: "AX-CTL-003",
+        title: "No Control Run Going",
+        description: "Only a control's own run, while it runs, may write its state or report. It names itself through AXON_CONTROL and AXON_RUN, or --run <job>:<run>.",
+        source: "cli",
+        severity: "degraded",
+        expected: true,
+    },
+    CONTROL_BAD_STATE: {
+        code: "AX-CTL-004",
+        title: "Control State Refused",
+        description: "The value doesn't match the state the control declares in defineControl, or a report came before every field was set. The detail says which field and why.",
+        source: "cli",
+        severity: "degraded",
+        expected: true,
+    },
+    DASHBOARD_INVALID: {
+        code: "AX-CTL-005",
+        title: "Dashboard Refused",
+        description: "A dashboard file, a panel's query or an event doesn't fit its shape. The detail names the panel and field.",
+        source: "cli",
+        severity: "degraded",
+        expected: true,
+    },
+
     JOB_REF_AMBIGUOUS: {
         code: "AX-JOB-002",
         title: "That Job Reference Matches Several",

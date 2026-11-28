@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { RepositoryJobs } from "../../src/jobs/repository"
@@ -19,11 +20,23 @@ async function store() {
 const human = { kind: "human" as const, account: "cody@example.com" }
 
 describe("repository jobs", () => {
-    test("stores the event stream under the repository's .agents/work directory", async () => {
+    test("carries an older .agents/work across once, and keeps .axon out of git", async () => {
+        const workspace = await mkdtemp(join(tmpdir(), "axon-carry-"))
+        roots.push(workspace)
+        await mkdir(join(workspace, ".agents", "work"), { recursive: true })
+        await writeFile(join(workspace, ".agents", "work", "old.jsonl"), "")
+        const jobs = RepositoryJobs({ workspace: workspace })
+        expect(jobs.root).toBe(join(workspace, ".axon", "work"))
+        expect(existsSync(join(workspace, ".axon", "work", "old.jsonl"))).toBe(true)
+        expect(existsSync(join(workspace, ".agents", "work"))).toBe(false)
+        expect(await readFile(join(workspace, ".axon", ".gitignore"), "utf8")).toBe("*\n")
+    })
+
+    test("stores the event stream under the repository's .axon/work directory", async () => {
         const jobs = await store()
         const job = await jobs.create({ brief: "Repair the deployment check", by: human })
 
-        expect(jobs.root).toEndWith(".agents/work")
+        expect(jobs.root).toEndWith(".axon/work")
         expect(job.brief).toBe("Repair the deployment check")
         expect(await readFile(join(jobs.root, `${job.id}.jsonl`), "utf8")).toContain('"kind":"created"')
     })
@@ -94,7 +107,7 @@ describe("repository jobs", () => {
         await work.jobs.create({ brief: "Triage test failures", by: human })
 
         expect(workspaces.list()).toEqual([workspace])
-        expect(await readFile(join(workspace, ".agents", "work", `${work.jobs.list()[0]!.id}.jsonl`), "utf8")).toContain("Triage test failures")
+        expect(await readFile(join(workspace, ".axon", "work", `${work.jobs.list()[0]!.id}.jsonl`), "utf8")).toContain("Triage test failures")
     })
 
     test("the daemon CLI writes a job into the caller's repository", async () => {
@@ -107,7 +120,7 @@ describe("repository jobs", () => {
 
         const entries = await new Response(await cli.jobs(workspace, true, true)).json() as { jobs: Array<{ id: string }> }
         expect(entries.jobs).toHaveLength(1)
-        expect(await readFile(join(workspace, ".agents", "work", `${entries.jobs[0]!.id}.jsonl`), "utf8")).toContain("Repair the release pipeline")
+        expect(await readFile(join(workspace, ".axon", "work", `${entries.jobs[0]!.id}.jsonl`), "utf8")).toContain("Repair the release pipeline")
     })
 
     describe("the log as a record", () => {
@@ -180,7 +193,7 @@ describe("repository jobs", () => {
 
         test("an old entry with no type or name still reads", async () => {
             const { commands, workspace, id } = await cli()
-            const file = join(workspace, ".agents", "work", `${id}.jsonl`)
+            const file = join(workspace, ".axon", "work", `${id}.jsonl`)
             await Bun.write(file, (await readFile(file, "utf8")) + JSON.stringify({ kind: "said", at: new Date().toISOString(), by: { kind: "agent", session: "anonymous" }, text: "legacy" }) + "\n")
             expect(await commands.job(workspace, id)).toContain("#1  agent  legacy")
         })

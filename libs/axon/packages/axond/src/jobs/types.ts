@@ -305,7 +305,7 @@ export type Job = {
     id: string
     /** Short, human-typeable — what `axon job show 9c533cee` takes. */
     ref: string
-    /** Repository that owns this work and its `.agents/work` event stream. */
+    /** Repository that owns this work and its `.axon/work` event stream. */
     workspace: string
     title: string
     /** Current folded brief. The original is retained in the created event. */

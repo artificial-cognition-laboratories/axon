@@ -37,6 +37,7 @@
         "@arcforge/link": "workspace:*",
         "@arcforge/platform": "workspace:*",
         "@arcforge/types": "workspace:*",
+        "@arcforge/vstr": "workspace:*",
         "@huggingface/transformers": "^4.2.0",
         "sharp": "^0.34.5"
     },

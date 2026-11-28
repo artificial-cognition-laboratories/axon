@@ -1,4 +1,4 @@
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import type { AxonEngineRequest, AxonEngineRawEvent, EngineCapability } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
 import { Attach, Boot, Caller, daemonPaths, Dispatch, distribution, Lifecycle, Preferences, profileRoot, Remote, RemoteServer, Server, Service, Tunnel } from "./control/index"
@@ -9,6 +9,10 @@ import { Models, Runtimes } from "./models/index"
 import { Jobs, Runner, Workspaces, type Job } from "./jobs/index"
 import { Embark, Launcher } from "./launcher/index"
 import { Schedule } from "./schedule/index"
+import { Controls } from "./controls/index"
+import { Vitals } from "./vitals/index"
+import { Dashboards } from "./dashboards/index"
+import { Events } from "./events/index"
 import { Dictation } from "./dictation/index"
 import { LAB_IDS, Labs, type LabState } from "./labs/index"
 import type { DaemonPaths } from "../types/index"
@@ -284,6 +288,26 @@ export function Axond(opts: AxondOpts = {}) {
     })
 
     const schedule = Schedule({ root: paths.root })
+    /** A workspace's standard measurements: written by its controls' runs, read by every view. */
+    const vitals = Vitals()
+    /** A workspace's `.agents/control` files, kept as its scheduled jobs. */
+    const controls = Controls({
+        workspaces: workspaces,
+        runner: runner,
+        owner: () => credential.actor(),
+        logs: join(paths.root, "controls"),
+        // The CLI that started this daemon, so a run calls back on the same
+        // build: an older `axon` on PATH may not know `control set`.
+        cli: process.env.AXON_CLI ?? "axon",
+        vitals: vitals,
+        machineId: () => machine.identity.current().id,
+    })
+    /** A workspace's chart pages, and the events (deploys, releases) they mark. */
+    const dashboards = Dashboards({
+        vitals: vitals,
+        events: Events(),
+        controls: { lines: workspace => controls.overview(workspace).controls, runs: workspace => controls.runs(workspace) },
+    })
 
     /**
      * Speak, and the words are typed where the cursor is.
@@ -336,6 +360,11 @@ export function Axond(opts: AxondOpts = {}) {
             models: models,
             jobs: jobs,
             schedule: schedule,
+            controls: controls,
+            // Read-only over the socket: a measurement is written only by a
+            // control's own run, through controls.vital, which checks who.
+            vitals: { list: (workspace: string) => vitals.list(resolve(workspace)) },
+            dashboards: dashboards,
             dictation: dictation,
             labs: labs.all,
             /** An agent sent into a world, owned by the daemon: the world made ready, then the agent booted into it. */
@@ -373,6 +402,7 @@ export function Axond(opts: AxondOpts = {}) {
         server: server,
         machine: machine,
         schedule: schedule,
+        controls: controls,
         models: models,
         dictation: dictation,
         agents: agents,
@@ -397,6 +427,7 @@ export function Axond(opts: AxondOpts = {}) {
         jobs: jobs,
         workspaces: workspaces,
         schedule: schedule,
+        controls: controls,
         dictation: dictation,
         labs: labs,
         embark: embark.run,

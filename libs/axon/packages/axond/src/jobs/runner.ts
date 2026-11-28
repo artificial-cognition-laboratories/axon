@@ -22,8 +22,11 @@ export function Runner(opts: RunnerOpts) {
          * is background work by definition — waiting here would tie its
          * lifetime to whatever called `create`, which is the property jobs
          * exist to remove. The answer arrives on the job's log.
+         *
+         * `said` replaces the instruction derived from the job, for a caller
+         * that renders its own (a control's template, rendered at run time).
          */
-        async start(job: Job): Promise<{ session: string }> {
+        async start(job: Job, said?: string): Promise<{ session: string }> {
             const run = job.run
             if (run === null) throw new Error(`job ${job.ref} has no claimed run to start`)
 
@@ -53,7 +56,7 @@ export function Runner(opts: RunnerOpts) {
             void agent.link
                 .request({
                     type: "cognet:stimulus:text",
-                    data: { content: instruction(job), channel: "axon-job" },
+                    data: { content: said ?? instruction(job), channel: "axon-job" },
                 } as never)
                 .then((answer: unknown) => {
                     opts.report.finish(job.id, run.id, summaryOf(answer))

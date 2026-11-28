@@ -11,6 +11,9 @@ import type { MachineEntry, NetState } from "./net/index"
 import type { DaemonPaths, DaemonStatus } from "../types/index"
 // The lab contract, not the labs: a client of the daemon must never load what runs a world (and its native image codec).
 import { LabsClient } from "./labs/contract/index"
+import type { Overview, Plan, Started, State, Stored } from "./controls/index"
+import type { Point, VitalView } from "./vitals/index"
+import type { Dashboard, Result } from "./dashboards/index"
 import type { AgentSchedule, CreateSchedule, ScheduleState, UpdateSchedule, ScheduleResult } from "./schedule/schedule"
 import type { DictationState, Dictated } from "./dictation/dictation"
 import type { Embarked } from "./launcher/embark"
@@ -286,6 +289,31 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             pause: (id: string) => call(["schedule", "pause"], id) as Promise<AgentSchedule>,
             resume: (id: string) => call(["schedule", "resume"], id) as Promise<AgentSchedule>,
             runNow: (id: string) => call(["schedule", "runNow"], id) as Promise<ScheduleResult>,
+        },
+        /** A workspace's control files against its jobs: what differs, and making it so. */
+        controls: {
+            plan: (workspace: string) => call(["controls", "plan"], workspace) as Promise<Plan>,
+            apply: (input: { workspace: string; by: Actor }) => call(["controls", "apply"], input) as Promise<Plan>,
+            run: (input: { workspace: string; control: string }) => call(["controls", "run"], input) as Promise<Started>,
+            set: (input: { workspace: string; control: string; run: string; pairs: string[] }) => call(["controls", "set"], input) as Promise<State>,
+            report: (input: { workspace: string; control: string; run: string; status: string; headline: string }) => call(["controls", "report"], input) as Promise<Stored>,
+            vital: (input: { workspace: string; control: string; run: string; name: string; value: string; pairs: string[] }) => call(["controls", "vital"], input) as Promise<Point>,
+            overview: (workspace: string) => call(["controls", "overview"], workspace) as Promise<Overview>,
+        },
+
+        /** A workspace's chart pages (`.agents/dashboards/*.json`), their panels' queries, and its events. */
+        dashboards: {
+            list: (workspace: string) => call(["dashboards", "list"], workspace) as Promise<string[]>,
+            open: (input: { workspace: string; name: string }) => call(["dashboards", "open"], input) as Promise<Dashboard>,
+            save: (input: { workspace: string; name: string; dashboard: Dashboard }) => call(["dashboards", "save"], input) as Promise<Dashboard>,
+            query: (input: { workspace: string; query: unknown }) => call(["dashboards", "query"], input) as Promise<Result>,
+            event: (input: { workspace: string; kind: string; label: string; by: string }) => call(["dashboards", "event"], input) as Promise<void>,
+            kinds: (workspace: string) => call(["dashboards", "kinds"], workspace) as Promise<string[]>,
+        },
+
+        /** A workspace's standard measurements, latest and trend, rolled up over its folders. */
+        vitals: {
+            list: (workspace: string) => call(["vitals", "list"], workspace) as Promise<VitalView[]>,
         },
 
         /**

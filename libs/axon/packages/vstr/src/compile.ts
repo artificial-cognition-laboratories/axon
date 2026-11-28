@@ -1,4 +1,4 @@
-import { readFileSync } from "fs"
+import { readFileSync, statSync } from "fs"
 import { resolve, dirname } from "path"
 import { parse, compileScript, compileTemplate, type SFCDescriptor } from "@vue/compiler-sfc"
 import * as vueRuntimeCore from "@vue/runtime-core"
@@ -6,8 +6,16 @@ import * as vue from "vue"
 import * as serverRenderer from "@vue/server-renderer"
 import ts from "typescript"
 
-/** Cache compiled component definitions by absolute file path + context fingerprint */
-const componentCache = new Map<string, any>()
+/**
+ * The last compile of each file, kept while nothing it was built from changes.
+ *
+ * A compile bakes the context's VALUES into the component (closure consts),
+ * so it's reused only for the same file on disk and the very same context
+ * values. Keying on the names and types alone, as before, replayed the first
+ * call's values forever and never saw an edited file.
+ */
+type Compiled = { stamp: string; values: unknown[]; component: any }
+const componentCache = new Map<string, Compiled>()
 
 export function clearCache(): void {
     componentCache.clear()
@@ -24,15 +32,16 @@ export async function compileFile(
     context: Record<string, unknown>,
     globalComponents: Record<string, any> = {}
 ): Promise<any> {
-    const cacheKey = useCache ? `${absPath}::${contextFingerprint(context)}` : null
-    if (cacheKey && componentCache.has(cacheKey)) {
-        return componentCache.get(cacheKey)!
-    }
+    const stat = statSync(absPath)
+    const stamp = `${stat.mtimeMs}:${stat.size}:${Object.keys(context).sort().join(",")}`
+    const values = Object.keys(context).sort().map(key => context[key])
+    const cached = useCache ? componentCache.get(absPath) : undefined
+    if (cached && cached.stamp === stamp && cached.values.every((value, i) => value === values[i])) return cached.component
 
     const source = readFileSync(absPath, "utf-8")
     const component = await compileSource(source, absPath, useCache, context, globalComponents)
 
-    if (cacheKey) componentCache.set(cacheKey, component)
+    if (useCache) componentCache.set(absPath, { stamp: stamp, values: values, component: component })
     return component
 }
 
@@ -349,12 +358,4 @@ async function stripTypes(code: string): Promise<string> {
     return ts.transpileModule(code, {
         compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext },
     }).outputText
-}
-
-/** Fingerprint context by key names + value types — sufficient for cache isolation */
-function contextFingerprint(context: Record<string, unknown>): string {
-    return Object.keys(context)
-        .sort()
-        .map(k => `${k}:${typeof context[k]}`)
-        .join(",")
 }

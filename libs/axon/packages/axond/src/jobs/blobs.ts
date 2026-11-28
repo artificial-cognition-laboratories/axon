@@ -5,7 +5,7 @@ import { err } from "@arcforge/err"
 import type { Attachment } from "./types"
 
 type BlobsOpts = {
-    /** Where blobs live. Sits beside the logs, under `.agents/work`. */
+    /** Where blobs live. Sits beside the logs, under `.axon/work`. */
     root: string
 }
 
