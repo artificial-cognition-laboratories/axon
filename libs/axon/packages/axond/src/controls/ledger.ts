@@ -5,7 +5,8 @@ import { terminal } from "../jobs/fold"
 import type { Point, VitalName, VitalsT } from "../vitals/index"
 import { scan, type Control, type Scanned } from "./scan"
 import { shape, STATUSES, type Shape, type State, type Status } from "./shape"
-import { store, type Stored } from "./store"
+import { HISTORY, store, type Stored } from "./store"
+import { brief, writeBrief } from "./brief"
 import { today, writeToday, type Entry } from "./today"
 
 type LedgerOpts = {
@@ -97,7 +98,10 @@ export function Ledger(opts: LedgerOpts) {
             if (missing.length) bad(`set ${missing.join(", ")} first (\`axon control set ${missing.map(key => `${key}=…`).join(" ")}\`)`, input)
             const unmeasured = at.vitals.filter(name => opts.vitals.latest(at.workspace, name)?.run !== input.run)
             if (unmeasured.length) bad(`measure ${unmeasured.join(", ")} first (\`axon vital ${unmeasured[0]} <value> [path=value…]\`)`, input)
-            const stored: Stored = { ...at.stored, report: { status: input.status as Status, headline: input.headline.trim(), run: input.run, at: new Date().toISOString() } }
+            const report = { status: input.status as Status, headline: input.headline.trim(), run: input.run, at: new Date().toISOString() }
+            // A second report from the same run replaces its first.
+            const history = [...at.stored.history.filter(entry => entry.run !== input.run), report].slice(-HISTORY)
+            const stored: Stored = { ...at.stored, report: report, history: history }
             store.write(at.workspace, at.id, stored)
             return stored
         },
@@ -107,11 +111,13 @@ export function Ledger(opts: LedgerOpts) {
             return store.read(workspace, id).report?.run === run
         },
 
-        /** Rebuild today.md from the folder, the state files and the job log. */
+        /** Rebuild today.md and AGENTS.md's brief from the folder, the state files and the job log. */
         refresh(workspace: string): void {
             const root = resolve(workspace)
             const { entries, scanned } = standing(root)
-            writeToday(root, today({ entries: entries, invalid: scanned.invalid, vitals: opts.vitals.list(root), now: new Date() }))
+            const now = new Date()
+            writeToday(root, today({ entries: entries, invalid: scanned.invalid, vitals: opts.vitals.list(root), now: now }))
+            writeBrief(root, brief({ entries: entries, invalid: scanned.invalid, now: now }))
         },
 
         /** Every control with its job and stored state, and the scan they came from. */

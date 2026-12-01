@@ -50,6 +50,7 @@ describe("control plan", () => {
     const control = (enabled: boolean): Control => ({
         id: "control-ci",
         path: ".agents/control/ci.vue",
+        route: "ci",
         meta: { name: "ci", cron: "0 2 * * *", enabled: enabled, runtime: "claude", description: null, timeout: 360, state: {}, vitals: [] },
     })
     const job = (id: string, paused: boolean): Job => ({ id: id, title: "ci", brief: "", schedule: { every: "0 2 * * *", paused: paused }, run: null } as unknown as Job)
@@ -92,7 +93,7 @@ describe("control state", () => {
     })
 
     test("today.md shows a failure over the last good report", () => {
-        const stored = { state: { errors: 0 }, report: { status: "holds" as const, headline: "clean", run: "r1", at: "2026-11-28T09:00:00Z" } }
+        const stored = { state: { errors: 0 }, report: { status: "holds" as const, headline: "clean", run: "r1", at: "2026-11-28T09:00:00Z" }, history: [] }
         const failed = { id: "control-ci", runs: [{ id: "r2", status: "failed", reason: "ended without `axon control report`", claimedAt: "2026-11-28T10:00:00Z", finishedAt: "2026-11-28T10:01:00Z" }] } as unknown as Job
         const page = today({ entries: [{ name: "ci", path: ".agents/control/ci.vue", enabled: true, job: failed, stored: stored }], invalid: [], vitals: [], now: new Date() })
         expect(page).toContain("| ✗ | ci | failed | ended without `axon control report`")

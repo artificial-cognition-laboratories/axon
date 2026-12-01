@@ -78,6 +78,7 @@ function closing(control: Control, command: string, flag: string): string {
         "---",
         "",
         "You are one run of a control loop, started on a schedule with no one watching.",
+        `You have ${duration(control.meta.timeout)} before the run is stopped: plan the work to fit, and report before then.`,
         "",
     ]
     if (fields.length) {
@@ -104,7 +105,18 @@ function closing(control: Control, command: string, flag: string): string {
         "",
         `    ${command} report${flag} holds "Typecheck clean, 0 errors"`,
         "",
-        "A run that ends without reporting is recorded as failed. After reporting, end with a short final message: what you did, and anything that needs a person.",
+        "A run that ends without reporting is recorded as failed.",
+        "",
+        "After reporting, end with your account of this session: a paragraph or two, in the first person, plain prose.",
+        "What you did, what went smoothly, what's broken or left undone and why, and anything that needs a person.",
+        "It goes into the repo's AGENTS.md as this control's latest word, read by every agent working there:",
+        "write it for them, and lead with what they'd need to know.",
     )
     return lines.join("\n")
+}
+
+/** `5 hours`, `90 minutes`: the timeout as a person says it, so it can't be read as seconds. */
+function duration(minutes: number): string {
+    if (minutes % 60 === 0) return minutes === 60 ? "1 hour" : `${minutes / 60} hours`
+    return `${minutes} minutes`
 }

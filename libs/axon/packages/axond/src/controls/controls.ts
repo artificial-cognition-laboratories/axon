@@ -15,7 +15,7 @@ import { overview, type Overview } from "./overview"
 import { recover } from "./recover"
 import { render } from "./render"
 import { Runtimes } from "./runtimes"
-import { CONTROL_DIR, CONTROL_PREFIX, scan } from "./scan"
+import { CONTROL_DIR, CONTROL_PREFIX, routeTo, scan } from "./scan"
 import type { State } from "./shape"
 import { store, type Stored } from "./store"
 
@@ -182,9 +182,9 @@ export function Controls(opts: ControlsOpts) {
             const root = resolve(input.workspace)
             frame(root)
             const scanning = performance.now()
-            const wanted = input.control.replace(/\\/g, "/").replace(/^\.\//, "")
-            const found = scan(root).controls.find(c => c.id === wanted || c.path === wanted || c.path === join(CONTROL_DIR, wanted).replace(/\\/g, "/") || c.path.endsWith(`/${wanted}`) || c.path.endsWith(`/${wanted}.vue`) || c.meta.name === wanted)
-            if (!found) throw err("CONTROL_NOT_FOUND", { detail: `no readable control matches ${input.control}: \`axon control plan\` lists them`, context: { control: input.control } })
+            const routed = routeTo(scan(root).controls, input.control)
+            if (!routed.ok) throw err("CONTROL_NOT_FOUND", { detail: routed.reason, context: { control: input.control } })
+            const found = routed.control
             const jobs = work(root).jobs
             if (!jobs.at(found.id)) throw err("CONTROL_NOT_APPLIED", { detail: `${found.path} has no job yet: \`axon control apply\` first`, context: { control: found.id } })
             const scanned = performance.now() - scanning

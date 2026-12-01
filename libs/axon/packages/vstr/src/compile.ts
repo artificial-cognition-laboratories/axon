@@ -5,6 +5,7 @@ import * as vueRuntimeCore from "@vue/runtime-core"
 import * as vue from "vue"
 import * as serverRenderer from "@vue/server-renderer"
 import ts from "typescript"
+import { md } from "./md"
 
 /**
  * The last compile of each file, kept while nothing it was built from changes.
@@ -58,7 +59,11 @@ export async function compileSource(
     context: Record<string, unknown>,
     globalComponents: Record<string, any> = {}
 ): Promise<any> {
-    const { descriptor, errors } = parse(source, { filename })
+    // A markdown template is compiled as Vue with its whitespace kept (see md.ts).
+    const markdown = md.prepare(source)
+    if (markdown !== null) source = markdown
+    const whitespace = markdown !== null ? "preserve" : "condense"
+    const { descriptor, errors } = parse(source, { filename, templateParseOptions: { whitespace: whitespace } })
 
     if (errors.length) {
         throw new Error(
@@ -90,7 +95,7 @@ export async function compileSource(
             inlineTemplate: true,
             templateOptions: {
                 ssr: true,
-                compilerOptions: { runtimeModuleName: "@vue/runtime-core" },
+                compilerOptions: { runtimeModuleName: "@vue/runtime-core", whitespace: whitespace },
             },
         })
         scriptCode = result.content
@@ -103,7 +108,7 @@ export async function compileSource(
             scoped: false,
             ssr: true,
             ssrCssVars: [],
-            compilerOptions: { runtimeModuleName: "@vue/runtime-core" },
+            compilerOptions: { runtimeModuleName: "@vue/runtime-core", whitespace: whitespace },
         })
         if (result.errors.length) {
             throw new Error(
@@ -234,6 +239,8 @@ return __component;
     if (!component) {
         throw new Error(`@arcforge/vstr: compiled component is null for ${filename}`)
     }
+    // Read by the render: its output is already markdown, not HTML to convert.
+    if (markdown !== null) component.__vstrMarkdown = true
 
     return component
 }

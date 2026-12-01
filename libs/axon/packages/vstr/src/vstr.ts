@@ -4,6 +4,7 @@ import { renderToString } from "@vue/server-renderer"
 import { compileFile, compileSource, clearCache as clearCompileCache } from "./compile"
 import { introspect, introspectSource } from "./introspect"
 import { htmlToMarkdown } from "./markdown"
+import { md } from "./md"
 import type { RenderOptions, RenderFormat } from "./types"
 import type { PropInfo } from "./introspect"
 
@@ -23,7 +24,9 @@ function makeTemplate(
             const component = defineComponent({ ...(componentDef as any) })
             const app = createSSRApp(component, props)
             const html = await renderToString(app)
-            return formatOutput(html, options.format ?? "markdown")
+            const format = options.format ?? "markdown"
+            if (format === "markdown" && (componentDef as any).__vstrMarkdown) return md.output(html)
+            return formatOutput(html, format)
         },
 
         introspect(): PropInfo[] {

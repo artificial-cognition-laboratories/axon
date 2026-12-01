@@ -6,28 +6,35 @@ import type { State, Status } from "./shape"
 
 
 /**
- * What a control last left: its state, and its last report.
+ * What a control last left: its state, its last report, and the few before it.
  *
- * The current value only; the job log holds every run, and each report is
- * written to the run too, so history is the log's and this is the readout.
+ * The job log holds every run and its final message; the reports live here,
+ * so the week's table can give each run its headline.
  */
 export type Stored = {
     state: State
     report: Report | null
+    /** The last few reports, newest last: each past run's headline, for the week's table. */
+    history: Report[]
 }
+
+/** How many reports are kept: a week of nightly runs, with room. */
+export const HISTORY = 20
 
 export type Report = { status: Status; headline: string; run: string; at: string }
 
 /**
  * Store: each control's state as `.axon/state/<path>.json`, the machine's
- * record; what a person reads is today.md, rendered from it.
+ * record; what a person reads is today.md and AGENTS.md's brief, rendered from it.
  */
 export const store = {
     read(workspace: string, id: string): Stored {
         const path = pathOf(workspace, id)
-        if (!existsSync(path)) return { state: {}, report: null }
+        if (!existsSync(path)) return { state: {}, report: null, history: [] }
         const value = JSON.parse(readFileSync(path, "utf8")) as Partial<Stored>
-        return { state: value.state ?? {}, report: value.report ?? null }
+        // A file from before history was kept still has its last report.
+        const report = value.report ?? null
+        return { state: value.state ?? {}, report: report, history: value.history ?? (report ? [report] : []) }
     },
 
     /** Written whole and renamed in, so a reader never sees half a file. */

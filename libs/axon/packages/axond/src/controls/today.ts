@@ -92,7 +92,7 @@ export function rowOf(entry: Entry): Row {
 }
 
 /** A table cell holds one line, and a pipe would end it. */
-function cell(text: string): string {
+export function cell(text: string): string {
     return text.replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|")
 }
 
@@ -101,7 +101,7 @@ function when(iso: string): string {
 }
 
 /** `28 Nov 09:00`: absolute, because the page is read long after it's written. */
-function stamp(at: Date): string {
+export function stamp(at: Date): string {
     const month = at.toLocaleString("en-GB", { month: "short" })
     return `${at.getDate()} ${month} ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
 }
