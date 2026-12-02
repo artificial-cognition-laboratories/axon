@@ -27,6 +27,8 @@ export type ControlMeta = {
     description: string | null
     /** Minutes a run may take before it's stopped and recorded as failed. */
     timeout: number
+    /** The claude runtime gets Claude in Chrome: the person's logged-in browser. Off unless a control asks. */
+    chrome: boolean
     /** What each run leaves for the next and for today.md; checked on every write. */
     state: Shape
     /** The standard measurements each run writes (`axon vital`), drawn by every view. */
@@ -39,7 +41,7 @@ export type MetaRead = { ok: true; meta: ControlMeta } | { ok: false; reason: st
 export const MACRO = "defineControl"
 
 const RUNTIMES: readonly ControlRuntime[] = ["claude", "axon"]
-export const KEYS = ["name", "cron", "enabled", "runtime", "description", "timeout", "state", "vitals"] as const
+export const KEYS = ["name", "cron", "enabled", "runtime", "description", "timeout", "chrome", "state", "vitals"] as const
 /** Six hours: the longest an owner bot was ever given (TimeoutStartSec=6h). */
 const DEFAULT_TIMEOUT = 360
 
@@ -82,6 +84,9 @@ function check(value: Record<string, unknown>, fallbackName: string): MetaRead {
     if (description !== null && typeof description !== "string") return { ok: false, reason: "description must be a string" }
     const timeout = value.timeout ?? DEFAULT_TIMEOUT
     if (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout <= 0) return { ok: false, reason: "timeout must be a positive number of minutes" }
+    const chrome = value.chrome ?? false
+    if (typeof chrome !== "boolean") return { ok: false, reason: "chrome must be true or false" }
+    if (chrome && runtime !== "claude") return { ok: false, reason: "chrome needs runtime \"claude\"" }
     const state = shape.read(value.state)
     if (!state.ok) return state
     const vitals = value.vitals ?? []
@@ -90,7 +95,7 @@ function check(value: Record<string, unknown>, fallbackName: string): MetaRead {
     }
     return {
         ok: true,
-        meta: { name: name.trim(), cron: cron.trim(), enabled: enabled, runtime: runtime as ControlRuntime, description: description, timeout: timeout, state: state.value, vitals: vitals as VitalName[] },
+        meta: { name: name.trim(), cron: cron.trim(), enabled: enabled, runtime: runtime as ControlRuntime, description: description, timeout: timeout, chrome: chrome, state: state.value, vitals: vitals as VitalName[] },
     }
 }
 

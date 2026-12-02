@@ -11,7 +11,7 @@ const control = (name: string, description: string | null): Control => ({
     id: `control-${name}`,
     path: `.agents/control/${name}.vue`,
     route: name,
-    meta: { name: name, cron: "0 3 * * *", enabled: true, runtime: "claude", description: description, timeout: 300, state: {}, vitals: [] },
+    meta: { name: name, cron: "0 3 * * *", enabled: true, runtime: "claude", description: description, timeout: 300, chrome: false, state: {}, vitals: [] },
 })
 const run = (id: string, day: number, rest: object) => ({ id: id, claimedAt: `2026-11-${day}T03:00:00Z`, startedAt: `2026-11-${day}T03:00:00Z`, finishedAt: `2026-11-${day}T03:42:00Z`, summary: null, reason: null, ...rest })
 const report = (id: string, day: number, status: "holds" | "drifted", headline: string) => ({ status: status, headline: headline, run: id, at: `2026-11-${day}T03:42:00Z` })

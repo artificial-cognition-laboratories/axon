@@ -17,6 +17,8 @@ export type Hand = {
     /** Who the run says it is, as `axon job --as` reads it. */
     actor: string
     timeoutMs: number
+    /** Start claude with Claude in Chrome. Only controls that declare `chrome: true`. */
+    chrome: boolean
     /** Where the runtime's own output goes, for a person reading why a run failed. */
     log: string
     /** Who's running, for the CLI a run calls back on. */
@@ -54,7 +56,8 @@ export function Runtimes(opts: RuntimesOpts): Record<ControlRuntime, Runtime> {
 async function claude(binary: string, hand: Hand): Promise<{ session: string }> {
     mkdirSync(dirname(hand.log), { recursive: true })
     const log = createWriteStream(hand.log, { flags: "a" })
-    const child = Bun.spawn([binary, "-p", "--output-format", "json", "--dangerously-skip-permissions"], {
+    const args = [binary, "-p", "--output-format", "json", "--dangerously-skip-permissions", ...(hand.chrome ? ["--chrome"] : [])]
+    const child = Bun.spawn(args, {
         cwd: hand.workspace,
         env: { ...process.env, ...hand.env, AXON_ACTOR: hand.actor },
         stdin: new TextEncoder().encode(hand.prompt),

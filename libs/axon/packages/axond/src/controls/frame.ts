@@ -50,6 +50,8 @@ declare global {
         description?: string
         /** Minutes a run may take before it's stopped. Default 360. */
         timeout?: number
+        /** Give a claude run Claude in Chrome, driving the person's logged-in browser. Default false. */
+        chrome?: boolean
         /** What each run leaves for the next and for today.md. Set with \`axon control set\`. */
         state?: Record<string, "number" | "string" | "boolean" | "string[]" | "number[]">
         /** Standard measurements each run writes with \`axon vital\`, drawn on the file tree and in reports. */

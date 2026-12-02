@@ -13,7 +13,7 @@ const vue = (fields: string) => `<template><main>hi</main></template>\n<script s
 describe("control metadata", () => {
     test("reads literals and fills defaults", () => {
         const read = meta.read(vue(`cron: "0 2 * * *"`), "ci")
-        expect(read).toEqual({ ok: true, meta: { name: "ci", cron: "0 2 * * *", enabled: true, runtime: "axon", description: null, timeout: 360, state: {}, vitals: [] } })
+        expect(read).toEqual({ ok: true, meta: { name: "ci", cron: "0 2 * * *", enabled: true, runtime: "axon", description: null, timeout: 360, chrome: false, state: {}, vitals: [] } })
     })
 
     test("refuses an unknown key, so a typo can't leave a loop on", () => {
@@ -31,6 +31,12 @@ describe("control metadata", () => {
 
     test("a key given twice is refused", () => {
         expect(meta.read(vue(`cron: "0 2 * * *", enabled: false, enabled: true`), "ci").ok).toBe(false)
+    })
+
+    test("chrome is off by default, a boolean, and only for the claude runtime", () => {
+        expect(meta.read(vue(`cron: "0 2 * * *", runtime: "claude", chrome: true`), "outreach")).toMatchObject({ ok: true, meta: { chrome: true } })
+        expect(meta.read(vue(`cron: "0 2 * * *", runtime: "claude", chrome: "yes"`), "outreach").ok).toBe(false)
+        expect(meta.read(vue(`cron: "0 2 * * *", chrome: true`), "outreach").ok).toBe(false)
     })
 
     test("a runtime outside the table is refused", () => {
@@ -51,7 +57,7 @@ describe("control plan", () => {
         id: "control-ci",
         path: ".agents/control/ci.vue",
         route: "ci",
-        meta: { name: "ci", cron: "0 2 * * *", enabled: enabled, runtime: "claude", description: null, timeout: 360, state: {}, vitals: [] },
+        meta: { name: "ci", cron: "0 2 * * *", enabled: enabled, runtime: "claude", description: null, timeout: 360, chrome: false, state: {}, vitals: [] },
     })
     const job = (id: string, paused: boolean): Job => ({ id: id, title: "ci", brief: "", schedule: { every: "0 2 * * *", paused: paused }, run: null } as unknown as Job)
 

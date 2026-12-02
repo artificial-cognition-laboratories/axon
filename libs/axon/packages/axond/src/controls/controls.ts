@@ -114,6 +114,7 @@ export function Controls(opts: ControlsOpts) {
             workspace: workspace,
             actor: control.meta.name,
             timeoutMs: control.meta.timeout * 60_000,
+            chrome: control.meta.chrome,
             log: join(opts.logs, job.id, `${run.id}.log`),
             // Who's writing, for `axon control set` and `report`; the run may cd anywhere.
             env: { AXON_CONTROL_WORKSPACE: workspace, AXON_CONTROL: job.id, AXON_RUN: run.id },
