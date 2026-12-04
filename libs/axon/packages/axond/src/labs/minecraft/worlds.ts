@@ -72,7 +72,7 @@ export function Worlds(opts: { managed: string; root: string; prismGame: string;
          */
         async user(input: { name: string }): Promise<number | null> {
             const lock = join(opts.managed, name(input.name), "session.lock")
-            const proc = Bun.spawn(["lslocks", "--json", "--output", "PID,PATH"], { stdout: "pipe", stderr: "pipe" })
+            const proc = Bun.spawn(["lslocks", "--json", "--output", "PID,PATH"], { windowsHide: true, stdout: "pipe", stderr: "pipe" })
             const [code, out, error] = await Promise.all([proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text()])
             if (code !== 0) throw new Error(`Could not read the lock table to see whether ${input.name} is open: lslocks exited ${code}: ${error.trim()}`)
             const table: unknown = JSON.parse(out)

@@ -40,7 +40,7 @@ export function Sidecar(opts: SidecarOpts) {
             problem = "axon-net is not built or installed (cargo build --release in libs/axon/packages/net, or set AXON_NET_BIN)"
             throw err("NET_SIDECAR_DOWN", { detail: problem })
         }
-        const proc = Bun.spawn([binary, "serve", "--key", opts.key(), "--root", opts.root, "--mode", opts.mode, "--dial-timeout", String(opts.dialTimeoutMs)], {
+        const proc = Bun.spawn([binary, "serve", "--key", opts.key(), "--root", opts.root, "--mode", opts.mode, "--dial-timeout", String(opts.dialTimeoutMs)], { windowsHide: true,
             stdin: "ignore",
             stdout: "ignore",
             stderr: "pipe",

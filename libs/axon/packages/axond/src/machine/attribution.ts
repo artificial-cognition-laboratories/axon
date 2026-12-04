@@ -39,7 +39,7 @@ export function Attribution(opts: AttributionOpts = {}) {
 
     function start(): void {
         try {
-            child = Bun.spawn(command, { stdout: "pipe", stderr: "ignore", stdin: "ignore" })
+            child = Bun.spawn(command, { windowsHide: true, stdout: "pipe", stderr: "ignore", stdin: "ignore" })
         } catch {
             // No binary: there is no driver to ask, which is the same answer forever.
             unavailable = true

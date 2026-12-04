@@ -39,7 +39,7 @@ type BundleWorkerResult =
  * off the process that owns the terminal.
  */
 async function runBundleWorker(entryPath: string, external: string[], schemaDir: string): Promise<BundleWorkerResult> {
-    const proc = Bun.spawn(["bun", "run", BUNDLE_WORKER_PATH, entryPath, external.join(","), schemaDir], {
+    const proc = Bun.spawn(["bun", "run", BUNDLE_WORKER_PATH, entryPath, external.join(","), schemaDir], { windowsHide: true,
         stdout: "pipe",
         stderr: "pipe",
     })

@@ -77,7 +77,7 @@ const inFlight = new Set<string>()
  */
 async function refresh(key: string, cmd: string[]): Promise<void> {
     try {
-        const child = Bun.spawn({
+        const child = Bun.spawn({ windowsHide: true,
             cmd: cmd,
             stdout: "pipe",
             stderr: "pipe",

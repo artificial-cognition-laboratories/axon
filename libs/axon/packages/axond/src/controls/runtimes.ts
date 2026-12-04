@@ -57,7 +57,7 @@ async function claude(binary: string, hand: Hand): Promise<{ session: string }> 
     mkdirSync(dirname(hand.log), { recursive: true })
     const log = createWriteStream(hand.log, { flags: "a" })
     const args = [binary, "-p", "--output-format", "json", "--dangerously-skip-permissions", ...(hand.chrome ? ["--chrome"] : [])]
-    const child = Bun.spawn(args, {
+    const child = Bun.spawn(args, { windowsHide: true,
         cwd: hand.workspace,
         env: { ...process.env, ...hand.env, AXON_ACTOR: hand.actor },
         stdin: new TextEncoder().encode(hand.prompt),

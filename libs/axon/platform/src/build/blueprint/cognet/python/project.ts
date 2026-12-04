@@ -21,7 +21,7 @@ export function PythonProject(opts: { sourceDir: string; agentRoot: string; out:
             const sdk = Bun.resolveSync("@arcforge/cognet/python/declare.py", opts.agentRoot)
             let declared: ReturnType<typeof Bun.spawnSync>
             try {
-                declared = Bun.spawnSync(["python3", sdk, opts.sourceDir, ...sources], { stdout: "pipe", stderr: "pipe" })
+                declared = Bun.spawnSync(["python3", sdk, opts.sourceDir, ...sources], { windowsHide: true, stdout: "pipe", stderr: "pipe" })
             } catch (cause) {
                 throw err("COGNET_PYTHON_FAILED", { detail: "Python systems need python3 on PATH to read their declarations", cause: cause })
             }
@@ -109,7 +109,7 @@ function validSystem(value: unknown): value is PythonSystem {
 async function command(args: string[], cwd: string, env: Record<string, string> = {}): Promise<void> {
     let child: ReturnType<typeof Bun.spawn>
     try {
-        child = Bun.spawn(args, { cwd: cwd, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" })
+        child = Bun.spawn(args, { windowsHide: true, cwd: cwd, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" })
     } catch (cause) {
         throw err("COGNET_PYTHON_FAILED", { detail: `Python systems with pyproject.toml require uv; could not run ${args[0]}`, cause: cause })
     }

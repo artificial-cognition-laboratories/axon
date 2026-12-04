@@ -31,7 +31,7 @@ export function install(user: string = CONFINE_USER): InstallResult {
 
     let userCreated = false
     if (!before.userExists) {
-        const out = spawnSync("useradd", ["--system", "--no-create-home", "--shell", "/usr/sbin/nologin", user], {
+        const out = spawnSync("useradd", ["--system", "--no-create-home", "--shell", "/usr/sbin/nologin", user], { windowsHide: true,
             stdio: "pipe",
             encoding: "utf8",
         })

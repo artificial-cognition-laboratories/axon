@@ -230,7 +230,7 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
         network = confinement.network
     }
 
-    const child = Bun.spawn(command, {
+    const child = Bun.spawn(command, { windowsHide: true,
         /**
          * TWO ENVIRONMENTS, and conflating them breaks one or the other.
          *
@@ -319,7 +319,7 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
             "--disable-host-loopback",
             String(inner),
             "tap0",
-        ], { stdout: "ignore", stderr: "pipe" })
+        ], { windowsHide: true, stdout: "ignore", stderr: "pipe" })
     }
 
     /**

@@ -63,7 +63,7 @@ export function Streamer(opts: { root: string; processes: ProcessesT; display: s
         await mkdir(staging, { recursive: true })
         try {
             await writeFile(archive, bytes)
-            const unpack = Bun.spawn(["tar", "-xf", archive, "-C", staging], { stdout: "pipe", stderr: "pipe" })
+            const unpack = Bun.spawn(["tar", "-xf", archive, "-C", staging], { windowsHide: true, stdout: "pipe", stderr: "pipe" })
             const [stderr, code] = await Promise.all([new Response(unpack.stderr).text(), unpack.exited])
             if (code !== 0) throw new Error(`Could not unpack Selkies ${VERSION}: ${stderr.trim()}`)
             await rm(archive)
@@ -83,7 +83,7 @@ export function Streamer(opts: { root: string; processes: ProcessesT; display: s
         async resize(width: number, height: number): Promise<void> {
             await ensure()
             const script = "import asyncio, sys; from selkies.display_utils import resize_display; size = asyncio.run(resize_display(sys.argv[1])); print(f'{size[0]}x{size[1]}' if size else 'failed')"
-            const child = Bun.spawn(["python3.14", "-c", script, `${width}x${height}`], {
+            const child = Bun.spawn(["python3.14", "-c", script, `${width}x${height}`], { windowsHide: true,
                 env: { ...process.env, DISPLAY: opts.display, PYTHONPATH: pythonPath },
                 stdout: "pipe", stderr: "pipe",
             })

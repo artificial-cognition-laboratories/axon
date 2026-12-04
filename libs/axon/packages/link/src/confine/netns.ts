@@ -41,7 +41,7 @@ function netnsOf(pid: number | "self"): string | null {
 
 /** Direct children of one pid. */
 function childrenOf(pid: number): number[] {
-    const out = Bun.spawnSync(["pgrep", "-P", String(pid)])
+    const out = Bun.spawnSync(["pgrep", "-P", String(pid)], { windowsHide: true })
     return new TextDecoder()
         .decode(out.stdout)
         .split("\n")

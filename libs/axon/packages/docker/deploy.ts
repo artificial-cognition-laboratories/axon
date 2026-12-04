@@ -135,7 +135,7 @@ console.log(`[deploy] building image...`)
 console.log(`         ${buildCmd.join(" ")}`)
 
 if (!dryRun) {
-    const build = Bun.spawnSync(buildCmd, { stdio: ["inherit", "inherit", "inherit"] })
+    const build = Bun.spawnSync(buildCmd, { windowsHide: true, stdio: ["inherit", "inherit", "inherit"] })
     if (build.exitCode !== 0) {
         console.error(`[deploy] docker build failed (exit ${build.exitCode})`)
         process.exit(build.exitCode ?? 1)
@@ -148,7 +148,7 @@ if (!isLocal) {
     for (const tag of [versionedTag, latestTag]) {
         console.log(`[deploy] pushing ${tag}`)
         if (!dryRun) {
-            const push = Bun.spawnSync(["docker", "push", tag], {
+            const push = Bun.spawnSync(["docker", "push", tag], { windowsHide: true,
                 stdio: ["inherit", "inherit", "inherit"],
             })
             if (push.exitCode !== 0) {

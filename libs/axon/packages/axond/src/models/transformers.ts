@@ -343,7 +343,7 @@ async function samples(path: string): Promise<Float32Array> {
         })
     }
 
-    const decoded = Bun.spawn({
+    const decoded = Bun.spawn({ windowsHide: true,
         // f32le mono at 16k: the pipeline's expected shape, produced by the
         // decoder rather than corrected afterwards.
         cmd: ["ffmpeg", "-v", "error", "-i", path, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],

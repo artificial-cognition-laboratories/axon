@@ -121,7 +121,7 @@ function DeclareServer() {
     }
 
     function spawn(): void {
-        proc = Bun.spawn(["bun", "run", DECLARE_WORKER_PATH, "--serve", String(process.pid)], {
+        proc = Bun.spawn(["bun", "run", DECLARE_WORKER_PATH, "--serve", String(process.pid)], { windowsHide: true,
             stdin: "pipe",
             stdout: "pipe",
             stderr: "pipe",
@@ -231,7 +231,7 @@ async function* readLines(stream: ReadableStream<Uint8Array>): AsyncIterableIter
  * file — and none of the project around it — is ever mounted into the box.
  */
 async function runToolBundleWorker(entryPaths: string[]): Promise<ToolBundleResult> {
-    const proc = Bun.spawn(["bun", "run", TOOL_BUNDLE_WORKER_PATH, JSON.stringify(entryPaths)], {
+    const proc = Bun.spawn(["bun", "run", TOOL_BUNDLE_WORKER_PATH, JSON.stringify(entryPaths)], { windowsHide: true,
         stdout: "pipe",
         stderr: "pipe",
     })

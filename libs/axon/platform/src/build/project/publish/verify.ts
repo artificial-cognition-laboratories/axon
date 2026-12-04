@@ -89,7 +89,7 @@ export async function verifyArtifact(opts: VerifyOpts): Promise<void> {
         // deadlock waiting for a big enough tarball. Reading stderr only on
         // the failure path has the same shape — it leaves an undrained pipe
         // holding the event loop open on every success.
-        const untar = Bun.spawn(["tar", "-xzf", opts.tarball, "-C", extracted], {
+        const untar = Bun.spawn(["tar", "-xzf", opts.tarball, "-C", extracted], { windowsHide: true,
             stdout: "pipe",
             stderr: "pipe",
         })

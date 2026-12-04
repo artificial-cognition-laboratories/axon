@@ -39,7 +39,7 @@ export function Jvm(opts: JvmOpts) {
      */
     async function majorOf(binary: string): Promise<number | null> {
         try {
-            const proc = Bun.spawn([binary, "-version"], { stdout: "pipe", stderr: "pipe" })
+            const proc = Bun.spawn([binary, "-version"], { windowsHide: true, stdout: "pipe", stderr: "pipe" })
             const [out, said, code] = await Promise.all([
                 new Response(proc.stdout).text(),
                 new Response(proc.stderr).text(),

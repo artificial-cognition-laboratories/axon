@@ -158,7 +158,7 @@ export function SandboxProcs(opts: ProcsOpts) {
             return
         }
 
-        const child = nodeSpawn(command, {
+        const child = nodeSpawn(command, { windowsHide: true,
             shell: true,
             cwd: spawnOpts?.cwd,
             env: spawnOpts?.env ? { ...process.env, ...spawnOpts.env } : process.env,
@@ -271,7 +271,7 @@ export function SandboxProcs(opts: ProcsOpts) {
         return new Promise<ProcRunResult>((resolve, reject) => {
             const procId = randomUUID()
             const startedAt = Date.now()
-            const child = nodeSpawn(command, {
+            const child = nodeSpawn(command, { windowsHide: true,
                 shell: true,
                 cwd: runOpts?.cwd,
                 env: runOpts?.env ? { ...process.env, ...runOpts.env } : process.env,

@@ -39,7 +39,7 @@ export function BenchSchema(opts: { root: string }) {
 
     async function extract(): Promise<BenchMeasurementDefinition[]> {
         const worker = workerPath(import.meta.dir, "bench-schema-worker.js", "worker.ts")
-        const proc = Bun.spawn(["bun", "run", worker, configPath], { stdout: "pipe", stderr: "pipe" })
+        const proc = Bun.spawn(["bun", "run", worker, configPath], { windowsHide: true, stdout: "pipe", stderr: "pipe" })
         const [stdout, stderr, code] = await Promise.all([
             new Response(proc.stdout).text(),
             new Response(proc.stderr).text(),

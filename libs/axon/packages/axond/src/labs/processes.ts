@@ -49,7 +49,7 @@ export function Processes(opts: ProcessesOpts) {
             // descendant. The game client is launched through a shell script,
             // and signalling only the script's pid leaves the dotnet process
             // under it running — a game nobody owns, holding a display.
-            const proc = Bun.spawn(["setsid", ...input.cmd], {
+            const proc = Bun.spawn(["setsid", ...input.cmd], { windowsHide: true,
                 ...(input.cwd ? { cwd: input.cwd } : {}),
                 env: env,
                 stdout: out,

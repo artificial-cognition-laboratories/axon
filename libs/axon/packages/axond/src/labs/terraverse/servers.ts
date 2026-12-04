@@ -11,7 +11,7 @@ import type { TerraT } from "./terra"
  */
 export function Servers(opts: { terra: TerraT }) {
     async function list(): Promise<WorldInfo[]> {
-        const proc = Bun.spawn([opts.terra.path(), "worlds", "--json"], { stdout: "pipe", stderr: "pipe" })
+        const proc = Bun.spawn([opts.terra.path(), "worlds", "--json"], { windowsHide: true, stdout: "pipe", stderr: "pipe" })
         const [code, out, problem] = await Promise.all([proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text()])
         if (code !== 0) throw err("WORLD_REFUSED", { detail: `terra worlds: ${problem.trim() || `exited ${code}`}` })
         return parsed(out).map(world => ({

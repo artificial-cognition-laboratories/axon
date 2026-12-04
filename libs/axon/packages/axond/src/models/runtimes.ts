@@ -71,7 +71,7 @@ export function Runtimes(opts: RuntimesOpts = {}) {
 
     async function execute(command: string[], cwd: string): Promise<{ ok: boolean; output: string }> {
         if (opts.run) return await opts.run(command, cwd)
-        const proc = Bun.spawn(command, { cwd, stdout: "pipe", stderr: "pipe" })
+        const proc = Bun.spawn(command, { windowsHide: true, cwd, stdout: "pipe", stderr: "pipe" })
         const [code, stdout, stderr] = await Promise.all([proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text()])
         return { ok: code === 0, output: `${stdout}${stderr}` }
     }

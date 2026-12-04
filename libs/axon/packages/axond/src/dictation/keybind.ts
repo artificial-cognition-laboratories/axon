@@ -43,7 +43,7 @@ export type KeybindOpts = {
 export function Keybind(opts: KeybindOpts) {
     const run = opts.run ?? ((argv: string[]) => {
         const [command, ...args] = argv
-        const probed = spawnSync(command!, args, { encoding: "utf-8" })
+        const probed = spawnSync(command!, args, { windowsHide: true, encoding: "utf-8" })
         return {
             status: probed.status,
             stdout: String(probed.stdout ?? ""),

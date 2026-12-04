@@ -222,7 +222,7 @@ function directoryName(name: string): string {
  */
 function tar(args: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }> {
     return new Promise(resolve => {
-        execFile("tar", args, { maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+        execFile("tar", args, { windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
             resolve({
                 // execFile reports a spawn failure (no tar on PATH) with no
                 // code — 1 keeps that an ordinary failure for the caller.

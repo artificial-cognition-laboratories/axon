@@ -70,7 +70,7 @@ async function fetchAndExtract(source: string, dest: string): Promise<void> {
     const tarPath = join(dest, "__source.tar.gz")
     await Bun.write(tarPath, await res.arrayBuffer())
 
-    const extract = Bun.spawn(["tar", "-xzf", tarPath, "-C", dest, "--strip-components=0"], { stdout: "ignore", stderr: "pipe" })
+    const extract = Bun.spawn(["tar", "-xzf", tarPath, "-C", dest, "--strip-components=0"], { windowsHide: true, stdout: "ignore", stderr: "pipe" })
     const code = await extract.exited
     if (code !== 0) {
         const stderr = await new Response(extract.stderr).text()

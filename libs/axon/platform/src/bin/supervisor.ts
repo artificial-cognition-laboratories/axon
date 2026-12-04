@@ -68,7 +68,7 @@ export async function supervise(opts: SuperviseOpts = {}): Promise<number> {
         // argv0 does work. The kernel shows argv[0] as the command line, so the
         // child renders as `axon app.js …` instead of `bun app.js …`. The
         // executable is still `execPath` — only the name it reports changes.
-        const app = spawn({
+        const app = spawn({ windowsHide: true,
             cmd: [execPath, join(root, "app.js"), ...argv],
             argv0: APP_PROCESS_NAME,
             stdin: "inherit",
@@ -83,7 +83,7 @@ export async function supervise(opts: SuperviseOpts = {}): Promise<number> {
         // Named distinctly from the app: an update running after the TUI has
         // exited is a different thing doing different work, and two rows called
         // `axon` would not say which one is still alive.
-        const updater = spawn({
+        const updater = spawn({ windowsHide: true,
             cmd: [execPath, join(root, "update-helper.js"), ...toArgv(request)],
             argv0: `${APP_PROCESS_NAME}-update`,
             stdin: "ignore",

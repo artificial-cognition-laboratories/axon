@@ -53,7 +53,7 @@ export function Inject(opts: InjectOpts = {}) {
      */
     const run = opts.run ?? (async (argv: string[], input?: string) => {
         const [command, ...args] = argv
-        const child = spawn(command!, args, { stdio: ["pipe", "ignore", "pipe"] })
+        const child = spawn(command!, args, { windowsHide: true, stdio: ["pipe", "ignore", "pipe"] })
         let stderr = ""
         child.stderr?.on("data", chunk => { stderr += String(chunk) })
         if (input !== undefined) child.stdin?.end(input)

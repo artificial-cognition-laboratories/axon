@@ -161,7 +161,7 @@ export function Capture(opts: CaptureOpts) {
                 // stdin to "inherit" when unset. Without this, the capture
                 // process ends up sharing the terminal's input stream, and
                 // mouse-tracking escape sequences get garbled onto the screen.
-                { stdin: "ignore", stdout: "pipe", stderr: "pipe" }
+                { windowsHide: true, stdin: "ignore", stdout: "pipe", stderr: "pipe" }
             )
 
             // `Bun.spawn().stdout` is `number | ReadableStream` — a raw fd when

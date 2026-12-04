@@ -48,7 +48,7 @@ export function Mod(opts: ModOpts) {
             if (!existsSync(install.modSource)) {
                 throw err("WORLD_MOD_BUILD_FAILED", { detail: `no AxonT source at ${install.modSource} — link the mod into tModLoader's ModSources` })
             }
-            const proc = Bun.spawn(["dotnet", "build", "-nologo"], { cwd: install.modSource, stdout: "pipe", stderr: "pipe" })
+            const proc = Bun.spawn(["dotnet", "build", "-nologo"], { windowsHide: true, cwd: install.modSource, stdout: "pipe", stderr: "pipe" })
             const [code, stdout, stderr] = await Promise.all([proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text()])
             if (code !== 0) {
                 const output = `${stdout}${stderr}`

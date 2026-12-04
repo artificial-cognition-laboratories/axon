@@ -286,7 +286,7 @@ function capture(argv: string[]): string | null {
     try {
         const [command, ...args] = argv
         if (!command) return null
-        const probed = spawnSync(command, args, { encoding: "utf-8" })
+        const probed = spawnSync(command, args, { windowsHide: true, encoding: "utf-8" })
         if (probed.status !== 0) return null
         return `${probed.stdout ?? ""}${probed.stderr ?? ""}`
     } catch {
@@ -298,7 +298,7 @@ function capture(argv: string[]): string | null {
 function run(argv: string[]): boolean {
     try {
         const [command, ...args] = argv
-        return spawnSync(command!, args, { stdio: "ignore" }).status === 0
+        return spawnSync(command!, args, { windowsHide: true, stdio: "ignore" }).status === 0
     } catch {
         return false
     }

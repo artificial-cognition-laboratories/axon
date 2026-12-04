@@ -72,7 +72,7 @@ export function Python(opts: { project: string; executable: string; systems: Pyt
         prepare()
         const executable = opts.executable === "python3" ? "python3" : join(opts.project, opts.executable)
         const script = Bun.resolveSync("@arcforge/cognet/python/serve.py", opts.project)
-        const child = spawn(executable, ["-u", script, join(opts.project, "source"), JSON.stringify(served)], {
+        const child = spawn(executable, ["-u", script, join(opts.project, "source"), JSON.stringify(served)], { windowsHide: true,
             cwd: opts.project,
             env: { ...process.env, PYTHONPATH: [join(opts.project, "generated"), join(opts.project, "source"), process.env.PYTHONPATH].filter(Boolean).join(process.platform === "win32" ? ";" : ":") },
             stdio: ["pipe", "pipe", "pipe"],

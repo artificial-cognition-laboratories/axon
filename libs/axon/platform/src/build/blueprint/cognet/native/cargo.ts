@@ -7,7 +7,7 @@ export const cargo = {
     async build(manifestPath: string, target: string, sources: readonly RustSource[]): Promise<void> {
         const spawned = (() => {
             try {
-                return Bun.spawn(["cargo", "build", "--release", "--manifest-path", manifestPath], { env: { ...process.env, CARGO_TARGET_DIR: target }, stdout: "pipe", stderr: "pipe" })
+                return Bun.spawn(["cargo", "build", "--release", "--manifest-path", manifestPath], { windowsHide: true, env: { ...process.env, CARGO_TARGET_DIR: target }, stdout: "pipe", stderr: "pipe" })
             } catch (cause) {
                 const systems = sources.flatMap(source => (source.system ? [source.system] : []))
                 throw err("COGNET_NATIVE_FAILED", { detail: `this cognet has Rust systems (${systems.join(", ")}) and cargo could not be run — install Rust (rustup.rs) and prepare again`, cause: cause })

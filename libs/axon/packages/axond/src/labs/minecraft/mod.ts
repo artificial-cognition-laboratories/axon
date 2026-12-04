@@ -32,7 +32,7 @@ export function Mod(opts: ModOpts) {
             if (!existsSync(join(install.modSource, "gradlew"))) {
                 throw err("WORLD_MOD_BUILD_FAILED", { detail: `no AxonM Gradle project at ${install.modSource} (set AXON_MINECRAFT_MOD_DIR)` })
             }
-            const proc = Bun.spawn(["./gradlew", "build", "--no-daemon"], { cwd: install.modSource, stdout: "pipe", stderr: "pipe" })
+            const proc = Bun.spawn(["./gradlew", "build", "--no-daemon"], { windowsHide: true, cwd: install.modSource, stdout: "pipe", stderr: "pipe" })
             const [code, stdout, stderr] = await Promise.all([proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text()])
             if (code !== 0) throw err("WORLD_MOD_BUILD_FAILED", { detail: `${stdout}${stderr}`.slice(-4_000) })
             return await state()

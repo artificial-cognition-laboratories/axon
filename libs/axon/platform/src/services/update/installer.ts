@@ -131,7 +131,7 @@ export function Installer(io: InstallerIo = {}) {
 export type InstallerT = ReturnType<typeof Installer>
 
 async function runCommand(command: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-    const proc = Bun.spawn(command, {
+    const proc = Bun.spawn(command, { windowsHide: true,
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",

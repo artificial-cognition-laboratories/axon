@@ -196,7 +196,7 @@ export type ConfinementT = ReturnType<typeof Confinement>
 
 /** Absolute path to the bun interpreter — the box references it by full path. */
 function resolveBun(): string {
-    const out = spawnSync("which", ["bun"], { encoding: "utf8" })
+    const out = spawnSync("which", ["bun"], { windowsHide: true, encoding: "utf8" })
     const path = out.status === 0 ? out.stdout.trim() : ""
     // Fall back to the running interpreter if `which` is unavailable in this env.
     return path || process.execPath
@@ -246,7 +246,7 @@ function resolveIds(user: string): { uid: number; gid: number } | null {
 }
 
 function readId(args: string[]): number | null {
-    const out = spawnSync("id", args, { encoding: "utf8" })
+    const out = spawnSync("id", args, { windowsHide: true, encoding: "utf8" })
     if (out.status !== 0) return null
     const n = Number.parseInt(out.stdout.trim(), 10)
     return Number.isInteger(n) ? n : null

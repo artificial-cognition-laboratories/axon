@@ -10,7 +10,7 @@ export type Commit = { at: string; author: string; files: string[] }
 export function commits(workspace: string, since: number, scope?: string): Commit[] {
     const args = ["git", "-C", workspace, "log", `--since=${new Date(since).toISOString()}`, "--format=\x1e%aI\x1f%an", "--name-only", "--no-renames"]
     if (scope) args.push("--", scope)
-    const run = Bun.spawnSync(args, { stdout: "pipe", stderr: "pipe" })
+    const run = Bun.spawnSync(args, { windowsHide: true, stdout: "pipe", stderr: "pipe" })
     if (run.exitCode !== 0) throw new Error(`git log in ${workspace}: ${new TextDecoder().decode(run.stderr).trim() || `exit ${run.exitCode}`}`)
     return new TextDecoder().decode(run.stdout).split("\x1e").filter(chunk => chunk.trim() !== "").map(chunk => {
         const [head, ...rest] = chunk.split("\n")

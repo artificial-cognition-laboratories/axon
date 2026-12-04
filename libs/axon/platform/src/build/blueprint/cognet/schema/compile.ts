@@ -42,7 +42,7 @@ export const compile = {
     /** Every staged schema compiled, with source info: what each says, and the comments that say why. Throws with `buf`'s own words. */
     image(stage: string): FileRegistry {
         const out = join(stage, "image.binpb")
-        const run = Bun.spawnSync([buf(), "build", stage, "-o", out], { stderr: "pipe", stdout: "pipe" })
+        const run = Bun.spawnSync([buf(), "build", stage, "-o", out], { windowsHide: true, stderr: "pipe", stdout: "pipe" })
         if (run.exitCode !== 0) {
             throw err("COGNET_SCHEMA_INVALID", { detail: `${new TextDecoder().decode(run.stderr).trim()}`, context: { stage: stage } })
         }

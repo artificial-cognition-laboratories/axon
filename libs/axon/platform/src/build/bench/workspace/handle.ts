@@ -59,7 +59,7 @@ export function WorkspaceHandle(opts: WorkspaceHandleOpts): WorkspaceHandle {
 
     async function runTests(timeoutMs: number): Promise<{ ok: boolean; text: string }> {
         const command = opts.testCommand ?? ["bun", "test"]
-        const proc = Bun.spawn(command, {
+        const proc = Bun.spawn(command, { windowsHide: true,
             cwd: opts.path,
             stdout: "pipe",
             stderr: "pipe",

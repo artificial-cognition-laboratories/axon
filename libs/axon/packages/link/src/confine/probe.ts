@@ -73,11 +73,11 @@ export type ProbeStatus = {
 }
 
 function has(command: string, arg: string): boolean {
-    return spawnSync(command, [arg], { stdio: "ignore" }).status === 0
+    return spawnSync(command, [arg], { windowsHide: true, stdio: "ignore" }).status === 0
 }
 
 function userExists(user: string): boolean {
-    return spawnSync("id", [user], { stdio: "ignore" }).status === 0
+    return spawnSync("id", [user], { windowsHide: true, stdio: "ignore" }).status === 0
 }
 
 /** Readiness of each confinement tier on this host. Never throws. */

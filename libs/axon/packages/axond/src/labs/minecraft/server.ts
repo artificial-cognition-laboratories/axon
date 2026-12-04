@@ -115,7 +115,7 @@ export function Server(opts: ServerOpts) {
         const archive = await fetch(`https://maven.fabricmc.net/net/fabricmc/fabric-installer/${version}/fabric-installer-${version}.jar`)
         if (!archive.ok) throw err("WORLD_INSTALL_MISSING", { detail: `could not download Fabric installer ${version}: HTTP ${archive.status}` })
         await Bun.write(installer, await archive.arrayBuffer())
-        const proc = Bun.spawn([java, "-jar", installer, "server", "-mcversion", MINECRAFT_VERSION, "-loader", LOADER_VERSION, "-downloadMinecraft"], {
+        const proc = Bun.spawn([java, "-jar", installer, "server", "-mcversion", MINECRAFT_VERSION, "-loader", LOADER_VERSION, "-downloadMinecraft"], { windowsHide: true,
             cwd: install.server,
             stdout: "pipe",
             stderr: "pipe",

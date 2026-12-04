@@ -273,7 +273,7 @@ export function Lifecycle(opts: LifecycleOpts) {
              * between two — the same reason the client posts over `node:http`.
              */
             const out = openSync(opts.paths.log, "a")
-            const child = spawn(opts.runtime ?? process.execPath, [opts.entrypoint, "serve"], {
+            const child = spawn(opts.runtime ?? process.execPath, [opts.entrypoint, "serve"], { windowsHide: true,
                 stdio: ["ignore", out, out],
                 /**
                  * The child is TOLD where to live. It never re-derives it.

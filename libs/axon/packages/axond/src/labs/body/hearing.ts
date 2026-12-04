@@ -52,7 +52,7 @@ export function Hearing(opts: HearingOpts) {
 
     /** Run one audio-server command. A failed command is a failed body boundary. */
     async function pactl(args: string[]): Promise<string> {
-        const proc = Bun.spawn(["pactl", ...args], { stdout: "pipe", stderr: "pipe" })
+        const proc = Bun.spawn(["pactl", ...args], { windowsHide: true, stdout: "pipe", stderr: "pipe" })
         const [out, stderr, code] = await Promise.all([
             new Response(proc.stdout).text(),
             new Response(proc.stderr).text(),
