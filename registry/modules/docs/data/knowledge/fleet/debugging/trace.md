@@ -1,83 +1,66 @@
 ---
-title: Trace & Events
+title: The flame graph
+description: "The flame graph lays a run against time and answers the question no log answers quickly — where did the time go?"
 ---
 
-# Trace & Events
+# The flame graph
 
-Two views over the same run. Events is what happened. Trace is that laid against time.
+The same run as the [event log](/docs/v2/fleet/debugging/events), laid against time. It
+answers the question no log answers quickly: **where did the time go?**
 
-## Trace
-
-::TerminalImage{src="/fleet/trace-pane.png" alt="The Trace pane showing a flame graph of one run's engine, tool and capsule spans"}
+::TerminalImage{src="/fleet/fleet-trace.webp" alt="The Trace pane showing a minimap above a time axis, with the session span across the top and kernel:run, cognet:tick, cognet:phase:invoke and kernel:engine spans nested beneath it"}
 ::
 
-A flame graph of the run's spans — engine calls, tool calls, capsule commands — nested by
-what spawned what, sized by how long they took.
+Every bar is a span the runtime opened and closed. Width is duration, and nesting is what
+spawned what — so the picture is the run's actual structure, not an arrangement chosen for
+display.
 
-It answers the question no log answers quickly: **where did the time go?**
+## The stack
 
-::TerminalVideo{src="/fleet/trace-zoom.mp4"}
-::
+A turn nests the same way every time:
 
-The shape of a run is legible at a glance.
+```
+session                        the whole conversation
+└─ kernel:run                  one wake
+   └─ cognet:tick              one pass of the loop
+      └─ cognet:phase:invoke   the phase that calls a model
+         └─ kernel:engine      the call itself, named with its model
+```
 
-::TerminalImage{src="/fleet/trace-shapes.png" alt="Three flame graphs: a healthy loop of short calls, one enormous engine call, and a staircase of repeating spans"}
-::
+Reading down tells you which layer owns the time. Reading across tells you how many turns
+it took. A `kernel:run` with several `cognet:tick` children is an agent that went round
+more than once — it acted, saw the result, and thought again.
 
-A tight sequence of short calls is a healthy loop. One enormous bar with nothing under it
-is an agent thinking with no tools. A staircase of near-identical spans is a loop that is
-not converging.
+The minimap above the axis is the whole session; the panel below is whatever window you
+have selected in it. On a long run that is the difference between a wall of slivers and a
+readable graph.
 
-## Events
+## Shapes worth recognising
 
-::TerminalImage{src="/fleet/events-pane.png" alt="The Events pane showing the ordered runtime stream classified by namespace"}
-::
+The picture is legible before you read a single label.
 
-The full stream, in order, classified by namespace:
+**A tight sequence of short spans** is a healthy loop — call, act, call, done.
 
-| | |
-|---|---|
-| `build:` | Resolving and preparing the agent |
-| `kernel:` | The runtime's meter around engine calls, tools, the loop |
-| `cognet:` | The brain narrating itself |
-| `capsule:` | The sandbox — commands, processes, policy |
-| entries | The conversation: stimuli in, output and actions out |
+**One enormous bar with nothing under it** is an agent thinking with no tools. Usually the
+tools were never in scope, which the [engine pane](/docs/v2/fleet/debugging/engine#reading-the-document)
+will confirm in a second.
 
-::TerminalVideo{src="/fleet/events-live.mp4"}
-::
+**A staircase of near-identical spans** is a loop that is not converging: the same phase,
+the same duration, over and over, because each pass learns nothing the last one didn't.
 
-The three worth knowing by name:
+**Long gaps between spans** are time nobody is accounting for — usually a capsule command
+waiting on something outside the agent.
 
-`axon:agent:message` — what it actually said.
-`capsule:stdin` / `capsule:stdout` — what it ran, and what came back.
+## Why it is trustworthy
 
-::TerminalImage{src="/fleet/events-capsule.png" alt="A capsule command and its output in the event stream"}
-::
+The spans come from `kernel:*` telemetry, which the runtime emits around every engine
+call, tool and command. It is not sampled and not reconstructed from log lines — a bar
+exists because the runtime opened a span, and its width is the duration it recorded.
 
-`capsule:denied` — what [policy](/docs/v2/agent/policy) stopped.
-
-::TerminalImage{src="/fleet/events-denied.png" alt="A denied capsule action in the event stream"}
-::
-
-That last one saves the most time. An agent that "ignored" an instruction to edit a file
-very often tried and was refused — which looks like a reasoning failure in the transcript
-and a one-line config fix here.
-
-Entry types are documented under [Entries](/docs/v2/api/thread/index).
-
-## Working them together
-
-::TerminalImage{src="/fleet/debug-flow.png" alt="Trace to Events to Engine — find the span, read what happened, see what the model was given"}
-::
-
-1. **Trace** — find the span where it went wrong.
-2. **Events** — read what happened around it.
-3. **Engine** — open that call and read what the model was given.
-
-Most investigations end at step two. The ones that do not are context problems, and step
-three is where those become visible.
+That also means it works for any agent. A custom cognet gets the same graph as a stock
+one without knowing this pane exists.
 
 ---
 
-Back to [Debugging in Code](/docs/v2/fleet/debugging), or on to
-[Managing Agents](/docs/v2/fleet/management).
+Next: **[Engine](/docs/v2/fleet/debugging/engine)** — what the model received inside that
+biggest bar.

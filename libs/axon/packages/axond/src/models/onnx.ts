@@ -3,6 +3,7 @@ import { err } from "@arcforge/err"
 import type { LoadedWeight, ModelAdapter } from "./adapter"
 import type { RuntimesT } from "./runtimes"
 import { optionalImport } from "./optional"
+import { known, type Onnx } from "./graphs"
 
 /**
  * The ONNX runtime adapter.
@@ -117,6 +118,10 @@ export function OnnxAdapter(runtimes?: RuntimesT): ModelAdapter {
                 return session.run(input as Record<string, unknown>)
             }
 
+            // A graph this knows the shape of (Silero) is called with values; any other, with tensors.
+            const family = known(session)
+            const values = family ? family.transform(onnx, session) : transform
+
             return {
                 /**
                  * A bare graph is a one-shot call — tensors in, tensors out.
@@ -139,10 +144,10 @@ export function OnnxAdapter(runtimes?: RuntimesT): ModelAdapter {
                  */
                 bytes: statSync(path).size,
 
-                transform: transform,
+                transform: values,
 
-                /** Identical here: a raw session has no looser door to offer. */
-                run: transform,
+                /** What the daemon calls: values for a graph this knows, tensors for any other. */
+                run: values,
 
                 async unload(): Promise<void> {
                     // Release is best-effort: an already-released session
@@ -161,15 +166,16 @@ export function OnnxAdapter(runtimes?: RuntimesT): ModelAdapter {
  * OPTIONAL — a type import would make the build require what the runtime
  * deliberately does not.
  */
-type OnnxModule = {
+type OnnxModule = Onnx & {
     InferenceSession: { create(path: string): Promise<OnnxSession> }
 }
 
 type OnnxSession = {
     run(feeds: Record<string, unknown>): Promise<unknown>
     release?(): Promise<void>
-    /** The graph's declared inputs. Present on every real session; guarded anyway. */
+    /** The graph's declared inputs and outputs. Present on every real session; guarded anyway. */
     inputNames?: readonly string[]
+    outputNames?: readonly string[]
 }
 
 /** What this graph wants, for an error message that a person can act on. */

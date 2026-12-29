@@ -1,5 +1,6 @@
 ---
 title: boot.vue
+description: "boot.vue is the agent's standing system prompt — the base context for every session and task, hot-reloaded in local development."
 icon: vscode-icons:file-type-vue
 ---
 

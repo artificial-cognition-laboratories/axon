@@ -41,6 +41,7 @@ describe("spawn — a real agent process over the link", () => {
             async *infer() {},
             transform: async () => { throw new Error("transform is not wired in this test") },
             commit: (type, data) => { committed.push({ type: type as string, data }) },
+            settle: async () => {},
             ...services,
         }
 
@@ -175,7 +176,7 @@ describe("spawn — a boot failure reports its own cause", () => {
             sessionId: `bootfail-${Date.now()}`,
             blueprint: { paths: { root }, tools: [] } as never,
             policy: { process: { spawn: true, run: true }, isolation: "none" } as never,
-            services: { async *infer() {}, transform: async () => { throw new Error("transform is not wired in this test") }, commit: () => {} },
+            services: { async *infer() {}, transform: async () => { throw new Error("transform is not wired in this test") }, commit: () => {}, settle: async () => {} },
             // The platform owns agent-main.ts — see agentEntrypoints(). A test in
             // the transport package has to name that directory itself.
             entrypoint: agentEntrypoint(agentEntrypoints(PLATFORM_LINK_DIR)),

@@ -60,8 +60,8 @@ export function distribution(): "production" | "development" {
     return process.env.NODE_ENV === "production" ? "production" : "development"
 }
 
-export function daemonPaths(root?: string): DaemonPaths {
-    const store = distribution() === "production" ? ".axon" : ".axon-dev"
+export function daemonPaths(root?: string, build: "production" | "development" = distribution()): DaemonPaths {
+    const store = build === "production" ? ".axon" : ".axon-dev"
     const base = root ?? process.env.AXON_DAEMON_DIR ?? join(homedir(), store, "cache", "daemon")
     return {
         root: base,

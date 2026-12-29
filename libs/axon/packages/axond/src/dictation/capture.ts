@@ -7,6 +7,16 @@ import { err } from "@arcforge/err"
 /** A canonical WAV header. Every recorder here writes one before any samples. */
 const WAV_HEADER_BYTES = 44
 
+/** 16-bit mono at 16 kHz, which `recorder()` asks every backend for. */
+const SAMPLE_BYTES = 2
+/** One reading of how loud it is: 20ms. */
+const WINDOW_BYTES = 320 * SAMPLE_BYTES
+/** The most readings handed over at once: ten seconds. */
+const MOST_WINDOWS = 500
+
+/** How loud a recording has been, 20ms at a time: RMS from 0 to 1, untouched. `from` is which reading since it began comes first. */
+export type Loudness = { from: number; levels: number[] }
+
 /** What a finished recording produced. */
 export type Recording = {
     /** Absolute path to the wav. The caller owns deleting it. */
@@ -238,6 +248,29 @@ export function Capture(opts: CaptureOpts = {}) {
             return out
         },
 
+        /**
+         * Every reading since the one numbered `from`, for a meter that draws
+         * the recording as it goes by. Numbered from the start of the
+         * recording, so whoever asks again gets what is new and nothing twice.
+         * Only whole readings: one still being written would change.
+         */
+        loudness(from: number): Loudness {
+            const target = path
+            const size = target === null ? 0 : statSync(target, { throwIfNoEntry: false })?.size ?? 0
+            const heard = Math.max(0, Math.floor((size - WAV_HEADER_BYTES) / WINDOW_BYTES))
+            const first = Math.min(heard, Math.max(from, heard - MOST_WINDOWS, 0))
+            if (target === null || first === heard) return { from: first, levels: [] }
+
+            const buffer = Buffer.alloc((heard - first) * WINDOW_BYTES)
+            const handle = openSync(target, "r")
+            try {
+                readSync(handle, buffer, 0, buffer.length, WAV_HEADER_BYTES + first * WINDOW_BYTES)
+            } finally {
+                closeSync(handle)
+            }
+            return { from: first, levels: Array.from({ length: heard - first }, (_, index) => rms(buffer.subarray(index * WINDOW_BYTES, (index + 1) * WINDOW_BYTES))) }
+        },
+
         /** Abandon a recording without transcribing it. Safe when nothing is running. */
         cancel(): void {
             const active = child
@@ -251,6 +284,12 @@ export function Capture(opts: CaptureOpts = {}) {
 }
 
 export type CaptureT = ReturnType<typeof Capture>
+
+function rms(samples: Buffer): number {
+    let sum = 0
+    for (let at = 0; at < samples.length; at += SAMPLE_BYTES) sum += (samples.readInt16LE(at) / 32768) ** 2
+    return Math.sqrt(sum / (samples.length / SAMPLE_BYTES))
+}
 
 function which(binary: string): boolean {
     return Bun.which(binary) !== null

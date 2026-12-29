@@ -1,5 +1,6 @@
 ---
 title: input
+description: "The input API controls the message box the user types into."
 ---
 
 # input

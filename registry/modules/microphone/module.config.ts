@@ -23,13 +23,13 @@ export default defineModule({
          * Which microphone.
          *   "auto"    — the system default, then the first card that opens
          *   "default" — the system default, and nothing else
-         *   "hw:1,0"  — a specific ALSA device
+         *   "plughw:1,0" — a specific ALSA device (plughw converts the rate; raw hw: may not)
          */
         device: {
             type: "string" as const,
             default: "auto",
             required: false,
-            description: "Microphone to open: \"auto\", \"default\", or an ALSA device like \"hw:1,0\".",
+            description: "Microphone to open: \"auto\", \"default\", or an ALSA device like \"plughw:1,0\".",
         },
         /**
          * Sample rate. 16kHz is what speech models want and what every mic

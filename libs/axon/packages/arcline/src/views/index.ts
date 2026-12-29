@@ -16,8 +16,6 @@ import { devServer, type DevServerOpts } from "./devServer.ts"
 import { publish, PUBLISH_STEPS, type PublishOpts } from "./publish.ts"
 import { publishDemo, publishRetryDemo, publishFailDemo } from "./publish.demo.ts"
 import { failures } from "./publish.failures.ts"
-import { deploy, DEPLOY_STEPS, type DeployOpts } from "./deploy.ts"
-import { deployDemo, deployFailDemo, deployFailures } from "./deploy.demo.ts"
 import { init, INIT_STEPS, type InitOpts } from "./init.ts"
 import { initDemo } from "./init.demo.ts"
 import { install, type InstallOpts } from "./install.ts"
@@ -33,7 +31,7 @@ import { prepareDemo } from "./prepare.demo.ts"
 import { clone, bytes, CLONE_STEPS, type CloneOpts } from "./clone.ts"
 import { cloneDemo } from "./clone.demo.ts"
 
-export { hello, devServer, publish, PUBLISH_STEPS, deploy, DEPLOY_STEPS, init, INIT_STEPS, install, login, countdown, search, whoami, identity, prepare, PREPARE_STEPS, clone, bytes, CLONE_STEPS, type HelloOpts, type DevServerOpts, type PublishOpts, type DeployOpts, type InitOpts, type InstallOpts, type LoginOpts, type SearchOpts, type PrepareOpts, type WhoamiOpts, type Identity, type CloneOpts }
+export { hello, devServer, publish, PUBLISH_STEPS, init, INIT_STEPS, install, login, countdown, search, whoami, identity, prepare, PREPARE_STEPS, clone, bytes, CLONE_STEPS, type HelloOpts, type DevServerOpts, type PublishOpts, type InitOpts, type InstallOpts, type LoginOpts, type SearchOpts, type PrepareOpts, type WhoamiOpts, type Identity, type CloneOpts }
 
 /**
  * A gallery entry: a view paired with the fixture that demonstrates it.
@@ -96,13 +94,6 @@ export const gallery: Record<string, GalleryEntry> = {
     init: {
         summary: "`axon init` — scaffold a project; --ask prompts for the name",
         run: (r, args) => initDemo(r, args.ask ? { ask: true } : {}),
-    },
-
-    deploy: {
-        summary: `\`axon deploy\` — add --fail <${Object.keys(deployFailures).join("|")}>`,
-        run: (r, args) => args.fail
-            ? deployFailDemo(r, args.fail === "true" ? "runtime" : args.fail)
-            : deployDemo(r),
     },
 
     publish: {

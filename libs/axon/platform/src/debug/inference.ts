@@ -2,9 +2,10 @@ import { tally } from "./tally"
 import type { Summary } from "./types"
 
 /**
- * Inference — the calls a mind made to its models over a session: how
- * often, how long each took, and how many were already under way when one
- * began.
+ * Inference — the calls a mind made to its services over a session, by use
+ * and method (`kernel:service` spans): which provider answered, how often,
+ * how long each took — and for a stream, how long its first answer took —
+ * and how many were already under way when one began.
  *
  * A call's duration is from asking to answer, so it includes waiting for
  * the worker. `busy` is each role's durations added up over the time
@@ -21,6 +22,7 @@ export function Inference() {
             const roles = Object.entries(counted.roles)
                 .map(([role, calls]) => ({
                     role: role,
+                    provider: calls.provider,
                     calls: calls.count,
                     failed: calls.failed,
                     perSecond: seconds > 0 ? round(calls.count / seconds, 2) : null,
@@ -28,6 +30,7 @@ export function Inference() {
                     p50Ms: tally.within(calls, 0.5),
                     p95Ms: tally.within(calls, 0.95),
                     maxMs: calls.maxMs,
+                    ...(calls.first.count > 0 ? { first: { p50Ms: tally.within(calls.first, 0.5), p95Ms: tally.within(calls.first, 0.95), maxMs: calls.first.maxMs } } : {}),
                     busy: seconds > 0 ? round(calls.totalMs / 1000 / seconds, 2) : null,
                 }))
                 .sort((a, b) => (b.busy ?? 0) - (a.busy ?? 0))

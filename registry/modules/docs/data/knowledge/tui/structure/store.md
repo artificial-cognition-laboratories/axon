@@ -1,5 +1,6 @@
 ---
 title: store/
+description: "store/ is the one part of your Axon profile that cannot be regenerated: your history and accumulated local state."
 icon: vscode-icons:folder-type-docs
 ---
 
@@ -10,6 +11,8 @@ icon: vscode-icons:folder-type-docs
 ```bash
 store/
 ├── history.jsonl   # what you have typed
+├── grants.jsonl    # policy decisions you chose to remember
+├── requests.jsonl  # every escalation raised — the audit trail
 ├── state.json      # UI state — last agent, last session
 └── profile.json    # the signed-in account
 ```
@@ -25,6 +28,21 @@ per line.
 
 Not the conversation. Agent messages and tool calls belong to a **session**, which is
 written by the agent, not by the profile.
+
+## grants.jsonl
+
+Every "allow always" you answered on a policy prompt, keyed to the agent and the exact
+subject it was raised for. Revocation **appends a tombstone** rather than rewriting, so
+the file keeps the full history while the terminal only ever acts on what is live.
+
+Deleting it does not grant anything — you simply start being asked again. See
+[Escalations](/docs/v2/tui/escalations).
+
+## requests.jsonl
+
+Every escalation that was raised, answered or not. This is what makes "three escalations
+this session, two approved" answerable after the fact, and what lets a request be approved
+long after the call that raised it gave up.
 
 ## state.json
 

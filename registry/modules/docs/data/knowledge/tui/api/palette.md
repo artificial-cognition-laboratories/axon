@@ -1,5 +1,6 @@
 ---
 title: palette
+description: "The palette is the terminal's interaction primitive. A palette you register is the same widget as :, so your UI matches the built-in one."
 ---
 
 # palette

@@ -37,7 +37,7 @@ describe("agent project: publish()", () => {
             expect(result.version).toBe("0.1.0")
             expect(result.public).toBe(true)
             expect(
-                (await platform.cloud.client.registry.agents.agent(result.registeredId).get())
+                (await platform.cloud.client.registry.artifacts.of("agent").artifact(result.registeredId).get())
                     .private
             ).toBe(false)
         } finally {
@@ -62,7 +62,7 @@ describe("agent project: publish()", () => {
             const result = await project.publish()
             expect(result.public).toBe(false)
             expect(
-                (await platform.cloud.client.registry.agents.agent(result.registeredId).get())
+                (await platform.cloud.client.registry.artifacts.of("agent").artifact(result.registeredId).get())
                     .private
             ).toBe(true)
         } finally {
@@ -81,7 +81,7 @@ describe("agent project: publish()", () => {
             const project = await platform.projects.create("agent", { name, dir })
 
             const result = await project.publish()
-            const agent = platform.cloud.client.registry.agents.agent(result.registeredId)
+            const agent = platform.cloud.client.registry.artifacts.of("agent").artifact(result.registeredId)
             const versions = await agent.versions()
 
             expect(versions.find(v => v.version === "0.1.0")).toBeDefined()

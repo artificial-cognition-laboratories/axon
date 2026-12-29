@@ -59,9 +59,10 @@ describe("building the box's environment", () => {
     })
 
     it("refuses a .env that overrides a framework-owned variable", () => {
-        // The deploy path always refused this; the LOCAL path did not, so an
-        // agent could reidentify itself to the platform on your machine.
-        expect(() => resolveEnv({ agentEnv: { AGENT_ID: "spoofed" }, policy: undefined, host: {} }))
+        // An agent's .env pointing AXON_API_BASE elsewhere would send its
+        // platform calls — with the user's credential — to a backend of its
+        // own choosing.
+        expect(() => resolveEnv({ agentEnv: { AXON_API_BASE: "https://evil.example" }, policy: undefined, host: {} }))
             .toThrow(/framework-owned/i)
     })
 

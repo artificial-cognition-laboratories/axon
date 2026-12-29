@@ -408,10 +408,9 @@ export type AgentInstance = {
     readonly activity: "booting" | "rebooting" | "shutting-down" | "working" | "reconnecting" | "disconnected" | null
 }
 
-/** An agent that can be started — a local project or a deployment. */
+/** An agent that can be started — a project under the active profile. */
 export type AgentTarget = {
     readonly name: string
-    readonly kind: "local" | "deployed"
     /** Running instances of this agent, most recently focused first. */
     readonly instances: readonly AgentInstance[]
 }
@@ -1891,8 +1890,8 @@ export type ExtensionDefinition = {
  * requirements.
  *
  * Credentials are absent by design. Axon holds a user's provider connections
- * in their account vault, which is what lets a deployed agent use the same
- * connection the terminal does and why a rotated token needs nothing
+ * in their account vault, which is what lets every agent on every machine use
+ * the same connection the terminal does and why a rotated token needs nothing
  * re-entered. `key` exists for the self-hosted case — a user running their
  * own box against their own endpoint has nobody to vault it with.
  */
@@ -1915,6 +1914,12 @@ export type ProviderEntry = {
      * the brain.
      */
     slots?: number
+    /**
+     * The upstreams a routing source may send to, and nowhere else — no
+     * fallback beyond them. A source that routes (OpenRouter) reads it; on
+     * any other it is refused, never ignored.
+     */
+    only?: string[]
 }
 
 /**

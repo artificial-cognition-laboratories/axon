@@ -4,6 +4,8 @@ import { closeSync, openSync, readSync, statSync, writeFileSync } from "node:fs"
 const SAMPLE_RATE = 16000
 const BYTES_PER_SAMPLE = 2
 const WAV_HEADER_BYTES = 44
+/** Below this a microphone is only hearing itself. */
+const FAINTEST = 0.002
 
 /** One stretch of speech, as a byte range in the recording. */
 export type Segment = {
@@ -23,6 +25,17 @@ export type SegmentsOpts = {
      * that streaming does nothing. A quiet room measures around 0.005 here.
      */
     silence?: number
+    /**
+     * Hear a quiet voice: what counts as silence comes down with the
+     * recording, never above `silence`.
+     *
+     * A fixed floor is a fact about one microphone. Measured: the same
+     * sentence 14dB quieter lost two thirds of its words, and 24dB quieter
+     * was never heard at all, with nothing to say so. The cost is that a room
+     * with typing in it is likelier to pass for speech, so this is for words
+     * someone looks over before they are used.
+     */
+    faint?: boolean
     /**
      * How much continuous quiet ends a segment.
      *
@@ -103,8 +116,21 @@ export function Segments(opts: SegmentsOpts = {}) {
         return (bytes / BYTES_PER_SAMPLE / SAMPLE_RATE) * 1000
     }
 
+    /**
+     * What is silence, among these. Well clear of what it is like when nobody
+     * speaks, and a tenth of what it is like when somebody does: a steady hum
+     * is neither, however quiet the rest.
+     */
+    function floor(levels: readonly number[]): number {
+        if (!opts.faint || levels.length === 0) return silence
+        const sorted = [...levels].sort((a, b) => a - b)
+        const room = sorted[Math.floor(sorted.length * 0.1)]!
+        const voice = sorted[Math.floor(sorted.length * 0.95)]!
+        return Math.min(silence, Math.max(room * 3, voice * 0.1, FAINTEST))
+    }
+
     /** The share of windows above the floor — a duty cycle, not a peak. */
-    function ratio(levels: readonly number[]): number {
+    function ratio(levels: readonly number[], silence: number): number {
         if (levels.length === 0) return 0
         let loud = 0
         for (const level of levels) if (level >= silence) loud++
@@ -162,6 +188,7 @@ export function Segments(opts: SegmentsOpts = {}) {
             const minWindows = Math.ceil(minSpeechMs / windowMs)
             const maxWindows = Math.ceil(maxSpeechMs / windowMs)
 
+            const silence = floor(levels)
             let speechFrom = -1
             let quiet = 0
 
@@ -198,7 +225,7 @@ export function Segments(opts: SegmentsOpts = {}) {
                  * Skipping ADVANCES past it — returning null would re-examine
                  * the same audio forever and stall the stream on a cough.
                  */
-                if (ratio(body) < voiced) {
+                if (ratio(body, silence) < voiced) {
                     speechFrom = -1
                     quiet = 0
                     continue
@@ -236,7 +263,7 @@ export function Segments(opts: SegmentsOpts = {}) {
             // Duty cycle, not "any window was loud" — see `voiced`. The tail is
             // usually the moment between finishing a sentence and letting go of
             // the key, and a single keystroke in it must not count as speech.
-            return ratio(levels) >= voiced
+            return ratio(levels, floor(levels)) >= voiced
         },
 
         /**

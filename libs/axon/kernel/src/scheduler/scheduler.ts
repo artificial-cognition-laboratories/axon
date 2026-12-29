@@ -206,6 +206,7 @@ export function Scheduler(opts: SchedulerOpts) {
      */
     function onStimulus(entry: AxonStimulusEntry): void {
         if (!cognet || cognet.mode.kind !== "invocation") return
+        if (arriving > 0) { arrived.push(entry); return }
 
         // The brain's own echo — never wake on it.
         if (runStorage.getStore()) return
@@ -235,6 +236,30 @@ export function Scheduler(opts: SchedulerOpts) {
         })
     }
 
+    /** Messages still coming in, part by part, and the parts of them that are here. */
+    let arriving = 0
+    let arrived: AxonStimulusEntry[] = []
+
+    /**
+     * Take in a message of several parts — words, and a picture with them — as
+     * one arrival. The wake waits for the last part: started by the first, it
+     * would think about the words before the picture they are about is there.
+     */
+    async function whole(take: () => Promise<void>): Promise<void> {
+        arriving++
+        try {
+            await take()
+        } finally {
+            arriving--
+            if (arriving === 0) {
+                const parts = arrived
+                arrived = []
+                // The first that wakes it takes the rest along; for them it is already awake.
+                for (const part of parts) onStimulus(part)
+            }
+        }
+    }
+
     // Stimuli reach the bus on every ingest (durable and transient alike —
     // session.ts forwards both), so this is the arrival signal without
     // threading a second callback through the session's queue. Subscribed
@@ -249,6 +274,8 @@ export function Scheduler(opts: SchedulerOpts) {
         get loaded() {
             return cognet !== null
         },
+
+        whole: whole,
 
         /** Drop the bus subscription — run when the kernel shuts down. */
         dispose() {

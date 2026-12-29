@@ -11,7 +11,7 @@
  * not something this file owns.
  *
  * That split is the whole design. A step list is the thing every long Axon
- * operation is (publish, deploy, install), and keeping it a pure function of
+ * operation is (publish, install), and keeping it a pure function of
  * its state means it can be snapshot-tested, rendered once into a CI log, or
  * repainted sixty times in a terminal, from one implementation.
  */

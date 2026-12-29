@@ -417,9 +417,7 @@ async function sourceHash(root: string): Promise<string> {
 function hostEnv(): Record<string, string> {
     const wanted = [
         "AXON_API_KEY",
-        "AXON_CONNECT_TOKEN",
         "AXON_API_BASE",
-        "AXON_JWT_PUBLIC_KEY",
         "AXON_HOME",
     ]
     const out: Record<string, string> = {}

@@ -1,5 +1,6 @@
 ---
 title: The Managed Runtime
+description: "Every agent framework forces the same decisions about context, stopping, failure and state. Axon answers them so you never write the loop."
 ---
 
 # The Managed Runtime

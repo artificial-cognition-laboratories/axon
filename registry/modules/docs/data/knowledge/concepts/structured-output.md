@@ -1,5 +1,6 @@
 ---
 title: Structured Output
+description: "Ask an Axon agent for an object instead of prose, with the fields you specified, usable by your code without parsing anything."
 ---
 
 # Structured output

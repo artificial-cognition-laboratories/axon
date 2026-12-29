@@ -1,5 +1,6 @@
 ---
 title: Building a Module
+description: "A module starts as a folder with a module.config.ts. Everything else is optional, depending on what the module contributes."
 ---
 
 # Building a Module
@@ -221,8 +222,8 @@ surface — tools registered, prompts renderable, hooks firing correctly. See
 When the module is ready:
 
 ```bash
-axon module prepare   # generate type declarations
-axon module deploy    # publish to registry
+axon prepare          # generate type declarations
+axon publish          # publish to the registry
 ```
 
 See [Publishing](/docs/v2/modules/publishing) for versioning and registry identity.

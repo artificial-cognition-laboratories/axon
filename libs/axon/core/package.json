@@ -1,6 +1,6 @@
 {
     "name": "@arcforge/core",
-    "version": "2.0.251",
+    "version": "2.0.255",
     "license": "Apache-2.0",
     "private": false,
     "type": "module",
@@ -31,13 +31,12 @@
         "@arcforge/vstr": "workspace:*",
         "crossws": "^0.3.5",
         "h3": "^1.13.0",
-        "hookable": "^5.5.3",
-        "jose": "^5.9.6"
+        "hookable": "^5.5.3"
     },
     "devDependencies": {
         "@arclabs/repo": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^5"
     },
-    "axonRevision": "719746ee01062598e1d16971fd584f0acc3defea"
+    "axonRevision": "beedce29f2951b426f6ed39fe36e311da537ef87"
 }

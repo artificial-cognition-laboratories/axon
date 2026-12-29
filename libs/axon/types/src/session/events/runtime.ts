@@ -1,5 +1,6 @@
 import type { AxonError } from "../../error"
 import type { AgentUsage } from "../../usage"
+import type { EngineEffort } from "../../engine"
 import type { Manifest } from "../../body/body"
 import type { AxonLogEvents } from "./log"
 import type { AxonCancellableSpan, AxonSpan } from "./span"
@@ -309,7 +310,8 @@ export type AxonRuntimeEvent =
     & AxonSpan<
         "axon:model",
         { name: string },
-        { name: string; changed: boolean; dropped: string[] },
+        // `effort`, where the change chose one: null hands it back to the model.
+        { name: string; changed: boolean; dropped: string[]; effort?: EngineEffort | null },
         { name: string; error: AxonError }
     >
     // ── Module setup/teardown (boot-time defineModule() setup execution) ─────

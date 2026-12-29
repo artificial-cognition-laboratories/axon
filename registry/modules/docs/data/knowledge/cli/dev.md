@@ -1,5 +1,6 @@
 ---
 title: axon dev
+description: "axon dev boots an agent locally with hot reload, so saving a file updates the running agent without losing the session."
 ---
 
 # axon dev
@@ -15,30 +16,15 @@ Run from your agent directory. Axon prepares the manifest, boots the agent, and 
 the WebSocket URL. Source changes hot-reload into the running session when Axon can
 preserve the runtime boundary safely.
 
-## Output
-
-```bash
-✓ prepare 12ms
-✓ boot 340ms
-
-my-agent
-  ├─ routes (2)
-  │   ├─ POST /api/chat
-  │   └─ POST /api/scout
-  ├─ tools (5)
-  └─ scripts (3)
-
-➜ Runtime: ws://localhost:3141/ws
-```
-
-The manifest tree shows everything the agent registered at boot — routes, tools, and
-scripts. If something is missing, it didn't load.
-
 ## Options
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--port` | `3141` | WebSocket port to listen on |
+| `--port` | `3141` | Port to serve the agent on |
+| `--expose` | off | Serve on every network interface, not only this machine |
+
+The agent is served on `localhost` only. A locally run agent's surface has no credential
+check, so `--expose` puts it in reach of anything on your network. Use it when you mean to, such as testing from a phone on the same Wi-Fi.
 
 ## Hot reload
 

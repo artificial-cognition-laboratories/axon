@@ -1,5 +1,6 @@
 ---
 title: Identity
+description: "src/boot.vue is the agent's standing system prompt, rendered once at boot and present for every session and invocation."
 ---
 
 # Identity

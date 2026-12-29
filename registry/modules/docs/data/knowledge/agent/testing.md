@@ -1,5 +1,6 @@
 ---
 title: Testing
+description: "How to test a nondeterministic agent for real: Axon boots the complete runtime against your actual config, so you test production behavior."
 ---
 
 # Testing
@@ -16,7 +17,7 @@ nothing else to mock, because everything else is deterministic.
 ```ts
 it("answers a greeting", async () => {
     const runtime = await Axon({
-        blueprint: { config: { engine: Mock({ hello: "hi there" }) } },
+        blueprint: { config: { providers: [Mock({ hello: "hi there" })] } },
     })
 
     const result = await runtime.axon.request("hello")
@@ -39,15 +40,15 @@ loop behaves exactly as if the model had said it:
 import { Mock, run } from "@arcforge/engines/mock"
 
 // single reply — matched against the last user message
-engine: Mock({ "sprint status": "Two issues remain in review." })
+providers: [Mock({ "sprint status": "Two issues remain in review." })]
 
 // a sequence — one step per loop tick, in order
-engine: Mock({
+providers: [Mock({
     "review the file": [
         run(`fs.read("src/index.ts")`),   // tick 1: the "model" acts
         "The file looks correct.",         // tick 2: it reads the result, then speaks
     ],
-})
+})]
 ```
 
 `run()` is the interesting one: the scripted step executes real code in the real
@@ -101,4 +102,4 @@ appeared, the prompts render, the hooks trigger the right behaviour in the host.
 
 - [Agent tests](/docs/v2/agent/tests) — the full reference for testing agents
 - [Module tests](/docs/v2/modules/tests) — the full reference for testing modules
-- [Mock()](/docs/v2/agent/engines/mock) — the complete Mock engine API
+- [Mock()](/docs/v2/providers/mock) — the complete Mock engine API

@@ -1,5 +1,6 @@
 ---
 title: The Agent's World
+description: "An Axon agent touches the world through one boundary: a TypeScript block executed in the capsule. Everything else is communication."
 ---
 
 # The agent's world is the capsule

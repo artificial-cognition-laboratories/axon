@@ -43,6 +43,7 @@ export const systems = {
         const resolved: System = Object.freeze({
             kind: "system",
             run: system.run,
+            ...(system.description !== undefined ? { description: system.description } : {}),
             ...(system.on !== undefined ? { on: system.on.map(value => readable(value, true)) } : {}),
             ...(system.once !== undefined ? { once: system.once } : {}),
             ...(system.reads !== undefined ? { reads: system.reads.map(value => readable(value, false)) } : {}),

@@ -87,6 +87,8 @@ export function Ecs<C extends object = Record<string, unknown>>(opts: EcsOpts) {
 
         /** Every entity holding the named components, one object each, in entity order. */
         query: named.query,
+        /** One entity's value of a named component — undefined when it holds none. */
+        get: named.get,
         /** Write one entity's components: a value sets, null removes, undefined leaves alone. */
         set: named.set,
         watch: state.watch,

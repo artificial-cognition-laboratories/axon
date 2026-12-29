@@ -1,5 +1,6 @@
 ---
 title: Recipes
+description: "Full Axon agent examples you can read like real projects — identity, prompts, policy, routes, tools and knowledge working together."
 ---
 
 # Recipes
@@ -14,7 +15,7 @@ The same pattern appears in every production Axon route: gather the request, ren
 export default defineEventHandler(async event => {
     const { repo, branch } = await readBody(event)
     const prompt = await axon.prompt("repo-review", { repo, branch })
-    const { stream } = axon.stream({ prompt, policy: { network: { allow: ["api.github.com"] } } })
+    const { stream } = axon.stream({ prompt, policy: { net: { allow: ["api.github.com:443"] } } })
     return sendStream(event, stream)
 })
 ```

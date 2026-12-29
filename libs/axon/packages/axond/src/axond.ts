@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path"
-import type { AxonEngineRequest, AxonEngineRawEvent, EngineCapability } from "@arcforge/types"
+import type { AxonEngineRequest, AxonEngineRawEvent, EngineCapability, EscalationCall } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
 import { Attach, Boot, Caller, daemonPaths, Dispatch, distribution, Lifecycle, Preferences, profileRoot, Remote, RemoteServer, Server, Service, Tunnel } from "./control/index"
 import { Key, Machine } from "./machine/index"
@@ -7,6 +7,7 @@ import { Directory, Net, type SidecarMode } from "./net/index"
 import { Agents, Credential, Supervise, Usage } from "./agents/index"
 import { Models, Runtimes } from "./models/index"
 import { Jobs, Runner, Workspaces, type Job } from "./jobs/index"
+import { Conversations } from "./conversations/index"
 import { Embark, Launcher } from "./launcher/index"
 import { Schedule } from "./schedule/index"
 import { Controls } from "./controls/index"
@@ -61,7 +62,7 @@ export type AxondOpts = {
      * owns the decider and the daemon supervises the platform's agents, so a
      * value here would force one to exist before the other.
      */
-    decide?: (input: { agent: string; sessionId: string }, call: unknown) => Promise<boolean>
+    decide?: (input: { agent: string; sessionId: string }, call: EscalationCall) => Promise<boolean>
     /**
      * The command a boot unit runs. Defaults to `axon daemon serve`.
      *
@@ -220,7 +221,7 @@ export function Axond(opts: AxondOpts = {}) {
         // escalation is refused by a supervisor that never had a decider —
         // which is how a TUI showed "needs approval, and nothing was listening"
         // while the user was sitting right there.
-        ...(opts.decide ? { decide: opts.decide } : {}),
+        decide: opts.decide ?? ((context, call) => conversations.decide(context, call)),
         local: () => opts.local ?? ({
             catalogue: () => models.local(),
             run: (model, input) => models.run({ model: model, input: input }),
@@ -263,6 +264,11 @@ export function Axond(opts: AxondOpts = {}) {
     const launcher = Launcher({
         agents: agents,
         version: version,
+    })
+    /** Agents held for a person who is not in a terminal: an editor's chat. */
+    const conversations = Conversations({
+        launcher: launcher,
+        running: session => agents.list().some(record => record.sessionId === session),
     })
     const runner = Runner({
         launcher: launcher,
@@ -357,6 +363,7 @@ export function Axond(opts: AxondOpts = {}) {
         domains: {
             machine: machine,
             agents: agents,
+            conversations: conversations,
             models: models,
             jobs: jobs,
             schedule: schedule,
@@ -405,6 +412,7 @@ export function Axond(opts: AxondOpts = {}) {
         controls: controls,
         models: models,
         dictation: dictation,
+        conversations: conversations,
         agents: agents,
         labs: labs,
     })
@@ -423,6 +431,7 @@ export function Axond(opts: AxondOpts = {}) {
 
         machine: machine,
         agents: agents,
+        conversations: conversations,
         models: models,
         jobs: jobs,
         workspaces: workspaces,

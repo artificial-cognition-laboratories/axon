@@ -32,11 +32,11 @@ export type Run = {
      */
     signal: AbortSignal
     /**
-     * Every value written to `handle` since this system last ran, oldest
-     * first. Only for a component the system declares in `streams` — asking
-     * for another throws.
+     * Every value written to a component since this system last ran, oldest
+     * first — named as `streams` names it, or by its handle. Only for a
+     * component the system declares in `streams`: asking for another throws.
      */
-    since<T>(handle: Component<T>): readonly Written<T>[]
+    since<T>(component: Component<T> | string): readonly Written<T>[]
     /**
      * The services its system declared in `uses`, by the names the cognet
      * gave them — each method of its interface a function. Reaching one it
@@ -59,6 +59,12 @@ export type Trigger = Definition | Input
  * from it, checks it before the first run, and enforces it on every run.
  */
 export type SystemSpec = {
+    /**
+     * What it does, in a sentence a person reads in the debugger beside its
+     * runs: "the words of each finished utterance". Not the doc comment's
+     * long form — the line that says why this row exists.
+     */
+    description?: string
     /**
      * What makes this run. A system runs in a tick only when something that
      * runs it has changed since it last ran — never on a tick when nothing

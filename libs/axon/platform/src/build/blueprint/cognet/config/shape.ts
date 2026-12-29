@@ -1,5 +1,5 @@
 import { err } from "@arcforge/err"
-import type { CognetConfig, EngineRequirement, Modality, ModelRef, ServiceRequirement, ServiceUse } from "@arcforge/types"
+import { ENGINE_EFFORTS, type CognetConfig, type EngineEffort, type EngineRequirement, type Modality, type ModelRef, type ServiceRequirement, type ServiceUse } from "@arcforge/types"
 import type { Literal } from "./literal"
 
 type Field<K extends keyof CognetConfig> = (value: Literal, path: string) => NonNullable<CognetConfig[K]>
@@ -58,7 +58,7 @@ function fields(value: Literal): CognetConfig {
 
 function use(value: Literal, path: string): ServiceUse {
     const declared = is.object(value, path)
-    const allowed = ["interface", "optional", "requires", "model", "primary", "parallel"]
+    const allowed = ["interface", "optional", "requires", "model", "primary", "parallel", "effort"]
     for (const key of Object.keys(declared)) {
         if (!allowed.includes(key)) wrong(`${path}.${key}`, `one of ${allowed.join(", ")}`)
     }
@@ -73,7 +73,14 @@ function use(value: Literal, path: string): ServiceUse {
         ...(declared.model !== undefined ? { model: models(declared.model, `${path}.model`) } : {}),
         ...(declared.primary !== undefined ? { primary: is.boolean(declared.primary, `${path}.primary`) } : {}),
         ...(declared.parallel !== undefined ? { parallel: is.whole(declared.parallel, `${path}.parallel`) } : {}),
+        ...(declared.effort !== undefined ? { effort: effort(declared.effort, `${path}.effort`) } : {}),
     }
+}
+
+function effort(value: Literal, path: string): EngineEffort {
+    const named = is.string(value, path)
+    const known = ENGINE_EFFORTS.find(one => one === named)
+    return known ?? wrong(path, `one of ${ENGINE_EFFORTS.join(", ")}`)
 }
 
 /** A model by the registry's id, or candidates in order. An id names a model, never a route: `anthropic/claude-haiku-4.5`, not `axon:…`. */

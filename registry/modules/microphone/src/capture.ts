@@ -23,7 +23,7 @@ type CaptureBackend = "arecord" | "sox" | "ffmpeg"
 
 export type CaptureOpts = {
     /**
-     * ALSA device to open — "default", "hw:1,0". Resolved by devices.ts
+     * ALSA device to open — "default", "plughw:1,0". Resolved by devices.ts
      * before it reaches here: this module opens what it is told to, and
      * never chooses.
      *
@@ -125,12 +125,27 @@ export function Capture(opts: CaptureOpts): CaptureT {
      * the camera hit it immediately, and the two must not differ on
      * something this basic.
      */
-    void (async () => {
-        for await (const _ of proc.stderr as ReadableStream<Uint8Array>) {
-            // Read and discarded. Failure surfaces as an empty frame stream,
-            // which the plugin already reports.
+    /**
+     * Read, and watched for the one warning that means every frame is wrong:
+     * a device that cannot take the rate asked for records at its own and
+     * says so only here ("rate is not accurate"). The frames would still
+     * flow, labelled with the wrong rate — every pitch and every duration
+     * off by the ratio. So the capture stops, and `frames()` throws why.
+     */
+    let fault: Error | null = null
+    const watched = (async () => {
+        const decoder = new TextDecoder()
+        for await (const chunk of proc.stderr as ReadableStream<Uint8Array>) {
+            const text = decoder.decode(chunk, { stream: true })
+            const inaccurate = /rate is not accurate \(requested = (\d+)Hz, got = (\d+)Hz\)/.exec(text)
+            if (inaccurate && !fault) {
+                fault = new Error(`${opts.device ?? "the default device"} records at ${inaccurate[2]}Hz, not the ${inaccurate[1]}Hz asked for — use a plughw: device, which converts`)
+                proc.kill("SIGKILL")
+            }
         }
-    })().catch(() => {})
+    })().catch((cause: unknown) => {
+        fault ??= cause instanceof Error ? cause : new Error(String(cause))
+    })
 
     async function* frames(): AsyncGenerator<Uint8Array> {
 
@@ -140,6 +155,7 @@ export function Capture(opts: CaptureOpts): CaptureT {
         let carry = new Uint8Array(0)
 
         for await (const chunk of proc.stdout as ReadableStream<Uint8Array>) {
+            if (fault) throw fault
             if (stopped) return
 
             const merged = new Uint8Array(carry.length + chunk.length)
@@ -153,6 +169,10 @@ export function Capture(opts: CaptureOpts): CaptureT {
             }
             carry = merged.slice(offset)
         }
+        // The recorder's output ended: say why, if it was refused. stderr can
+        // close after stdout, so it is read to its end first.
+        await watched
+        if (fault) throw fault
     }
 
     return {

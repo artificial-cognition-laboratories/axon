@@ -8,7 +8,7 @@
  *      └─ api/chat
  *
  * Used wherever a surface shows what something CONTAINS — a blueprint's
- * registrations, a deployment's steps, a module's exports.
+ * registrations, a publish's steps, a module's exports.
  */
 
 import { icons, hyperlink, width } from "../core/index.ts"

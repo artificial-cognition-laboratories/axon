@@ -1,5 +1,6 @@
 ---
 title: plugins/
+description: "Lifecycle code for the Axon terminal. Every .ts file in plugins/ loads on launch — no import, no export, no wrapper."
 icon: vscode-icons:folder-type-plugin
 ---
 

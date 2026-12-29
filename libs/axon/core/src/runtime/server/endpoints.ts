@@ -2,7 +2,6 @@ import { createError, defineEventHandler, getQuery, readBody, setResponseStatus 
 import type { AxonBlueprint, AxonHandle, AxonRequestInput } from "@arcforge/types"
 import type { EnginesT } from "@arcforge/engines/catalogue"
 import type { AxonBusT } from "../../platform"
-import { ConnectAuth } from "./connect-auth"
 import { H3T } from "./h3"
 import { parseQuery, snapshot } from "./session-view"
 import { eventStream, runStream } from "./streams"
@@ -28,7 +27,7 @@ type EndpointsOpts = {
  *
  * Mounted BEFORE user routes and under the reserved `/_axon` prefix, so an
  * agent can never shadow or collide with it — the contract is guaranteed
- * present on every deployment.
+ * present on every served agent.
  *
  *   GET  /_axon/health   — readiness. 200 once the runtime is serving.
  *   POST /_axon/request  — one-shot invocation. body {prompt} → AxonResult JSON.
@@ -100,20 +99,8 @@ export function Endpoints(opts: EndpointsOpts) {
     const { h3, axon } = opts
     const router = h3.router
 
-    // The connect gate — verifies the caller's capability token locally
-    // against the public key this deployment was given. Enforces only when
-    // both the key and this agent's id are present (a real deployment); open
-    // locally, where there is nothing to verify against and the agent is
-    // already inside its owner's trust boundary. Env comes from the blueprint
-    // — the runtime never reads process.env directly.
-    const auth = ConnectAuth({
-        ...(opts.blueprint.env.AXON_JWT_PUBLIC_KEY ? { publicKey: opts.blueprint.env.AXON_JWT_PUBLIC_KEY } : {}),
-        ...(opts.blueprint.env.AGENT_ID ? { agentId: opts.blueprint.env.AGENT_ID } : {}),
-    })
-
     // health carries the instance's session id so a client's attach handshake
     // resolves "which instance am I bound to" up front (mirrors local session.id).
-    // Never gated — the startup probe hits it before any caller is authorized.
     // Readiness, not liveness. `ok` used to be the literal `true`, so an agent
     // whose brain failed to load answered 200 forever: the process was up, the
     // routes served, the log filled with reload failures, and nothing outside
@@ -125,8 +112,7 @@ export function Endpoints(opts: EndpointsOpts) {
     // `agent` is the identity a client shows for what it attached TO. A caller
     // that typed a URL has nothing else to render — "localhost:3010" in the
     // slot where an agent name belongs is a hostname pretending to be an
-    // identity. A deployment already knows the name from its record; a bare
-    // URL can only learn it here, and the handshake is the one round trip
+    // identity. A bare URL can only learn it here, and the handshake is the one round trip
     // every attach already makes.
     router.get("/_axon/health", defineEventHandler(event => {
         const ready = axon.ready
@@ -145,75 +131,37 @@ export function Endpoints(opts: EndpointsOpts) {
             tools: opts.blueprint.tools?.length ?? 0,
             // The primary role's RESOLVED binding — see engineIdentity.
             engine: engineIdentity(opts.engines, opts.blueprint.engine),
-            // The AUDIENCE a caller must mint a connect token for, when this
-            // agent enforces one.
-            //
-            // Without it a client had to be TOLD the agent id out of band, so
-            // `:attach <url>` — which has only a URL — sent no token at all and
-            // got a bare 401 from any gated route. The assumption underneath
-            // was "local means open", which stopped being true the moment
-            // local staging started deploying through the real pipeline: those
-            // agents are local AND enforcing.
-            //
-            // Not a secret. It is the id in the owner's own dashboard, and it
-            // grants nothing: the backend still decides whether the caller may
-            // have a token for it, and the token it mints is scoped by `aud`
-            // to this one agent for minutes. Publishing it turns an
-            // unactionable 401 into "ask for a token for this".
-            //
-            // Absent when the gate is open, which is the honest signal that no
-            // token is needed rather than one the client must guess at.
-            ...(auth.enforcing && opts.blueprint.env.AGENT_ID
-                ? { agentId: opts.blueprint.env.AGENT_ID }
-                : {}),
             ...(ready ? {} : { reason: "no cognet loaded" }),
         }
     }))
 
-    // Body is parsed BEFORE the auth check, then the action runs only AFTER it.
-    //
-    // This looks backwards and is not. Verification awaits — the RS256 public
-    // key is imported asynchronously on first use — and h3's request body
-    // cannot be read across an await boundary: the stream is already disturbed
-    // by the time the handler resumes, and the read fails. So the body is
-    // taken first, while the request is still intact.
-    //
-    // Safe, because parsing is not acting: readInput does a bounded JSON parse
-    // and nothing else. The agent is never INVOKED until the gate passes, which
-    // is the property that matters.
     router.post("/_axon/request", defineEventHandler(async event => {
         const input = await readInput(event)
-        await auth.require(event, "request")
         return await axon.request(input)
     }))
 
     router.post("/_axon/stream", defineEventHandler(async event => {
         const input = await readInput(event)
-        await auth.require(event, "stream")
         return runStream(event, axon.stream(input))
     }))
 
-    // The session snapshot — what makes a deployed agent render identically to a
+    // The session snapshot — what makes an attached agent render identically to a
     // local one. A remote client has no in-process session to read, so it
     // hydrates from here on attach and appends from the stream afterwards.
-    // Gated: unlike /health (which the startup probe hits pre-auth), this is the
-    // agent's whole conversation and telemetry.
-    router.get("/_axon/session", defineEventHandler(async event => {
-        await auth.require(event, "read")
+    router.get("/_axon/session", defineEventHandler(event => {
         return snapshot(axon, parseQuery(getQuery(event)))
     }))
 
     // The ambient event channel — the runtime bus, over the wire. A remote
     // client subscribes here and routes events into its mirrored session
-    // exactly as a local consumer routes bus.onAny(), which is what makes a
-    // deployed agent observable with no second code path.
+    // exactly as a local consumer routes bus.onAny(), which is what makes an
+    // attached agent observable with no second code path.
     //
     // Distinct from POST /_axon/stream on purpose: that is request-scoped (it
     // tells you YOUR turn finished and owns interrupt() for YOUR wake). This is
     // everything happening in the session, including events between turns that a
     // request-scoped stream can never see.
     router.get("/_axon/events", defineEventHandler(async event => {
-        await auth.require(event, "read")
         return eventStream(event, {
             bus: opts.bus,
             session: axon.session,
@@ -229,7 +177,6 @@ export function Endpoints(opts: EndpointsOpts) {
             "GET /_axon/session",
             "GET /_axon/events",
         ],
-        enforcing: auth.enforcing,
     }
 }
 

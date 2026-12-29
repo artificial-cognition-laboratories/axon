@@ -349,6 +349,7 @@ globals.ecs = {
     get entity() { return worldOrCreate().entity },
     get component() { return worldOrCreate().component },
     query: ((select: never) => worldOrCreate().query(select)) as EcsT["query"],
+    get: ((entity: string, name: never) => worldOrCreate().get(entity, name)) as EcsT["get"],
     set: (...args: Parameters<EcsT["set"]>) => worldOrCreate().set(...args),
     watch: (...args: Parameters<EcsT["watch"]>) => worldOrCreate().watch(...args),
     observe: <T>(fn: () => T) => worldOrCreate().observe(fn),

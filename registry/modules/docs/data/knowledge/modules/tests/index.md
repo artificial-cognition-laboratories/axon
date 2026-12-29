@@ -1,5 +1,6 @@
 ---
 title: tests/
+description: "Module tests boot a parent agent with the module installed, because modules have no standalone runtime to test in isolation."
 icon: vscode-icons:folder-type-test
 ---
 
@@ -95,7 +96,7 @@ receives a reply.
 ```ts
 it("fires a reply when a message hook is triggered", async () => {
     const runtime = await Axon({
-        blueprint: { config: { engine: Mock({ "": "hey cody" }) } },
+        blueprint: { config: { providers: [Mock({ "": "hey cody" })] } },
     })
 
     let replied: string | null = null
@@ -124,12 +125,12 @@ it("agent calls play tool when asked", async () => {
     const runtime = await Axon({
         blueprint: {
             config: {
-                engine: Mock({
+                providers: [Mock({
                     "play something": [
                         run(`discord.play("track", userId, guildId)`),
                         "Now playing.",
                     ],
-                }),
+                })],
             },
         },
     })

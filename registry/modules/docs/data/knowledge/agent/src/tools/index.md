@@ -1,5 +1,6 @@
 ---
 title: tools/
+description: "Export anything from a .ts file in src/tools/ and it becomes a global in the agent's execution scope. No registration, no defineTool."
 icon: vscode-icons:folder-type-tools
 ---
 

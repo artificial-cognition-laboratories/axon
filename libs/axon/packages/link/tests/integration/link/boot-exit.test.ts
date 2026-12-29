@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { AxonBlueprint, CapsulePolicy } from "@arcforge/types"
+import { observeErrors, type AxonError } from "@arcforge/err"
 import { spawnConfined } from "../../../src/confined"
 import { describe, it, expect, afterEach } from "bun:test"
 
@@ -52,5 +53,45 @@ describe("spawnConfined — an agent that exits during boot", () => {
         await expect(boot(`process.exit(0)`)).rejects.toMatchObject({
             message: expect.stringContaining("printed nothing"),
         })
+    })
+
+    /**
+     * The exit arm runs for every agent, not only one that dies booting —
+     * every agent exits eventually. It built its error as it ran, and `err()`
+     * reports on construction, so every `axon <agent> -p` filed a fatal
+     * AX-AGENT-006 to the crash table as it stopped the agent it had just run.
+     */
+    it("reports nothing when a booted agent is stopped on purpose", async () => {
+        const src = join(import.meta.dir, "..", "..", "..", "src")
+        const reported: AxonError[] = []
+        const unobserve = observeErrors(error => { reported.push(error) })
+        try {
+            const agent = await boot(`
+                import { connect } from ${JSON.stringify(join(src, "socket"))}
+                import { agentHandlers, supervisorProxy } from ${JSON.stringify(join(src, "agent"))}
+                import { readLinkEnv } from ${JSON.stringify(join(src, "entry"))}
+                let proxy = null
+                const idle = async () => undefined
+                const channels = await connect({
+                    paths: readLinkEnv(),
+                    ...agentHandlers({
+                        stimulus: async () => ({ admitted: true }), ingest: idle, request: async () => ({ ok: true }),
+                        run: idle, prompts: idle, serve: async input => ({ port: input.port }), update: idle,
+                        interrupt: () => {}, shutdown: idle, settle: () => proxy.settle(),
+                    }),
+                    onError: () => {},
+                })
+                proxy = supervisorProxy(channels)
+                proxy.commit("axon:boot:complete", { durationMs: 0 })
+                setInterval(() => { if (channels.control.isClosed && channels.data.isClosed) process.exit(0) }, 20)
+            `)
+            agent.dispose()
+            await agent.process.exited
+            // The exit arm waits up to 150ms + 500ms for last words before deciding.
+            await new Promise(resolve => setTimeout(resolve, 800))
+            expect(reported.map(error => error.code)).toEqual([])
+        } finally {
+            unobserve()
+        }
     })
 })

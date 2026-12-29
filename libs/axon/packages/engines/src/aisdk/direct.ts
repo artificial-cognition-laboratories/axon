@@ -4,6 +4,7 @@ import { UsageDriver, failure } from "../shared"
 import { AiSdk } from "./driver"
 import type { SdkLanguageModel } from "./types"
 import { Credentials } from "./credentials"
+import { Decisions, type DecisionsDefinition } from "./decisions"
 
 /** Provider SDKs ship with the runtime; literal imports let the CLI bundle them. */
 export type DirectDefinition = {
@@ -17,6 +18,10 @@ export type DirectDefinition = {
 
     /** Lazy SDK client construction, called again only when its credential changes. */
     load(key: string, url?: string): Promise<(model: string) => SdkLanguageModel>
+    /** For a source that routes: what a request carries to send only to `upstreams`, with no fallback. */
+    only?(upstreams: readonly string[]): Record<string, unknown>
+    /** For a source that also serves decision models: where, and which. */
+    decisions?: DecisionsDefinition
 }
 
 type DirectOpts = {
@@ -30,6 +35,7 @@ type DirectOpts = {
     url?: string
     effort?: EngineEffort
     slots?: number
+    only?: readonly string[]
 }
 
 /**
@@ -48,6 +54,11 @@ type DirectOpts = {
  */
 export function DirectProvider(opts: DirectOpts): AxonProvider {
     const { definition } = opts
+    // A pin on a source that cannot route is refused here, not ignored: ignored, it would route anywhere.
+    if (opts.only !== undefined && !definition.only) {
+        throw failure({ code: "INVALID_REQUEST", message: `${definition.name} does not route between upstreams, so it cannot be held to only ${opts.only.join(", ")}`, retryable: false, provider: definition.name })
+    }
+    const body = opts.only !== undefined ? definition.only!(opts.only) : undefined
 
     const credentials = Credentials({
         provider: definition.name, connection: definition.connection, cloud: opts.cloud,
@@ -68,8 +79,9 @@ export function DirectProvider(opts: DirectOpts): AxonProvider {
         }
     }
 
-    return HostedProvider({
+    const hosted = HostedProvider({
         name: definition.name,
+        effort: true,
         cloud: opts.cloud,
         driver: model => {
             const driver = {
@@ -79,6 +91,7 @@ export function DirectProvider(opts: DirectOpts): AxonProvider {
                         provider: definition.name,
                         model: (await client())(model),
                         ...(opts.effort ? { effort: opts.effort } : {}),
+                        ...(body ? { body: body } : {}),
                     })
                     yield* driver.stream(req)
                 },
@@ -88,4 +101,13 @@ export function DirectProvider(opts: DirectOpts): AxonProvider {
         },
         ...(opts.slots !== undefined ? { slots: opts.slots } : {}),
     })
+    if (!definition.decisions) return hosted
+    const decisions = Decisions({ provider: definition.name, definition: definition.decisions, key: async () => (await credentials.resolve()).key })
+    return {
+        name: hosted.name,
+        get cachedAt() { return hosted.cachedAt },
+        catalogue: async () => [...await hosted.catalogue(), ...decisions.capabilities()],
+        resolve: async ref => decisions.capabilities().find(one => one.id === ref) ?? await hosted.resolve(ref),
+        create: capability => decisions.owns(capability.id) ? decisions.driver(capability.id) : hosted.create(capability),
+    }
 }

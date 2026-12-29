@@ -24,7 +24,7 @@ export type RuntimeForAgent = {
         /** Deliver a stimulus. Throws RUN_IN_PROGRESS when the brain refuses one mid-wake. */
         request(input: { content?: string | string[]; stimuli?: AxonStimulusInput[]; channel?: string }): Promise<unknown>
         /** Commit a stimulus into a wake already running — no reservation, no wake started. */
-        ingest(input: { content?: string | string[]; channel?: string }): Promise<void>
+        ingest(input: { content?: string | string[]; stimuli?: AxonStimulusInput[]; channel?: string }): Promise<void>
         interrupt(reason: "user" | "shutdown"): void
         /** Execute code in the agent's scope, as the console/devtools eval does. */
         run(code: string, opts?: { origin?: string }): Promise<unknown>
@@ -45,7 +45,11 @@ export type RuntimeForAgent = {
 /** How far `serve` walks forward from the requested port before giving up. */
 const SERVE_ATTEMPTS = 20
 
-export function AgentRuntime(runtime: RuntimeForAgent): AgentServices {
+/**
+ * Every verb but `settle`: ordering the commit stream against a reply is the
+ * LINK's guarantee (see `agentHandlers`), not something the runtime does.
+ */
+export function AgentRuntime(runtime: RuntimeForAgent): Omit<AgentServices, "settle"> {
     /** The bound socket, once serve() has run — and the terms it was bound on. One per agent. */
     let bound: { port: number; host: ServeInput["host"]; token: string | null } | null = null
 
@@ -126,7 +130,7 @@ export function AgentRuntime(runtime: RuntimeForAgent): AgentServices {
          * scheduler's own subscription.
          */
         async ingest(input: AxonIngest): Promise<void> {
-            await runtime.kernel.ingest({ content: input.content, channel: input.channel })
+            await runtime.kernel.ingest({ content: input.content, channel: input.channel, ...(input.stimuli ? { stimuli: input.stimuli } : {}) })
         },
 
         interrupt(reason: "user" | "shutdown") {

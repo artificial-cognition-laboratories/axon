@@ -3,7 +3,8 @@ import type { AxonEngineRequest } from "@arcforge/types"
 import { Agents, type AttachResult } from "@arcforge/cloud"
 import { Caller, Connection, daemonPaths, Lifecycle, remoteClient, socketFetch, type RemoteClient } from "./control/index"
 import type { AgentRecord, AgentsState } from "./agents/index"
-import type { ModelRecord, ModelsState } from "./models/index"
+import type { Change, Conversation, Picture, Thinking } from "./conversations/index"
+import type { InstallableRuntime, ModelRecord, ModelsState } from "./models/index"
 import type { Download } from "./models/downloads"
 import type { Actor, Job, JobsState } from "./jobs/index"
 import type { Admission, MachineState } from "./machine/index"
@@ -15,12 +16,18 @@ import type { Overview, Plan, Started, State, Stored } from "./controls/index"
 import type { Point, VitalView } from "./vitals/index"
 import type { Dashboard, Result } from "./dashboards/index"
 import type { AgentSchedule, CreateSchedule, ScheduleState, UpdateSchedule, ScheduleResult } from "./schedule/schedule"
-import type { DictationState, Dictated } from "./dictation/dictation"
+import type { DictationInput, DictationState, Dictated } from "./dictation/dictation"
+import type { Loudness } from "./dictation/capture"
 import type { Embarked } from "./launcher/embark"
 
 export type AxonDaemonOpts = {
     /** Override where the socket lives. Tests point this at a scratch dir. */
     root?: string
+    /**
+     * Which build's daemon to reach. Defaults to this process's own, which a
+     * bundled host cannot rely on: its bundler decides NODE_ENV, not it.
+     */
+    distribution?: "production" | "development"
     /**
      * Bring a current daemon up — see Connection. Every host that may be the
      * first to need the daemon supplies one, so the first request starts it.
@@ -51,7 +58,7 @@ export type AxonDaemonOpts = {
  * translation layer.
  */
 export function AxonDaemon(opts: AxonDaemonOpts = {}) {
-    const paths: DaemonPaths = daemonPaths(opts.root)
+    const paths: DaemonPaths = daemonPaths(opts.root, opts.distribution)
     const connection = Connection({ ...(opts.launch !== undefined ? { launch: opts.launch } : {}) })
     const caller = Caller({ paths: paths })
     const call: typeof caller = (path, arg) => connection.through(() => caller(path, arg))
@@ -148,6 +155,27 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             /** Stop one agent. False when nothing by that id was running. */
             stop: (sessionId: string) => call(["agents", "stop"], sessionId) as Promise<boolean>,
         },
+        /** Agents held for a person outside a terminal. What they say and do is read from their session log. */
+        conversations: {
+            /** Every agent held, booting or up. */
+            list: () => call(["conversations", "list"]) as Promise<Conversation[]>,
+            /** Start a session with an agent (a path, a name), or take up a finished one. */
+            open: (input: { agent: string; session: string }) => call(["conversations", "open"], input) as Promise<void>,
+            /** Say something: joins the turn under way or starts one, starting the agent first if it has stopped. */
+            say: (input: { agent: string; session: string; text: string; pictures?: Picture[] }) => call(["conversations", "say"], input) as Promise<void>,
+            /** Stop what it is doing. It stays up. */
+            interrupt: (session: string) => call(["conversations", "interrupt"], session) as Promise<void>,
+            /** Answer an approval, by the id its session log names it with. False when it is no longer asked. */
+            answer: (input: { session: string; id: string; allow: boolean; always: boolean }) => call(["conversations", "answer"], input) as Promise<boolean>,
+            /** Shut the agent down. */
+            close: (session: string) => call(["conversations", "close"], session) as Promise<void>,
+            /** What the agent thinks with, and every model it could. Starts it if it is not up. */
+            thinking: (input: { agent: string; session: string }) => call(["conversations", "thinking"], input) as Promise<Thinking>,
+            /** Change that, for this session only. */
+            rethink: (input: { agent: string; session: string } & Change) => call(["conversations", "rethink"], input) as Promise<Thinking>,
+            /** Make a model the one the agent starts with, in its own config. */
+            prefer: (input: { agent: string; model: string }) => call(["conversations", "prefer"], input) as Promise<void>,
+        },
         jobs: {
             /** Every job on this machine, newest first, plus where they live. */
             state: () => call(["jobs", "state"]) as Promise<JobsState>,
@@ -204,9 +232,9 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             refresh: () => call(["models", "refresh"]) as Promise<ModelRecord[]>,
             /** The daemon-owned local execution environments, separate from model weights. */
             runtimes: () => call(["models", "runtimes"]) as Promise<import("./models/runtimes").RuntimeState[]>,
-            installRuntime: (runtime: "onnx" | "llama.cpp" | "transformers") =>
+            installRuntime: (runtime: InstallableRuntime) =>
                 call(["models", "installRuntime"], runtime) as Promise<import("./models/runtimes").RuntimeState>,
-            removeRuntime: (runtime: "onnx" | "llama.cpp" | "transformers") =>
+            removeRuntime: (runtime: InstallableRuntime) =>
                 call(["models", "removeRuntime"], runtime) as Promise<boolean>,
             stream: (model: string, request: AxonEngineRequest) => streamed(() => receiver.stream({ model: model, request: { ...request, signal: undefined } }, request.signal)),
             /** Local generation models this daemon can serve right now. */
@@ -326,8 +354,10 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
          */
         dictation: {
             state: () => call(["dictation", "state"]) as Promise<DictationState>,
-            /** Open the microphone. Refuses if anything needed is missing. */
-            start: () => call(["dictation", "start"]) as Promise<DictationState>,
+            /** How loud it has been since reading `from`: what a meter asks for as it draws. */
+            loudness: (input: { from: number }) => call(["dictation", "loudness"], input) as Promise<Loudness>,
+            /** Open the microphone. Refuses if anything needed is missing. `typed: false` types nothing: `stop` hands the words back, and with `keep` the recording too. */
+            start: (input?: DictationInput) => call(["dictation", "start"], input) as Promise<DictationState>,
             /** Close it, transcribe, and type the result. */
             stop: () => call(["dictation", "stop"]) as Promise<Dictated>,
             /** Start or stop — what one keybind runs in toggle mode. */

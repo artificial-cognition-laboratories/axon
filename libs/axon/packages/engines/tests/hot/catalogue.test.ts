@@ -205,6 +205,16 @@ describe("Engines", () => {
             expect(engines.get("main").binding.capability.id).toBe("cloud/big")
         })
 
+        test("offers exactly what it would accept", async () => {
+            const small = capability({ id: "cloud/blind", provider: "axon", context: 200_000 })
+            const seeing: EngineRequirements = { main: { type: "generate", in: ["text", "image"], out: "text", primary: true } }
+            const sighted = { ...cloud, in: ["text", "image"] as typeof cloud.in }
+            const engines = Engines({ requirements: seeing, capabilities: [sighted, small], providers })
+            const offered = await engines.choices()
+            expect(offered.map(choice => choice.id)).toEqual(["cloud/big"])
+            expect(engines.select("cloud/blind")).toBeNull()
+        })
+
         test("honours a provider-qualified pin", () => {
             // `"provider:model"` is how the picker names a route explicitly,
             // and how a model reachable through two providers is disambiguated.

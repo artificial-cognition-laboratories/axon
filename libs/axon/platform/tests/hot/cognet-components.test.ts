@@ -34,3 +34,22 @@ describe("generateCognetDts: components", () => {
         expect(written).toContain(`"body": true`)
     })
 })
+
+describe("generateCognetDts: component types", () => {
+    it("declares each component file's types as globals, leaving out a name two files share and every interface's", async () => {
+        const schema = join(dir, ".agent", "cognet", "schema")
+        await mkdir(join(schema, "world"), { recursive: true })
+        await mkdir(join(schema, "sense"), { recursive: true })
+        await mkdir(join(schema, "axon", "interfaces"), { recursive: true })
+        await writeFile(join(schema, "world", "floor.ts-components.types.ts"), "export type Floor = {\n    state: string\n}\nexport type Shared = {}\n")
+        await writeFile(join(schema, "sense", "voice.rs-components.types.ts"), "export type Voice = {\n    speaking: boolean\n}\nexport type Shared = {}\n")
+        await writeFile(join(schema, "axon", "interfaces", "media.types.ts"), "export type Sound = {}\n")
+        generateCognetDts(dir, "agent")
+        const written = await readFile(join(dir, ".agent", "types", COGNET_GLOBALS), "utf8")
+
+        expect(written).toContain(`    type Floor = import("../cognet/schema/world/floor.ts-components.types").Floor`)
+        expect(written).toContain(`    type Voice = import("../cognet/schema/sense/voice.rs-components.types").Voice`)
+        expect(written).not.toContain("type Shared =")
+        expect(written).not.toContain("type Sound =")
+    })
+})

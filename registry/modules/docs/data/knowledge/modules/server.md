@@ -1,5 +1,6 @@
 ---
 title: server/
+description: "Modules ship their HTTP surface in server/, so the installing agent gets a working webhook receiver without writing verification code."
 ---
 
 # server/

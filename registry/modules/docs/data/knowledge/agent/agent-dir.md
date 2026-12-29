@@ -1,120 +1,98 @@
 ---
 title: .agent/
+description: "Everything the Axon runtime generates or records, grouped by what it is — types, cache, build output, the compiled cognet, and session data."
 icon: vscode-icons:default-folder
 ---
 
 # .agent/
 
-Generated output folder. Created by `axon prepare` and `axon build`. Never edit anything
-inside it — the whole folder is regenerated on every prepare run.
+Everything the runtime generated or recorded, grouped by what it is. Created by
+`axon prepare`, added to by `axon bundle`, and written to while the agent runs.
+
+Authored content sits directly under the agent root. `.agent/` is the other half — nothing
+in here is yours to edit, and the generated parts are rebuilt on every prepare.
 
 ```bash
 .agent/
-├── .dockerignore
-├── axon.d.ts            # global type declarations for scripts and routes
-├── axon.manifest.json   # full agent manifest — tools, prompts, scripts, routes
-├── components.d.ts      # auto-imported component declarations
-├── Dockerfile           # container image for deployment
-├── image.json           # Docker image metadata
-├── prompts.d.ts         # prompt name declarations
-├── scripts.d.ts         # script name declarations
-├── source.tar.gz        # source archive for deployment
-├── tool-globals.d.ts    # tool function globals
-├── tools.d.ts           # typed tool namespace declarations
-└── tsconfig.json        # TypeScript config extending the agent's own
+├── types/          # generated declarations — what your editor reads
+├── cognet/         # the compiled brain
+├── build/          # packaged artifacts, from `axon bundle`
+├── data/           # what the agent RECORDED — sessions, state, senses
+├── identity/       # this agent's keypair
+└── cache/          # build caches, safe to delete
 ```
 
-## What `axon prepare` generates
+The split that matters is **generated** versus **recorded**. `types/`, `cognet/`, `build/`
+and `cache/` are rebuilt from your source at any time. `data/` and `identity/` are not:
+they are the agent's memory and its name, and deleting them is a real loss.
 
-Running `axon prepare` (or opening Axon, which runs it automatically) scans the agent
-folder and generates:
+## `types/`
 
-**Type declarations** — `.d.ts` files that give your IDE full autocomplete on
-`axon.tools.*`, `axon.prompt("name")`, and `axon.scripts.request("name")`. After adding
-a new tool function or prompt file, run `axon prepare` to refresh types without reopening
-the agent.
+The declarations that give your editor autocomplete on everything the agent can reach.
 
-**Manifest** — `axon.manifest.json` is the machine-readable description of the entire
-agent: every tool function with its declaration and JSDoc, every prompt with its props,
-every script with its args, every route with its method and path. The runtime uses this
-to register tools with the model and to power the TUI palette. The registry uses it for
-discovery and display.
+| File | What it declares |
+|------|------------------|
+| `axon.d.ts` | The ambient `axon` handle, `process`, and injected env |
+| `tool-globals.d.ts` | Every tool, as it is callable — `fs.read()`, `add()` |
+| `prompts.d.ts` | `AxonPromptMap` — the names `axon.prompt()` accepts, and each one's props |
+| `scripts.d.ts` | The names `axon.scripts.request()` accepts |
+| `components.d.ts` | Auto-imported components a `.vue` prompt may compose |
+| `env.d.ts` | The keys this agent's `.env` declares |
+| `tsconfig.json` | Extends the agent's own — this is what `axon.config.ts` points at |
 
-## What `axon build` adds
+Run `axon prepare` after adding a tool, prompt or script to refresh them. Nothing here is
+read at runtime; it exists entirely for the editor and the typechecker.
 
-`axon build` runs `prepare` first, then adds deployment artifacts:
+## `cognet/`
 
-**`Dockerfile`** — a production container image for the agent. Self-contained — includes
-the agent source, dependencies, and the Axon runtime. Build it, push it, deploy it to any
-container platform.
+The compiled brain — `cognet.mjs` plus its sourcemap and a `manifest.json` describing what
+it declares. Rebuilt whenever the cognet source or its version changes.
 
-**`source.tar.gz`** — source archive used by Axon Cloud deployment. Contains everything
-needed to run the agent on managed infrastructure.
+## `build/`
 
-**`image.json`** — metadata about the built image: digest, tags, build timestamp.
+Written by `axon bundle`, not by `prepare`.
+
+| File | What it is |
+|------|-----------|
+| `source.tar.gz` | The agent's source, as the registry and the cloud receive it |
+| `assets.tar.gz` | Its assets, as a separate archive — absent when there are none |
+| `Dockerfile` | A production container image, self-contained |
+| `image.json` | Metadata about a built image: digest, tags, timestamp |
+
+## `data/`
+
+What the agent recorded. This is the half that is not regenerable.
+
+| Folder | What it holds |
+|--------|---------------|
+| `sessions/` | One `.jsonl` per conversation — the durable, append-only record |
+| `state/` | Anything the agent persisted across runs |
+| `sensory/` | Bounded windows of dense sense streams, one per session |
+
+A session file is the agent's audit trail: every commit, in order, with the sequence
+numbers that make that order total. Nothing rewrites it — the runtime only ever appends.
+
+## `identity/`
+
+`agent.id.json` — this agent's `did:key` and its keypair. Created once, on first boot, and
+never regenerated: it is how this agent is recognised as itself.
+
+Back it up with your source. Losing it means the agent comes back as a stranger.
+
+## `cache/`
+
+Build caches — what the tool scanner and bundler already did, so a second prepare is fast.
+Safe to delete at any time; the cost is one slower prepare.
 
 ## `.gitignore`
 
-Add `.agent/` to your `.gitignore`. It's generated output — committing it adds noise and
-creates merge conflicts. The manifest and declarations are always regenerated fresh.
+Add `.agent/` to your `.gitignore` — with one exception worth thinking about.
 
 ```bash
-# .gitignore
 .agent/
+!.agent/identity/
 ```
 
-## The manifest in detail
-
-`axon.manifest.json` is what the runtime and the registry actually read. It's worth
-understanding what's in it:
-
-```json
-{
-  "name": "my-agent",
-  "version": "0.1.0",
-  "kind": "agent",
-  "tools": [
-    {
-      "name": "kanban",
-      "origin": "src",
-      "fns": [
-        {
-          "name": "list",
-          "declaration": "function list(): Promise<Task[]>",
-          "jsdoc": "List all tasks across the three kanban stages."
-        }
-      ]
-    }
-  ],
-  "prompts": [
-    {
-      "name": "session",
-      "kind": "dynamic",
-      "filePath": "src/prompts/session.vue"
-    }
-  ],
-  "scripts": [
-    {
-      "name": "scout",
-      "args": []
-    }
-  ],
-  "routes": [
-    {
-      "method": "POST",
-      "path": "/api/scout",
-      "file": "server/api/scout.post.ts"
-    }
-  ],
-  "context": {
-    "boot": {
-      "path": "src/boot.vue",
-      "kind": "dynamic"
-    }
-  }
-}
-```
-
-The tool declarations and JSDoc in the manifest are exactly what the model sees when
-deciding whether and how to call a tool. Write JSDoc as if explaining the function to
-someone who has never seen your code — because that's what it's for.
+The generated half is noise in a diff and a source of merge conflicts. `identity/` is not
+generated, and committing it is how the agent keeps its name across clones. Whether you
+want that depends on whether the agent is one thing or a template many people run.

@@ -1,5 +1,6 @@
 ---
 title: Adding Capabilities
+description: "Add capabilities to an Axon agent by installing registry modules. Additive by design — nothing you already wrote changes."
 ---
 
 # Adding Capabilities
@@ -34,7 +35,7 @@ editor then knows exactly what was added.
 **A prompt package** contributes tasks — and it is not installed at all.
 
 ```bash
-axon run @cody/eslint-scout:scout
+axon . -s @cody/eslint-scout:scout
 ```
 
 That works without declaring anything. A prompt is content, not a capability:
@@ -52,8 +53,8 @@ A published prompt is namespaced by its package, so it cannot shadow one you
 wrote:
 
 ```bash
-src/prompts/scout.vue        →  axon run scout
-@cody/eslint-scout:scout     →  axon run @cody/eslint-scout:scout
+src/prompts/scout.vue        →  axon . -P scout
+@cody/eslint-scout:scout     →  axon . -s @cody/eslint-scout:scout
 ```
 
 Different namespaces by construction, rather than a precedence rule you have to

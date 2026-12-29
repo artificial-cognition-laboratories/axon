@@ -1,5 +1,7 @@
 import { Axon } from "../../setup/axon"
 import { Mock } from "@arcforge/engines"
+import { defineCognet } from "@arcforge/cognet"
+import { KERNEL_ABI_VERSION } from "@arcforge/types"
 
 /**
  * The stimulus trigger — a wake caused by the WORLD rather than by a caller.
@@ -86,6 +88,32 @@ describe("kernel scheduling: waking on a stimulus", () => {
         const replies = runtime.session.entries.filter(e => e.type === "cognet:output:text")
         expect(replies.length).toBeGreaterThanOrEqual(1)
 
+        await runtime.shutdown()
+    })
+
+    it("a message with a picture wakes it once, with both parts there", async () => {
+        const wakes: string[][] = []
+        const runtime = await Axon({
+            blueprint: {
+                cognet: {
+                    name: "listener", version: "1.0.0", abi: KERNEL_ABI_VERSION,
+                    definition: defineCognet({
+                        name: "listener", version: "1.0.0", abi: KERNEL_ABI_VERSION, mode: { kind: "invocation" },
+                        load() {},
+                        async wake({ stimuli }) { wakes.push(stimuli.map(stimulus => stimulus.type)) },
+                    }),
+                },
+            },
+        })
+
+        await runtime.kernel.ingest({
+            content: "what is this?",
+            channel: "terminal",
+            stimuli: [{ type: "cognet:stimulus:visual", data: { channel: "terminal", kind: "image", ref: { uri: "data:image/png;base64,AA==", mime: "image/png" } } }],
+        })
+        await settle()
+
+        expect(wakes).toEqual([["cognet:stimulus:text", "cognet:stimulus:visual"]])
         await runtime.shutdown()
     })
 

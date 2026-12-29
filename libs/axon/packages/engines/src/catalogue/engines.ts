@@ -207,6 +207,21 @@ export function Engines(opts: EnginesOpts) {
         },
 
         /**
+         * Every model the primary role could run on, the one it has included.
+         *
+         * What a picker lists: held to the same test `select()` applies, so
+         * nothing is offered that would then be refused. This machine's own
+         * models are looked up afresh, since one may just have been downloaded.
+         */
+        async choices(): Promise<readonly EngineCapability[]> {
+            const role = primaryRole(opts.requirements)
+            const requirement = role ? opts.requirements[role] : undefined
+            if (!requirement) return []
+            if (opts.providers.has("local")) await refresh("local")
+            return capabilities.filter(candidate => reject(requirement, candidate, true) === null)
+        },
+
+        /**
          * The role a model picker edits — the cognet's primary generate role.
          *
          * Null for a cognet that declares none, which is a real case (a pure

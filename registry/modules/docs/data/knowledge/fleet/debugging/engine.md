@@ -1,15 +1,16 @@
 ---
-title: The Engine Pane
+title: The engine pane
+description: "The engine pane shows the exact document the model received, because unexpected behavior is usually right action on wrong information."
 ---
 
-# The Engine Pane
+# The engine pane
 
 When an agent does something unexpected, the answer is usually not in what it said. It is
 in what it was given. The agent did the right thing with the wrong information.
 
 This is that information — the exact document the model received.
 
-::TerminalImage{src="/fleet/engine-pane.png" alt="The Engine pane showing one call's rendered AIR document with the model's response below it"}
+::TerminalImage{src="/fleet/fleet-engine.webp" alt="The Engine pane showing the meta section of the document sent to the model, the All/Meta/Scope/System/Contract/Timeline subtabs, a 3/3 pager, and the raw completion in the OUTPUT panel below"}
 ::
 
 ## One page per call
@@ -17,25 +18,17 @@ This is that information — the exact document the model received.
 Every engine call emits three events: the model it opened with, the messages it
 committed, and the response that came back. The pane correlates them into one page.
 
-::TerminalImage{src="/fleet/engine-pager.png" alt="The pager toolbar showing call time, provider and model, and position in the run"}
-::
+The pager — **3 / 3** above the document — steps through the run's calls, and the slider
+beside it scrubs a long run quickly. One page is one thing the model was asked.
 
-The pager steps through the run's calls.
-
-::TerminalVideo{src="/fleet/engine-paging.mp4"}
-::
-
-Nothing is reconstructed. These are the messages the runtime committed, in render order —
-not a replay assembled from thread entries. A call still in flight shows its input with no
-output yet, rather than a guess at one.
+**Nothing is reconstructed.** These are the messages the runtime committed, in render
+order — not a replay assembled from thread entries. A call still in flight shows its
+input with no output yet, rather than a guess at one.
 
 ## Reading the document
 
-Context is rendered as [AIR](/docs/v2/concepts/air-format), which is tag-structured. The
-pane slices it by section.
-
-::TerminalImage{src="/fleet/engine-sections.png" alt="The section subtabs: all, meta, scope, system, contract, timeline"}
-::
+Context is rendered as [AIR](/docs/v2/concepts/air-format), which is tag-structured, so
+the pane slices it by section:
 
 | | |
 |---|---|
@@ -45,33 +38,28 @@ pane slices it by section.
 | **contract** | The output shape it must produce |
 | **timeline** | Everything that has happened so far |
 
-Most context bugs are visible immediately. A tool the agent never called was never in
-`scope`. An instruction it ignored was never in `system`.
-
-::TerminalImage{src="/fleet/engine-scope.png" alt="The scope section showing exactly which tools were offered on this call"}
-::
+Most context bugs are visible immediately. **A tool the agent never called was never in
+`scope`. An instruction it ignored was never in `system`.** Those two account for most of
+the time people spend guessing at prompt problems.
 
 Switching sections keeps your place in the run, so you can hold one section open and page
-through every call watching only that part change. Watching `timeline` grow is the fastest
-way to find where context went bad.
-
-::TerminalVideo{src="/fleet/engine-timeline.mp4"}
-::
+through every call watching only that part change. Watching `timeline` grow is the
+fastest way to find where context went bad.
 
 ## The response, unparsed
 
-Below the document: what came back before the runtime parsed it.
+**OUTPUT**, below the document: what came back, before the runtime parsed it. On a
+structured run that is the raw `<template>…</template><done/>` the agent emitted, not the
+message the conversation ended up showing.
 
-::TerminalImage{src="/fleet/engine-output.png" alt="The output half showing text, thinking, stop reason and attempt count"}
-::
-
-`stopReason: length` means the model was cut off mid-thought and everything downstream is
-working from a truncated answer. Attempts above one means the call failed and was retried
-— invisible in the final output, and often why a run took far longer than it should have.
+Two fields there are worth reading every time. **`stopReason: length`** means the model
+was cut off mid-thought and everything downstream is working from a truncated answer.
+**Attempts above one** means the call failed and was retried — invisible in the final
+output, and often why a run took far longer than it should have.
 
 ## Why this pane matters
 
-The rest of the Console tells you what happened. This tells you what the agent knew when
+The rest of the console tells you what happened. This tells you what the agent knew when
 it decided.
 
 Prompts, tools, modules, memory, policy — every part of building an agent resolves to one
@@ -79,4 +67,5 @@ question: *did the model see what I think it saw?* This is the only view that an
 
 ---
 
-Next: [Trace & Events](/docs/v2/fleet/debugging/trace) — where the time went.
+Next: **[I/O](/docs/v2/fleet/debugging/io)** — for an agent whose input is not a
+conversation, what it was receiving while it decided.

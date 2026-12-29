@@ -1,6 +1,6 @@
 {
     "name": "@arcforge/arcline",
-    "version": "2.0.251",
+    "version": "2.0.255",
     "license": "Apache-2.0",
     "type": "module",
     "exports": {
@@ -27,5 +27,5 @@
     "bin": {
         "@arcforge/arcline": "./bin/arcline.ts"
     },
-    "axonRevision": "719746ee01062598e1d16971fd584f0acc3defea"
+    "axonRevision": "beedce29f2951b426f6ed39fe36e311da537ef87"
 }

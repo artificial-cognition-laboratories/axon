@@ -14,10 +14,16 @@ import type { Channel, Fault, Trouble } from "./types"
  * heard at least twenty times that then falls silent for twenty of its own
  * usual gaps — and at least ten seconds — before the session ends has gone
  * quiet: a body lost, a cable dropped, while the mind ran on regardless.
+ * More wakes begun than ended, past the one running and the one waiting
+ * that ticks coalesce into, is a mind that is stuck: a tick that never
+ * finished, and every wake after it queued behind it, with no fault and no
+ * slow tick to show for it — the ticks that would have been slow never end.
  */
-const LIMITS = { rate: 0.9, over: 0.02, growthMb: 10, machine: 90, busy: 0.9, quiet: { heard: 20, gaps: 20, leastMs: 10_000 } }
+const LIMITS = { rate: 0.9, over: 0.02, growthMb: 10, machine: 90, busy: 0.9, quiet: { heard: 20, gaps: 20, leastMs: 10_000 }, unended: 3 }
 
-export type Sign = { sign: "faults" | "failing" | "slow" | "deadline" | "late" | "memory" | "saturated" | "inference" | "troubles" | "quiet"; detail: string }
+const CHECKED = ["faults", "failing", "stuck", "slow", "deadline", "late", "memory", "saturated", "inference", "troubles", "quiet"] as const
+
+export type Sign = { sign: (typeof CHECKED)[number]; detail: string }
 
 type Seen = {
     faults: { total: number; first: Fault | null }
@@ -31,6 +37,8 @@ type Seen = {
     inference: { busy: number | null; calls: number; behind: Array<{ already: number; calls: number }>; roles: Array<{ role: string; perSecond: number | null; p50Ms: number; busy: number | null }> }
     /** Every stimulus channel heard, and when the session's log last heard anything at all. */
     senses: { channels: Record<string, Channel>; lastMs: number | null }
+    /** Wakes the log saw begin (`kernel:run:start`), and end however they ended. */
+    wakes: { begun: number; ended: number }
 }
 
 /**
@@ -54,6 +62,11 @@ export function Signs() {
 
             const failing = seen.systems.filter(system => system.failed > 0)
             if (failing.length) found.push({ sign: "failing", detail: failing.map(system => `${system.system} failed ${system.failed} of ${system.runs} runs`).join("; ") })
+
+            const unended = seen.wakes.begun - seen.wakes.ended
+            if (unended > LIMITS.unended) {
+                found.push({ sign: "stuck", detail: `${unended} of ${seen.wakes.begun} wakes began and never ended: a tick stopped finishing after ${seen.wakes.ended}, and the rest queued behind it — look for what that tick awaited (an output a listener held, a service call that never answered)` })
+            }
 
             if (ticks.targetPerSecond !== null && ticks.main.runs > 0 && ticks.perSecond < ticks.targetPerSecond * LIMITS.rate) {
                 found.push({ sign: "slow", detail: `${ticks.perSecond} ticks a second against a target of ${ticks.targetPerSecond}` })
@@ -106,7 +119,7 @@ export function Signs() {
             })
             if (quiet.length) found.push({ sign: "quiet", detail: quiet.join("; ") })
 
-            return { found: found, checked: ["faults", "failing", "slow", "deadline", "late", "memory", "saturated", "inference", "troubles", "quiet"] }
+            return { found: found, checked: [...CHECKED] }
         },
     }
 }

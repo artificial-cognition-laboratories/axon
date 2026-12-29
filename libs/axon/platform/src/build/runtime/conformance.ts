@@ -1,6 +1,7 @@
 import { AxonBlueprint, Conform, type Conformed } from "@arcforge/core"
 import type { AxonCloudClient } from "@arcforge/cloud"
 import type { ProviderEntry } from "@arcforge/types"
+import type { LocalRuntime } from "@arcforge/engines/catalogue"
 import { Blueprint } from "../blueprint"
 
 /**
@@ -12,12 +13,12 @@ import { Blueprint } from "../blueprint"
  * process, never inside the agent's box — it calls providers, it does not run
  * the agent.
  */
-export function Conformance(opts: { cloud: AxonCloudClient; profileProviders(): Promise<readonly ProviderEntry[] | undefined> }) {
+export function Conformance(opts: { cloud: AxonCloudClient; profileProviders(): Promise<readonly ProviderEntry[] | undefined>; local?: LocalRuntime }) {
     return {
         async check(root: string): Promise<Conformed[]> {
             const profileProviders = await opts.profileProviders()
             const { blueprint } = await Blueprint({ root: root }).load({ ...(profileProviders ? { profileProviders: [...profileProviders] } : {}) })
-            return Conform({ blueprint: AxonBlueprint(blueprint), cloud: opts.cloud }).run()
+            return Conform({ blueprint: AxonBlueprint(blueprint), cloud: opts.cloud, ...(opts.local ? { local: opts.local } : {}) }).run()
         },
     }
 }

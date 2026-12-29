@@ -86,7 +86,12 @@ export async function main(): Promise<void> {
     const handlers = agentHandlers({
         stimulus: entry => serve().then(s => s.stimulus(entry)),
         ingest: entry => serve().then(s => s.ingest(entry)),
-        update: bp => serve().then(s => s.update(bp)),
+        // A reload's blueprint crosses as JSON too: its server is re-scanned
+        // here as boot's is, or every plugin arrives without its function.
+        update: bp => serve().then(async s => {
+            await rehydrateServer(bp)
+            return s.update(bp)
+        }),
         /**
          * Interrupt is sync and fire-and-forget — but it must not be LOST.
          *
@@ -118,11 +123,20 @@ export async function main(): Promise<void> {
          * Deferred one turn so the reply reaches the supervisor first: exiting
          * inside the handler drops the response, and the caller then waits out
          * its own timeout for an answer that will never arrive.
+         *
+         * Settled before that exit is scheduled, so the shutdown's own commits
+         * (the session closing, a module's teardown) land rather than dying in
+         * the batch. The handler cannot settle this one for us: the exit is
+         * already queued by the time it would.
          */
         shutdown: () => serve().then(async s => {
             await s.shutdown()
+            await supervisor.settle()
             setTimeout(() => process.exit(0), 0).unref?.()
         }),
+        // Late-bound like `serve()`: the proxy exists once the link connects,
+        // and nothing settles before work that started after that.
+        settle: () => supervisor.settle(),
         request: entry => serve().then(s => s.request(entry)),
         run: code => serve().then(s => s.run(code)),
         prompts: request => serve().then(s => s.prompts(request)),
@@ -376,7 +390,7 @@ export async function main(): Promise<void> {
     watchdog.unref?.()
 
     /**
-     * The supervisor ends this process, never a signal.
+     * The supervisor ends this process, and a signal only asks.
      *
      * Ctrl-C in a terminal signals the whole foreground group, this process
      * included. Left to the default, it died on the spot, before the
@@ -385,10 +399,28 @@ export async function main(): Promise<void> {
      * here, the same way the CLI's own supervisor holds them: the supervisor
      * hears the signal and asks for an orderly shutdown, and if it dies
      * instead, the watchdog above ends this process.
+     *
+     * SIGTERM is also how something that is NOT the supervisor asks this one
+     * agent to stop — an editor, a `kill`. Ignoring it left an agent nobody
+     * but its terminal could end. So when no supervisor has ended this process
+     * within the grace, it shuts itself down in the same order.
      */
-    const holdSignal = () => {}
-    process.on("SIGINT", holdSignal)
-    process.on("SIGTERM", holdSignal)
+    process.on("SIGINT", () => {})
+    process.once("SIGTERM", () => {
+        process.on("SIGTERM", () => {})
+        setTimeout(() => {
+            void (async () => {
+                try {
+                    await serving?.shutdown()
+                    await supervisor.settle()
+                    process.exit(0)
+                } catch (cause) {
+                    process.stderr.write(`agent did not shut down cleanly: ${err(cause).message}\n`)
+                    process.exit(1)
+                }
+            })()
+        }, SIGTERM_GRACE_MS)
+    })
 
     // Readiness is the SOCKET connecting, which the supervisor already races
     // against process exit — nothing ever read this line. It stayed harmless
@@ -397,6 +429,9 @@ export async function main(): Promise<void> {
     // marker printed there is noise on every single run.
     trace("ready")
 }
+
+/** How long a supervisor that heard the same SIGTERM has to end this process its own way. */
+const SIGTERM_GRACE_MS = 1_000
 
 /**
  * Rebuild the authored server surface, agent-side.

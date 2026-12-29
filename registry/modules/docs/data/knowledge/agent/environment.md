@@ -1,5 +1,6 @@
 ---
 title: Environment & Secrets
+description: "The .env file at the agent root is the source of truth for an agent's environment variables and secrets. No injection system, no side channels."
 ---
 
 # Environment & Secrets
@@ -40,20 +41,22 @@ environment; everything else isn't.
 
 ## Keys travel with the agent
 
-The `.env` belongs to the agent folder, so it goes where the folder goes. Deploy the
-agent and its keys deploy with it — the agent reads `process.env` in the cloud exactly
-as it did on your machine. No secrets dashboard, no environment-specific setup.
+The `.env` belongs to the agent folder, so it goes where the folder goes. Run the agent
+from a container with the folder mounted and its keys come with it — the agent reads
+`process.env` there exactly as it did on your machine. No secrets dashboard, no
+environment-specific setup.
 
 Two boundaries hold regardless:
 
 - **Never committed** — `.env` is `.gitignore`d when `axon init` scaffolds the folder
 - **Never published** — publishing an agent or module to the registry always excludes
-  `.env`. Your keys ship with *your* deployments, never with shared source.
+  `.env`. Your keys run with *your* copy of the agent, never with shared source.
 
 ## Rotating a key
 
 Update the value in `.env` and save. In local development the capsule hot-reloads and
-future tool calls see the new value. For a deployed agent, redeploy.
+future tool calls see the new value. An agent running elsewhere sees it at its next
+restart.
 
 ---
 

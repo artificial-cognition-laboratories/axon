@@ -70,6 +70,12 @@ export const MODALITIES = [
     "features",
     /** Regions of an image, one per prompt point, each with how sure the model is of it. */
     "masks",
+    /**
+     * Answers to questions about a state: one of named choices, or a level on
+     * a scale, each with the probability the model gave every option. What a
+     * decision model returns in place of text.
+     */
+    "decisions",
 ] as const
 
 /**
@@ -97,6 +103,20 @@ export type ImageInput = {
     /** RGB only. A channel count is stated rather than inferred so a mismatch fails at the seam. */
     channels: 3
     /** Row-major RGB bytes, base64. */
+    data: string
+}
+
+/**
+ * Sound, as an engine takes or returns it: mono samples between -1 and 1, as
+ * float32 little-endian bytes, base64 — across a JSON socket for the reason
+ * `ImageInput` is. `rate` is samples a second, stated rather than assumed: a
+ * speech model hears at one rate, and the engine converts to it, so a caller
+ * never has to know which.
+ */
+export type SoundData = {
+    kind: "sound"
+    rate: number
+    /** Float32 little-endian samples, base64. */
     data: string
 }
 
@@ -312,6 +332,9 @@ export type EngineCapability = {
 
     /** Weights footprint in bytes — what a local admission check measures against. */
     bytes?: number
+
+    /** The route passes a reasoning effort on. Absent means asking for one changes nothing. */
+    effort?: boolean
 }
 
 /**
@@ -334,6 +357,8 @@ export type ResolvedEngineFacts = {
     context?: number
     modalities: { in: Modality[]; out: Modality[] }
     slots: number
+    /** The effort the use asks of it, carried to every call it makes. */
+    effort?: EngineEffort
 }
 
 export type EngineBinding = {
@@ -411,8 +436,10 @@ const PIPELINE_TAGS: Record<string, ModelShape> = {
     "text2text-generation": TEXT_GENERATION,
     "image-text-to-text": { type: "generate", in: ["text", "image"], out: ["text"] },
     "audio-text-to-text": { type: "generate", in: ["text", "audio"], out: ["text"] },
-    "text-to-speech": { type: "generate", in: ["text"], out: ["audio"] },
-    "text-to-audio": { type: "generate", in: ["text"], out: ["audio"] },
+    // A transform, not a generation: text in, one sound out. `generate` is the
+    // conversation shape — messages in, text streamed out — which synthesis is not.
+    "text-to-speech": { type: "transform", in: ["text"], out: ["audio"] },
+    "text-to-audio": { type: "transform", in: ["text"], out: ["audio"] },
     "text-to-image": { type: "transform", in: ["text"], out: ["image"] },
     "text-to-video": { type: "transform", in: ["text"], out: ["video"] },
     "automatic-speech-recognition": { type: "transform", in: ["audio"], out: ["text"] },
@@ -444,4 +471,9 @@ export type EngineSelection = {
     get(role: string): { binding: EngineBinding }
     refresh(provider: string): Promise<void>
     select(model: string): EngineCapability | null | Promise<EngineCapability | null>
+    /** Every model this user has that the primary role could run on. */
+    choices(): Promise<readonly EngineCapability[]>
+    /** How hard the primary role is asked to think. Null leaves it to the model. */
+    readonly effort: EngineEffort | null
+    think(effort: EngineEffort | null): void
 }

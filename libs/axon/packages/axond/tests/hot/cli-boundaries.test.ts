@@ -73,7 +73,8 @@ describe("daemon CLI boundaries", () => {
             expect(process.exitCode).toBe(1)
         } finally {
             stop()
-            process.exitCode = previous
+            // Bun keeps the old code when given undefined, and the whole run then reports a failure.
+            process.exitCode = previous ?? 0
         }
     })
 })

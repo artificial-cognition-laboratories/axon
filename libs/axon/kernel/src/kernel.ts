@@ -1244,15 +1244,17 @@ export async function Kernel(opts: KernelOpts) {
             const contents = input.content === undefined
                 ? []
                 : Array.isArray(input.content) ? input.content : [input.content]
-            for (const content of contents) {
-                await opts.session.stimuli.ingest("cognet:stimulus:text", {
-                    channel: input.channel ?? "terminal",
-                    content,
-                })
-            }
-            for (const stimulus of input.stimuli ?? []) {
-                await opts.session.stimuli.ingest(stimulus.type, stimulus.data as never)
-            }
+            await scheduler.whole(async () => {
+                for (const content of contents) {
+                    await opts.session.stimuli.ingest("cognet:stimulus:text", {
+                        channel: input.channel ?? "terminal",
+                        content,
+                    })
+                }
+                for (const stimulus of input.stimuli ?? []) {
+                    await opts.session.stimuli.ingest(stimulus.type, stimulus.data as never)
+                }
+            })
         },
 
         /**

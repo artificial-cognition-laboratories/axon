@@ -1,5 +1,6 @@
 ---
 title: theme
+description: "Seven colour tokens, closed on purpose — every surface derives from them, which is what makes an Axon theme portable."
 ---
 
 # theme

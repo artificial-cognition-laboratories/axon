@@ -32,7 +32,7 @@ export type Held = {
     conversation: boolean
 }
 
-/** What a sweep removes: whole sessions, or — for a conversation — everything but its log. */
+/** What a sweep removes: whole sessions, or — for a conversation — everything but what was said. */
 export type Going = Held & { why: "age" | "budget"; freed: number }
 
 export type Plan = { going: Going[]; kept: number; bytes: number }
@@ -43,8 +43,8 @@ export type Plan = { going: Going[]; kept: number; bytes: number }
  * frames, the debugger's index of it — for `days` after it was last written,
  * and while all of them together fit in `bytes`; past that, oldest first.
  *
- * A conversation is the exception, and only its log is: for an agent a person
- * talks to, the log IS the conversation, which `--continue` resumes, and no
+ * A conversation is the exception, and only its log and what was attached to
+ * its messages are: for an agent a person talks to, those ARE the conversation, which `--continue` resumes, and no
  * rule about disk space may quietly delete what somebody said. Its windows go
  * like any other session's.
  *
@@ -53,9 +53,11 @@ export type Plan = { going: Going[]; kept: number; bytes: number }
  */
 export function Retention(opts: { root: string }) {
     /** Every path one session's data lives at. */
-    function parts(id: string): { log: string; windows: string[] } {
+    function parts(id: string): { log: string; attachments: string; windows: string[] } {
         return {
             log: home.data.sessions.path(opts.root, id),
+            // What a person sent with their words: theirs, as the words are.
+            attachments: home.data.attachments.dir(opts.root, id),
             windows: [
                 home.data.sensory.dir(opts.root, id),
                 home.data.telemetry.dir(opts.root, id),
@@ -71,7 +73,7 @@ export function Retention(opts: { root: string }) {
         const found = new Set<string>()
         const logs = path.join(opts.root, "sessions")
         if (existsSync(logs)) for (const name of await readdir(logs)) if (name.endsWith(".jsonl")) found.add(name.slice(0, -".jsonl".length))
-        for (const kind of ["sensory", "telemetry", "media"]) {
+        for (const kind of ["sensory", "telemetry", "media", "attachments"]) {
             const dir = path.join(opts.root, kind)
             if (!existsSync(dir)) continue
             for (const entry of await readdir(dir, { withFileTypes: true })) if (entry.isDirectory()) found.add(entry.name)
@@ -79,21 +81,29 @@ export function Retention(opts: { root: string }) {
         return [...found]
     }
 
-    async function held(id: string): Promise<Held & { log: number }> {
-        const { log, windows } = parts(id)
+    async function held(id: string): Promise<Held & { said: number }> {
+        const { log, attachments, windows } = parts(id)
         let written = 0
         let bytes = 0
         let logBytes = 0
-        for (const part of [log, ...windows]) {
+        let said = 0
+        for (const part of [log, attachments, ...windows]) {
             const measured = await measure(part)
             written = Math.max(written, measured.written)
             bytes += measured.bytes
             if (part === log) logBytes = measured.bytes
+            if (part === log || part === attachments) said += measured.bytes
         }
-        return { id: id, written: written, bytes: bytes, log: logBytes, conversation: logBytes > 0 && await contains(log, CONVERSATION) }
+        return { id: id, written: written, bytes: bytes, said: said, conversation: logBytes > 0 && await contains(log, CONVERSATION) }
     }
 
     return {
+        /** Every path one session's data lives at, whether or not there is anything there. */
+        paths(id: string): string[] {
+            const { log, attachments, windows } = parts(id)
+            return [log, attachments, ...windows]
+        },
+
         /** What the rule would remove now. `current` — the session opening — is never among it. */
         async plan(input: { now: number; current?: string; days?: number; bytes?: number }): Promise<Plan> {
             const days = input.days ?? RETENTION.days
@@ -106,9 +116,9 @@ export function Retention(opts: { root: string }) {
                 if (session.id === input.current || input.now - session.written < RUNNING_MS) continue
                 const why = input.now - session.written > days * 24 * 60 * 60 * 1000 ? "age" : total > budget ? "budget" : null
                 if (!why) continue
-                const freed = session.conversation ? session.bytes - session.log : session.bytes
+                const freed = session.conversation ? session.bytes - session.said : session.bytes
                 if (freed === 0) continue
-                const { log: _log, ...rest } = session
+                const { said: _said, ...rest } = session
                 going.push({ ...rest, why: why, freed: freed })
                 total -= freed
             }
@@ -118,8 +128,8 @@ export function Retention(opts: { root: string }) {
         /** Removes what `plan` said would go. */
         async apply(plan: Plan): Promise<void> {
             for (const session of plan.going) {
-                const { log, windows } = parts(session.id)
-                for (const part of session.conversation ? windows : [log, ...windows]) await rm(part, { recursive: true, force: true })
+                const { log, attachments, windows } = parts(session.id)
+                for (const part of session.conversation ? windows : [log, attachments, ...windows]) await rm(part, { recursive: true, force: true })
             }
         },
     }

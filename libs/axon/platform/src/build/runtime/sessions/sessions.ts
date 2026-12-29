@@ -151,8 +151,11 @@ export function Sessions(opts: SessionsOpts) {
          * know. Reconstructing it afterwards from timestamps and content
          * would be guesswork, and a fork with no parent is indistinguishable
          * from an ordinary session.
+         *
+         * `before` stops the copy short of the message said at that moment:
+         * what a person does to say it differently.
          */
-        async fork(filePath: string, input: { title?: string } = {}): Promise<{ sessionId: string; filePath: string }> {
+        async fork(filePath: string, input: { title?: string; before?: number } = {}): Promise<{ sessionId: string; filePath: string }> {
             if (!existsSync(filePath)) {
                 throw err("SESSION_NOT_FOUND", { detail: filePath, context: { filePath } })
             }
@@ -192,7 +195,8 @@ export function Sessions(opts: SessionsOpts) {
             // Written whole rather than appended: the copy has no reader yet,
             // so there is nothing to observe a partial write, and one write is
             // atomic enough for a file nothing is tailing.
-            await writeFile(target, JSON.stringify(forked) + source.slice(newline))
+            const events = source.slice(newline)
+            await writeFile(target, JSON.stringify(forked) + (input.before === undefined ? events : upTo(events, input.before, filePath)))
             return { sessionId, filePath: target }
         },
 
@@ -238,3 +242,17 @@ export function Sessions(opts: SessionsOpts) {
 }
 
 export type SessionsT = ReturnType<typeof Sessions>
+
+/** The lines before the message said at a moment. */
+function upTo(events: string, moment: number, filePath: string): string {
+    let at = 0
+    for (const line of events.split("\n")) {
+        // Read only where it could be the one: a log can be hundreds of megabytes of other things.
+        if (line.startsWith('{"type":"cognet:stimulus:text"')) {
+            const event = JSON.parse(line) as { time: { ms: number } }
+            if (event.time.ms === moment) return events.slice(0, at)
+        }
+        at += line.length + 1
+    }
+    throw err("SESSION_UNREADABLE", { detail: `nothing was said in ${filePath} at ${moment}`, context: { filePath } })
+}

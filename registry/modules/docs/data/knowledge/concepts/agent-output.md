@@ -1,5 +1,6 @@
 ---
 title: Agent Output
+description: "Why Axon agents emit executable TypeScript instead of a structured tool-calling protocol, and what that removes from the system."
 ---
 
 # The agent speaks TypeScript
@@ -32,7 +33,7 @@ That's the entire surface. There is no third mode, no hybrid, no escape hatch.
 
 When the model emits a `<typescript>` block:
 
-1. The runtime passes the block to the capsule subprocess
+1. The runtime passes the block to the capsule scope
 2. The capsule runs the code against the declared tool namespaces
 3. Stdout is captured and returned as a `<stdout for="..." ok="true|false">` entry
 4. That entry is injected into the next tick's timeline
@@ -97,11 +98,11 @@ dependency.
 
 ## The capsule runs on the user's machine
 
-The capsule is a subprocess on the machine running the agent — not a cloud sandbox, not
-a remote interpreter. When the agent calls `fs.read("src/index.ts")`, that's a real file.
-When it calls `process.run("bun test")`, that's a real process.
+The capsule runs on the machine running the agent — not a cloud sandbox, not a remote
+interpreter. When the agent calls `fs.read("src/index.ts")`, that's a real file. When it
+calls `process.run("bun test")`, that's a real process.
 
-For the full picture of what the capsule makes available — subprocesses, subagents, the
+For the full picture of what the capsule makes available — processes, subagents, the
 complete Bun runtime — see [The Agent's World](/docs/v2/concepts/agents-world).
 
 ## Format violations and self-correction

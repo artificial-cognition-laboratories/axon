@@ -77,6 +77,12 @@ export function Named<C extends object = Record<string, unknown>>(opts: NamedOpt
         },
 
         /** Write one entity's components, or several entities', in the order given. */
+        /** One entity's value of a component, by the name `query` and `set` use — undefined when it holds none. */
+        get<const N extends keyof C & string>(entity: EntityId, name: N): C[N] | undefined {
+            // The generated map is what says a name has this type; the store holds values untyped.
+            return opts.surface().component.get(entity, definitions.find(name)) as C[N] | undefined
+        },
+
         set(write: Writing<C> | readonly Writing<C>[]): void {
             const surface = opts.surface()
             for (const one of Array.isArray(write) ? write as readonly Writing<C>[] : [write as Writing<C>]) {

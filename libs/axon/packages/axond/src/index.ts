@@ -39,13 +39,15 @@ export type {
     MachineState,
     MachineUsage,
 } from "./machine/index"
+export type { Change, Conversation, ModelChoice, Picture, Thinking } from "./conversations/index"
+export type { Loudness } from "./dictation/index"
 export type { AgentRecord, AgentsState, AxonInstance } from "./agents/index"
 export { RepositoryJobs, RepositoryWork, Workspaces } from "./jobs/index"
 export { Credential } from "./agents/index"
 export type { CredentialT } from "./agents/index"
 export type { Actor, Attachment, ChangeSet, ChangedFile, JobCheck, Job, JobEntry, JobEvent, JobRun, JobRunOutcome, JobRunStatus, JobRunTrigger, JobSchedule, JobVerdict, RepositoryJobsT, RepositoryWorkT, WorkspacesT } from "./jobs/index"
-export type { ModelRecord, ModelRuntime, ModelsState } from "./models/index"
-export { parseSpecifier, Artifacts, MODEL_PROTOCOL } from "./models/index"
+export type { InstallableRuntime, ModelRecord, ModelRuntime, ModelsState } from "./models/index"
+export { parseSpecifier, Artifacts, INSTALLABLE_RUNTIMES, MODEL_PROTOCOL } from "./models/index"
 /**
  * `LAB_IDS` is a VALUE, not only a type: every surface that has to cover each
  * lab — Fleet's sidebar, its console panes — iterates it, so adding a lab is

@@ -2,9 +2,12 @@ import { join } from "node:path"
 import { ModelStore } from "@arcforge/platform/build/project"
 import { Adapters, type AdaptersT } from "./adapter"
 import { Catalog, type CatalogT } from "./catalog"
+import { KokoroAdapter } from "./kokoro"
 import { LlamaAdapter } from "./llama"
 import { OnnxAdapter } from "./onnx"
-import { TransformersAdapter } from "./transformers"
+import { TransformersAdapter, taskFor } from "./transformers"
+import { Hosted } from "./hosted"
+import { Rendered } from "./rendered"
 import { Runtimes, type RuntimesT } from "./runtimes"
 import { Inventory } from "./inventory"
 import { Residence } from "./residence"
@@ -49,7 +52,13 @@ export type { SearchInput } from "./discovery"
 export function Models(opts: ModelsOpts) {
     const store = ModelStore(opts.root !== undefined ? { root: opts.root } : {})
     const runtimes = opts.runtimes ?? Runtimes()
-    const adapters = opts.adapters ?? Adapters([TransformersAdapter(runtimes), OnnxAdapter(runtimes), LlamaAdapter(runtimes)])
+    // Speech runs in processes of its own: a voice and a recogniser sharing the daemon's thread
+    // took turns, and a sentence spoken held every transcription (and the dictation meter) for seconds.
+    const voice = Hosted({ adapter: KokoroAdapter(runtimes), runtime: "kokoro", root: runtimes.root, when: () => true })
+    // A phrase once spoken is kept: an agent's fixed openings cost a file read at every boot, not a minute of CPU.
+    const kokoro = Rendered({ adapter: voice, dir: join(store.root, "rendered"), renderer: () => runtimes.version("kokoro") })
+    const transformers = Hosted({ adapter: TransformersAdapter(runtimes), runtime: "transformers", root: runtimes.root, when: hearing })
+    const adapters = opts.adapters ?? Adapters([kokoro, transformers, OnnxAdapter(runtimes), LlamaAdapter(runtimes)])
     const catalog = opts.catalog ?? Catalog()
     const activity = Activity({ path: join(store.root, "events.jsonl") })
     const inventory = Inventory({ store: store, adapters: adapters })
@@ -71,3 +80,8 @@ export function Models(opts: ModelsOpts) {
     }
 }
 export type ModelsT = ReturnType<typeof Models>
+
+/** A speech recogniser: hosted, where the other weights transformers.js runs stay in the daemon. */
+function hearing(path: string): boolean {
+    return taskFor(path) === "automatic-speech-recognition"
+}

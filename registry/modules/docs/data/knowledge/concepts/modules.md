@@ -1,5 +1,6 @@
 ---
 title: Modules
+description: "A module is an installable capability package, contributing the same tools, prompts, scripts and routes you would author yourself."
 ---
 
 # Modules

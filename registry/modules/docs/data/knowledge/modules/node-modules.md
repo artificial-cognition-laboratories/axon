@@ -1,5 +1,6 @@
 ---
 title: node_modules/
+description: "A module's local npm dependency tree — populated by bun install during development, never committed and never published."
 ---
 
 # node_modules/

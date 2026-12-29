@@ -1,5 +1,6 @@
 ---
 title: keys
+description: "Bind key chords in the Axon terminal. Bindings do not fire while a palette is open."
 ---
 
 # keys

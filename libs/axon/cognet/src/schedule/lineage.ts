@@ -95,6 +95,8 @@ export function Lineage(opts: LineageOpts) {
                 hz: opts.hz ?? null,
                 systems: ordering.sort(systems).order.map(entry => ({
                     name: entry.name,
+                    /** What it does, as its author put it; null when it does not say. */
+                    description: entry.system.description ?? null,
                     /** What runs it, when it names it; null: what it reads does. */
                     on: entry.system.on ? entry.system.on.map(definition => definition.name) : null,
                     once: entry.system.once ?? false,

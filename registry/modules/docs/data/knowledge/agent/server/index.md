@@ -1,5 +1,6 @@
 ---
 title: server/
+description: "The server/ folder adds an HTTP layer to an agent — api routes, middleware and boot plugins, each with a distinct role."
 icon: vscode-icons:folder-type-server
 ---
 
@@ -57,13 +58,9 @@ The agent is a capability your routes reach for — not something that runs on e
 
 ## Authentication
 
-Deployed routes require a valid API key by default:
-
-```
-Authorization: Bearer axon_...
-```
-
-To make a route public:
+Who may call the server is the agent's [`server.auth`](/docs/v2/agent/config#server): open
+on an agent you run yourself, or a handler of your own that throws to reject. A route can
+opt out of whatever the agent requires:
 
 ```ts
 export const routeMeta = { auth: false }

@@ -143,7 +143,7 @@ async function fetchResponses(
         input,
         store: false,
         stream: true,
-        reasoning: { effort: opts.effort, summary: "auto" },
+        reasoning: { effort: req.effort ?? opts.effort, summary: "auto" },
         text: { verbosity: "medium" },
         include: ["reasoning.encrypted_content"],
     }

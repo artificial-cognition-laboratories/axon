@@ -4,15 +4,21 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { err } from "@arcforge/err"
-import type { ModelRuntime } from "./types"
+import type { InstallableRuntime } from "./types"
 
-type RuntimeId = Exclude<ModelRuntime, "ollama">
+type RuntimeId = InstallableRuntime
 
 type RuntimeSpec = {
     id: RuntimeId
     package: string
     version: string
     module: string
+    /**
+     * Dependencies held to another runtime's version. Every runtime here
+     * loads into the one daemon process, and a native library loads once per
+     * process: two onnxruntimes there is a crash at import, not a choice.
+     */
+    aligned?: Record<string, RuntimeId>
 }
 
 type RuntimeManifest = RuntimeSpec & {
@@ -25,6 +31,8 @@ const SPECS: Record<RuntimeId, RuntimeSpec> = {
     onnx: { id: "onnx", package: "onnxruntime-node", version: "1.29.0", module: "onnxruntime-node" },
     "llama.cpp": { id: "llama.cpp", package: "node-llama-cpp", version: "3.20.0", module: "node-llama-cpp" },
     transformers: { id: "transformers", package: "@huggingface/transformers", version: "4.2.0", module: "@huggingface/transformers" },
+    // kokoro-js asks for transformers ^3, whose onnxruntime is older than the transformers runtime's. It runs on 4.
+    kokoro: { id: "kokoro", package: "kokoro-js", version: "1.2.1", module: "kokoro-js", aligned: { "@huggingface/transformers": "transformers" } },
 }
 
 export type RuntimeState = {
@@ -91,6 +99,7 @@ export function Runtimes(opts: RuntimesOpts = {}) {
                     private: true,
                     name: `axon-runtime-${id.replace(".", "-")}`,
                     dependencies: { [entry.package]: entry.version },
+                    ...(entry.aligned ? { overrides: Object.fromEntries(Object.entries(entry.aligned).map(([name, runtime]) => [name, SPECS[runtime].version])) } : {}),
                 }, null, 2) + "\n")
                 const result = await execute([process.execPath, "install", "--production"], pending)
                 if (!result.ok) {
@@ -138,6 +147,8 @@ export function Runtimes(opts: RuntimesOpts = {}) {
     return {
         get root() { return root },
         state(): RuntimeState[] { return (Object.keys(SPECS) as RuntimeId[]).map(installed) },
+        /** The package and version a runtime renders with, e.g. `kokoro-js@1.2.1`. */
+        version(id: RuntimeId): string { return `${SPECS[id].package}@${SPECS[id].version}` },
         install,
         async remove(id: RuntimeId): Promise<boolean> {
             if (!installed(id).installed) return false

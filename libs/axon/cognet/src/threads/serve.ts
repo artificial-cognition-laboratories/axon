@@ -2,6 +2,7 @@ import { readlinkSync } from "node:fs"
 import { err } from "@arcforge/err"
 import type { Component, EcsT, Written } from "../ecs"
 import { access, type NamedSystem, type Run } from "../schedule"
+import { effects } from "../effects"
 import { Mirror, type MirrorT } from "./mirror"
 import { wire, type Job, type Reply } from "./wire"
 
@@ -49,10 +50,15 @@ export function Serve(opts: ServeOpts) {
 
         const isolation = world.isolate({ system: entry.name, reads: access.readable(entry), writes: access.writable(entry) })
         const at = Date.now()
-        const observed = isolation.observe(() => entry.system.run(onWorker(entry, job)))
+        // Held, as a sync run on the main thread is: a native system refuses to run outside a hold. A worker has
+        // no kernel to make what was held, so a run that made an effect fails rather than losing it.
+        const { result: observed, effects: held } = effects.hold(() => isolation.observe(() => entry.system.run(onWorker(entry, job))))
         const durationMs = Date.now() - at
         if (observed.result !== undefined) {
             throw err("COGNET_SCHEDULE_INVALID", { detail: `${entry.name} returned a value — a worker run returns nothing` })
+        }
+        if (held.length > 0) {
+            throw err("COGNET_WORKER_FAILED", { detail: `${entry.name} made ${held.length} effect(s) on a worker, which has no kernel to make them — run it on the main thread` })
         }
         const changes = isolation.changes()
         mirror.keep(changes, Date.now())
@@ -109,10 +115,6 @@ function onWorker(entry: NamedSystem, job: Job): Run {
         get stimuli(): never { return refuse("stimuli") },
         get signal(): never { return refuse("the wake's signal") },
         get services(): never { return refuse("services") },
-        since: <T>(handle: Component<T>): readonly Written<T>[] => {
-            const found = streams.get(handle.name)
-            if (!found) throw err("COGNET_UNDECLARED_ACCESS", { detail: `${entry.name} asked for every write to "${handle.name}" without declaring it in streams` })
-            return found
-        },
+        since: access.since(entry.name, streams),
     }
 }

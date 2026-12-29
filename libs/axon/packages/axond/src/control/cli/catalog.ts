@@ -1,6 +1,7 @@
 import { err } from "@arcforge/err"
 import { header, rows, status } from "@arcforge/arcline"
 import type { CliContext } from "./types"
+import type { InstallableRuntime } from "../../models/index"
 
 /** CatalogCommands owns the catalog command surface. */
 export function CatalogCommands(opts: CliContext) {
@@ -25,13 +26,13 @@ export function CatalogCommands(opts: CliContext) {
         },
 
         /** Explicit only: downloading a model must never silently install native code. */
-        async installRuntime(runtime: "onnx" | "llama.cpp" | "transformers", json = false): Promise<string> {
+        async installRuntime(runtime: InstallableRuntime, json = false): Promise<string> {
             const installed = await opts.axond.models.installRuntime(runtime)
             if (json) return JSON.stringify(installed)
             return status(r, "ok", `${installed.id} runtime installed`, installed.path)
         },
 
-        async removeRuntime(runtime: "onnx" | "llama.cpp" | "transformers", json = false): Promise<string> {
+        async removeRuntime(runtime: InstallableRuntime, json = false): Promise<string> {
             const removed = await opts.axond.models.removeRuntime(runtime)
             if (json) return JSON.stringify({ runtime, removed })
             return removed

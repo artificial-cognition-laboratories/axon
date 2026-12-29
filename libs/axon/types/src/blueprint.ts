@@ -67,13 +67,13 @@ export type AxonBlueprint = {
      * removing the agent rule would silently change nothing.
      *
      * Resolved at LOAD, never baked in at prepare: a blueprint travels (it is
-     * what `axon deploy` ships), and a deployed agent runs on a machine with
-     * no profile. Baking the ceiling in would carry one machine's rules to
+     * what `axon publish` and `axon bundle` ship), and an agent installed
+     * elsewhere runs on a machine with no profile. Baking the ceiling in would carry one machine's rules to
      * another, where they describe a filesystem and a threat model that do not
      * exist there.
      *
      * Absent means no ceiling — every capability falls through to the agent's
-     * own policy. That is the case for a deployment, for `axon run` outside a
+     * own policy. That is the case for a self-hosted bundle, for `axon run` outside a
      * profile, and for a profile that simply declares none.
      */
     profilePolicy?: CapsulePartialConfig["policy"]
@@ -83,13 +83,12 @@ export type AxonBlueprint = {
      * agent's own at boot.
      *
      * Resolved at LOAD for the same reason `profilePolicy` is: a blueprint
-     * travels — it is what `axon deploy` ships — and a deployed agent runs on
-     * a machine with no profile. Baking a user's Ollama daemon into an
+     * travels — it is what `axon publish` ships — and an installed agent can
+     * run on a machine with no profile. Baking a user's Ollama daemon into an
      * artifact would carry one machine's inference to another, where it
      * describes a localhost that is not there.
      *
-     * Absent means the agent runs on whatever it declares for itself, which
-     * for a deployment is the managed route and nothing else.
+     * Absent means the agent runs on whatever it declares for itself.
      */
     profileProviders?: ProviderEntry[]
 

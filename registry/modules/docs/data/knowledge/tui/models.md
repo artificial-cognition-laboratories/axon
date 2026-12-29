@@ -1,12 +1,14 @@
 ---
 title: Models
+description: "Set the focused agent's model from a single list, grouped by route and priced where pricing applies."
 ---
 
 # Models
 
-Press `*` to set the focused agent's model.
+Press `*` to set the focused agent's model. Every way you have to run one is in a single
+list, grouped by route and priced where pricing applies.
 
-::TerminalImage{src="/tui/models-routes.webp" alt="TUI model palette open on an empty query, showing the four routes: axon, codex, openrouter and ollama"}
+::TerminalImage{src="/tui/models-routes.webp" alt="The model palette on an empty query, showing a recent model at the top and the four routes: axon, codex, openrouter and ollama, each with a one-line description"}
 ::
 
 A model is a **property of an agent**, never something you talk to instead of one.
@@ -29,22 +31,17 @@ you:
 
 ## Type, don't browse
 
-There are no tabs and no provider pages. The query is the state, and the colon is the
-transition:
+There are no tabs and no provider pages. **The query is the state, and the colon is the
+transition.** Type `axon:` and you are inside that route; keep typing and it narrows:
 
-```
-(empty)      the four routes
-ax           routes, filtered            → axon
-axon:        that route's models
-axon:son     → anthropic/claude-sonnet-5
-```
-
-Backspacing over the colon returns to the routes, so there is no mode to get stuck in.
-
-::TerminalImage{src="/tui/models-filtered.webp" alt="TUI model palette after typing a route and filter, showing matching model ids under a breadcrumb"}
+::TerminalImage{src="/tui/models-filter-anthropic.webp" alt="The model palette with the query 'axon:anthro' showing Anthropic models on the axon route — opus, sonnet and fable variants — each with its context window and input/output price"}
 ::
 
-Every term narrows against any part of a row, so you can go straight at it:
+::TerminalImage{src="/tui/models-filter-terra.webp" alt="The model palette with the query 'axon:terra' narrowed to gpt-5.6-terra variants and writer/palmyra-x5, with context windows and prices"}
+::
+
+Backspacing over the colon returns to the routes, so there is no mode to get stuck in.
+Every term narrows against any part of a row, so you can go straight at what you want:
 
 | Query | Finds |
 |---|---|
@@ -62,7 +59,11 @@ the list is searched rather than browsed.
 
 ## Connecting a provider
 
-`codex` and `openrouter` need connecting once:
+`codex` and `openrouter` need connecting once. Until then their models still list, marked
+with what is missing rather than hidden:
+
+::TerminalImage{src="/tui/models-openrouter.webp" alt="The openrouter route listing models from qwen, google, bytedance and deepseek, each row marked 'no key' beside its context window"}
+::
 
 | Command | What it does |
 |---|---|
@@ -72,29 +73,21 @@ the list is searched rather than browsed.
 | `:provider openrouter disconnect` | Remove the key |
 
 Credentials are held in your **account vault on the backend**, not on this machine. That
-is what lets a deployed agent use the same connection, and why token refresh is invisible
-to you — there is nothing to re-enter when one expires.
+is what lets every machine you sign in on use the same connection, and why token refresh is
+invisible to you — there is nothing to re-enter when one expires.
 
 `axon` needs no connection beyond being signed in.
 
 ## Local models
 
-Install [Ollama](https://ollama.com) and pull a model:
+Install [Ollama](https://ollama.com) and the route appears as soon as the daemon answers.
+Models on your machine are marked `installed`; the rest show their download size, and
+selecting one pulls it with progress in the palette:
 
-```bash
-ollama pull qwen2.5-coder:32b
-```
-
-The `ollama` route appears as soon as the daemon answers, and lists what is on your
-machine. Models you have not pulled are shown too — selecting one downloads it, with
-progress in the palette.
-
-::TerminalImage{src="/tui/models-ollama.webp" alt="TUI model palette on the ollama route, showing installed models and one downloading with a progress indicator"}
+::TerminalImage{src="/tui/models-ollama.webp" alt="The ollama route listing local models — gemma3:4b marked installed, others showing download sizes from 0.8GB to 9.3GB — with parameter counts, capabilities and descriptions"}
 ::
 
-Inference runs entirely on your hardware. Nothing leaves the machine.
+Rows carry what actually matters locally: parameter count, whether it supports tools,
+thinking or vision, and how much disk it wants. Inference runs entirely on your hardware
+and nothing leaves the machine.
 
-## Not on a deployment
-
-A deployed agent's config lives in the cloud, so `*` refuses with `MODEL_IMMUTABLE_DEPLOYED`.
-Change the model in the project and deploy again.

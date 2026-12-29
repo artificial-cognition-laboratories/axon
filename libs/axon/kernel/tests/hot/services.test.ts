@@ -77,7 +77,7 @@ describe("Services", () => {
         expect(encoded).toMatchObject({ handle: "Encoded" })
         expect(recorded).toEqual([
             ["kernel:service:start", { use: "segment", method: "encode", kind: "call", provider: "sam" }],
-            ["kernel:service:complete", { use: "segment", method: "encode" }],
+            ["kernel:service:complete", { use: "segment", method: "encode", durationMs: expect.any(Number) }],
         ])
     })
 
@@ -126,6 +126,6 @@ describe("Services", () => {
         }
         expect(written).toEqual([{ text: "Hel" }])
         expect(recorded.map(([type]) => type)).toEqual(["kernel:service:start", "kernel:service:interrupted"])
-        expect(recorded.at(-1)![1]).toEqual({ use: "main", method: "stream", events: 1 })
+        expect(recorded.at(-1)![1]).toMatchObject({ use: "main", method: "stream", events: 1, firstMs: expect.any(Number), durationMs: expect.any(Number) })
     })
 })

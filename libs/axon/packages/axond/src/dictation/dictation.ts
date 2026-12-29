@@ -1,9 +1,9 @@
 import { rmSync, statSync } from "node:fs"
 import { err } from "@arcforge/err"
-import { Capture, type CaptureT } from "./capture"
+import { Capture, type CaptureT, type Loudness } from "./capture"
 import { Inject, type InjectT } from "./inject"
 import { Keybind, type KeybindT } from "./keybind"
-import { Segments, type SegmentsT } from "./segments"
+import { Segments, type Segment, type SegmentsT } from "./segments"
 import { socketCommand } from "../control/paths"
 
 /** What the daemon can say about dictation without being asked to do anything. */
@@ -49,6 +49,31 @@ export type Dictated = {
     text: string
     durationMs: number
     model: string
+    /** The recording, for a caller that asked to keep it: theirs to move or delete. */
+    audio: string | null
+    /** Why some of a kept recording could not be written down, or null. Without the recording it is an error instead. */
+    problem: string | null
+}
+
+/** Who wants the words. `typed`: put them where the cursor is. `keep`: hand the recording over too, rather than deleting it. */
+export type DictationInput = { typed: boolean; keep?: boolean }
+
+/** One recording's bookkeeping. Its own object, so a pass that outlives it cannot write into the next. */
+type Take = {
+    typing: boolean
+    keeping: boolean
+    /** Finds the phrases in it. */
+    segments: SegmentsT
+    /** Where in the recording the next phrase is looked for. */
+    cursor: number
+    /** Each phrase and what was made of it: null when the pass failed. */
+    heard: { segment: Segment; text: string | null }[]
+    /** Whether anything has been typed for it — decides the leading space. */
+    typedAny: boolean
+    /** The pass under way. */
+    passing: Promise<void> | null
+    /** Thrown away: nothing more is to be typed. */
+    dropped: boolean
 }
 
 export type DictationOpts = {
@@ -109,7 +134,9 @@ const PUMP_MS = 100
 export function Dictation(opts: DictationOpts) {
     const capture = opts.capture ?? Capture()
     const inject = opts.inject ?? Inject()
-    const segments = opts.segments ?? Segments()
+    /** Typed words go wherever the cursor is, so only what is surely speech is made into any. Words handed back are looked over first. */
+    const typed = opts.segments ?? Segments()
+    const handed = opts.segments ?? Segments({ faint: true })
 
     /**
      * -- Streaming --------------------------------------------------------
@@ -123,23 +150,22 @@ export function Dictation(opts: DictationOpts) {
      * pause is the one boundary safe to cut on -- `Segments` finds them from
      * the RMS the level meter already computes, so it costs no extra decoding.
      *
-     * Plain locals rather than a leaf: this is the bookkeeping of one
-     * recording, reset by `start()`, and a module for it would be a noun with
-     * no concern of its own.
+     * Kept per recording, in a `Take`: a model pass can finish after its
+     * recording was thrown away, and must not put its words in the next one.
      */
-    let cursor = 0
-    let done: string[] = []
-    let pumping = false
+    let take: Take = begin({ typed: true })
     let pump: ReturnType<typeof setInterval> | null = null
-    /** True once anything has been typed for this recording — decides the leading space. */
-    let typedAny = false
 
-
-    function reset(): void {
-        cursor = 0
-        done = []
-        typedAny = false
+    function begin(input: DictationInput): Take {
+        return { typing: input.typed, segments: input.typed ? typed : handed, keeping: input.keep === true, cursor: 0, heard: [], typedAny: false, passing: null, dropped: false }
+    }
+    function rest(): void {
         if (pump !== null) { clearInterval(pump); pump = null }
+    }
+    function words(of: Take): string {
+        // Whisper puts a leading space on every segment; joined raw that
+        // becomes a double space at every pause.
+        return of.heard.flatMap(({ text }) => text?.trim() || []).join(" ")
     }
 
     /**
@@ -164,95 +190,86 @@ export function Dictation(opts: DictationOpts) {
      * person asked for by clicking, and guarding it would mean holding text
      * back — which is the behaviour this exists to remove.
      */
-    async function emit(text: string): Promise<void> {
+    async function emit(of: Take, text: string): Promise<void> {
         const body = text.trim()
-        if (body === "") return
+        if (body === "" || !of.typing || of.dropped) return
         // Marked BEFORE awaiting: two phrases finishing close together must
         // not both decide they are the first and land without a space between.
-        const first = !typedAny
-        typedAny = true
+        const first = !of.typedAny
+        of.typedAny = true
         await inject.type(first ? body : ` ${body}`)
     }
 
-    /** Transcribe one closed segment, if one has closed. Never runs twice at once. */
+    /** What the model makes of one stretch of a recording. */
+    async function transcribe(of: Take, model: string, path: string, segment: Segment): Promise<string> {
+        const target = `${path}.${segment.from}.wav`
+        of.segments.slice(path, segment, target)
+        try {
+            return transcript(await opts.models.run({ model: model, input: target }))
+        } finally {
+            rmSync(target, { force: true })
+        }
+    }
+
     /**
      * Transcribe a phrase as soon as its pause proves it finished.
      *
      * This is the whole of streaming now, and the ONLY model pass per phrase.
-     * `pumping` guards it: a pass never starts while one is running, so a slow
+     * `passing` guards it: a pass never starts while one is running, so a slow
      * runtime degrades to fewer updates rather than to a queue.
      */
-    async function drain(model: string, path: string): Promise<void> {
-        if (pumping) return
-        pumping = true
+    async function drain(of: Take, model: string, path: string): Promise<void> {
         try {
             /*
-             * A closed segment is AUTHORITATIVE and ends the buffer.
-             *
-             * It is the one pass that has heard the pause on both sides, so it
-             * is the best reading of that phrase there will be. Anything
-             * already committed from a hypothesis stays — it cannot be
-             * unwritten — and only the words beyond it are emitted.
+             * A closed segment is AUTHORITATIVE and ends the buffer: it is the
+             * one pass that has heard the pause on both sides, so it is the
+             * best reading of that phrase there will be.
              */
-            const segment = segments.next(path, cursor)
-            if (segment !== null) {
-                const target = `${path}.${segment.from}.wav`
-                segments.slice(path, segment, target)
-                // Advance BEFORE the model runs. A pass that throws must not
-                // leave the cursor behind it, or the same audio is retried
-                // forever and the stream stalls on one bad segment.
-                cursor = segment.to
-                try {
-                    const text = transcript(await opts.models.run({ model: model, input: target }))
-                    if (text !== "") {
-                        done.push(text)
-                        // Typed NOW rather than saved for the end: the phrase is
-                        // final, and watching words appear is the difference
-                        // between dictation that feels live and one that feels
-                        // broken.
-                        await emit(text)
-                    }
-                } finally {
-                    rmSync(target, { force: true })
-                }
-                return
-            }
-
-            /*
-             * -- No hypothesis passes. --------------------------------------
-             *
-             * LocalAgreement was built here and taken out again, and the reason
-             * is worth keeping: it re-transcribes the open buffer on every
-             * pass, and ONNX inference is CPU-bound work inside THIS process.
-             * The daemon is single-threaded, so every pass froze the event loop
-             * for one to two seconds — which starved the 16Hz level stream, and
-             * the listening indicator went stale and vanished mid-sentence
-             * because no frame had arrived for two seconds.
-             *
-             * The arithmetic was already against it: passes cost ~900ms fixed
-             * against a cadence that wants ~400ms. What was not obvious until
-             * it ran is that the COST of being over budget lands on the parts
-             * of the product that were working, not on the feature that is
-             * late. It needs a runtime that is out of process or much faster,
-             * and it has neither today.
-             *
-             * So the stable shape is what it was before: transcribe a phrase
-             * when its pause proves it finished. Text is still typed while you
-             * speak, one phrase behind rather than one word behind.
-             */
+            const segment = of.segments.next(path, of.cursor)
+            if (segment === null) return
+            // Advance BEFORE the model runs. A pass that throws must not leave
+            // the cursor behind it, or the same audio is retried forever and
+            // the stream stalls on one bad segment.
+            of.cursor = segment.to
+            const phrase: Take["heard"][number] = { segment: segment, text: null }
+            of.heard.push(phrase)
+            phrase.text = await transcribe(of, model, path, segment)
+            // Typed NOW rather than saved for the end: the phrase is final, and
+            // watching words appear is the difference between dictation that
+            // feels live and one that feels broken.
+            await emit(of, phrase.text)
         } catch {
             /*
-             * A failed pass is DROPPED, not retried and not fatal.
-             *
-             * The recording is still open and the person is still talking;
-             * abandoning a dictation over one pass that would not decode is
-             * worse than losing it. `stop()` still fails loudly if the final
-             * pass fails.
+             * Not fatal: the recording is still open and the person is still
+             * talking. What is typed goes on without the phrase, since speech
+             * is live and the place for it has gone by; a caller given the
+             * words at the end has it tried once more then — see `stop`.
              */
-        } finally {
-            pumping = false
         }
     }
+
+    /*
+     * -- No hypothesis passes. --------------------------------------
+     *
+     * LocalAgreement was built here and taken out again, and the reason
+     * is worth keeping: it re-transcribes the open buffer on every
+     * pass, and ONNX inference is CPU-bound work inside THIS process.
+     * The daemon is single-threaded, so every pass froze the event loop
+     * for one to two seconds — which starved the 16Hz level stream, and
+     * the listening indicator went stale and vanished mid-sentence
+     * because no frame had arrived for two seconds.
+     *
+     * The arithmetic was already against it: passes cost ~900ms fixed
+     * against a cadence that wants ~400ms. What was not obvious until
+     * it ran is that the COST of being over budget lands on the parts
+     * of the product that were working, not on the feature that is
+     * late. It needs a runtime that is out of process or much faster,
+     * and it has neither today.
+     *
+     * So the stable shape is what it was before: transcribe a phrase
+     * when its pause proves it finished. Text is still typed while you
+     * speak, one phrase behind rather than one word behind.
+     */
     /*
      * The ABSOLUTE path to the CLI, never a bare `axon`.
      *
@@ -291,8 +308,8 @@ export function Dictation(opts: DictationOpts) {
     }
 
     /** The first thing standing in the way, or null. Order is fix-this-first. */
-    async function blocked(): Promise<string | null> {
-        if (!inject.available) return "wtype is not installed — it types the transcript into the focused window"
+    async function blocked(typed: boolean): Promise<string | null> {
+        if (typed && !inject.available) return "wtype is not installed — it types the transcript into the focused window"
         if ((await model()) === null) return "no speech-recognition model is downloaded — install one under Audio"
         return null
     }
@@ -322,6 +339,9 @@ export function Dictation(opts: DictationOpts) {
     }
 
     return {
+        /** How loud the microphone has been since reading `from`, and nothing else: asked many times a second. Empty when it is closed. */
+        loudness: (input: { from: number }): Loudness => capture.loudness(input.from),
+
         async state(): Promise<DictationState> {
             return {
                 recording: capture.recording,
@@ -330,8 +350,8 @@ export function Dictation(opts: DictationOpts) {
                 hotkey: opts.preferences.text("dictation.hotkey", ""),
                 mode: opts.preferences.text("dictation.mode", "hold"),
                 levels: capture.recording ? capture.levels() : [],
-                partial: capture.recording ? done.join(" ") : "",
-                blocked: await blocked(),
+                partial: capture.recording ? words(take) : "",
+                blocked: await blocked(true),
             }
         },
 
@@ -341,9 +361,13 @@ export function Dictation(opts: DictationOpts) {
          * Everything that could refuse is checked HERE rather than at stop:
          * discovering there is no model after someone has spoken a paragraph
          * means the paragraph is gone. Better to refuse the keypress.
+         *
+         * `typed: false` is for a caller with somewhere of its own to put the
+         * words, a chat's message box: nothing is typed, and `stop` has them.
+         * `keep: true` has `stop` hand over the recording as well.
          */
-        async start(): Promise<DictationState> {
-            const reason = await blocked()
+        async start(input: DictationInput = { typed: true }): Promise<DictationState> {
+            const reason = await blocked(input.typed)
             if (reason !== null) {
                 throw err("DICTATION_UNAVAILABLE", { detail: reason })
             }
@@ -351,8 +375,9 @@ export function Dictation(opts: DictationOpts) {
             // transcribe half an utterance with one and half with another.
             const chosen = await model()
             if (chosen === null) throw err("DICTATION_UNAVAILABLE", { detail: "no speech-recognition model is available" })
-            reset()
+            rest()
             capture.start()
+            const current = take = begin(input)
 
             /*
              * The pump starts with the recording, not with the first pause.
@@ -370,7 +395,10 @@ export function Dictation(opts: DictationOpts) {
              */
             const path = capture.path
             if (path !== null) {
-                pump = setInterval(() => { void drain(chosen, path) }, PUMP_MS)
+                pump = setInterval(() => {
+                    if (current.passing) return
+                    current.passing = drain(current, chosen, path).finally(() => { current.passing = null })
+                }, PUMP_MS)
             }
             return this.state()
         },
@@ -387,10 +415,19 @@ export function Dictation(opts: DictationOpts) {
 
             // Stop the pump BEFORE closing the file, so a segment pass cannot
             // start against a recording that is about to be deleted.
-            if (pump !== null) { clearInterval(pump); pump = null }
+            rest()
+            const current = take
             const recording = await capture.stop()
+            const { path } = recording
+            let problem: string | null = null
 
             try {
+                // The last phrase may still be with the model: its words are part of this.
+                await current.passing
+                if (!current.typing) {
+                    for (const phrase of current.heard) phrase.text ??= await transcribe(current, chosen, path, phrase.segment)
+                }
+
                 /*
                  * Only the TAIL is transcribed here.
                  *
@@ -406,41 +443,25 @@ export function Dictation(opts: DictationOpts) {
                  * you." get typed into an editor: the model confabulates rather
                  * than returning nothing.
                  */
-                if (segments.hasSpeech(recording.path, cursor)) {
-                    const tail = `${recording.path}.tail.wav`
-                    segments.slice(recording.path,
-                        { from: Math.max(cursor, 44), to: statSync(recording.path).size, durationMs: 0 }, tail)
-                    try {
-                        const text = transcript(await opts.models.run({ model: chosen, input: tail }))
-                        if (text !== "") {
-                            done.push(text)
-                            await emit(text)
-                        }
-                    } finally {
-                        rmSync(tail, { force: true })
-                    }
+                if (current.segments.hasSpeech(path, current.cursor)) {
+                    const tail = { from: Math.max(current.cursor, 44), to: statSync(path).size, durationMs: 0 }
+                    const text = await transcribe(current, chosen, path, tail)
+                    current.heard.push({ segment: tail, text: text })
+                    await emit(current, text)
                 }
-
-                /*
-                 * Everything has already been typed, phrase by phrase.
-                 *
-                 * This is only the RECORD of what was said — what the verb
-                 * returns and what a caller logs. Typing it again here is the
-                 * bug that shape invites, and it would double every dictation.
-                 *
-                 * Whisper puts a leading space on every segment; joined raw
-                 * that becomes a double space at every pause.
-                 */
-                const text = done.map(part => part.trim()).filter(part => part !== "").join(" ")
-                return { text: text, durationMs: recording.durationMs, model: chosen }
+            } catch (cause) {
+                // Whoever keeps the recording has lost nothing, and is told. Anyone else has only this.
+                if (!current.keeping) throw cause
+                problem = cause instanceof Error ? cause.message : String(cause)
             } finally {
-                reset()
-                // The audio is deleted whatever happened. It is a recording of
-                // someone's voice: keeping it around for diagnostics would be
-                // a surveillance surface nobody asked for, and it can always
-                // be reproduced by speaking again.
-                rmSync(recording.path, { force: true })
+                // It is a recording of someone's voice. Unless it was asked
+                // for it is deleted whatever happened: keeping it around for
+                // diagnostics would be a surveillance surface nobody wanted.
+                if (!current.keeping) rmSync(path, { force: true })
             }
+            // Only the RECORD of what was said: it has already been typed,
+            // phrase by phrase, and typing it here would double it.
+            return { text: words(current), durationMs: recording.durationMs, model: chosen, audio: current.keeping ? path : null, problem: problem }
         },
 
         /**
@@ -461,7 +482,8 @@ export function Dictation(opts: DictationOpts) {
 
         /** Throw the current recording away without transcribing it. */
         cancel(): void {
-            reset()
+            rest()
+            take.dropped = true
             capture.cancel()
         },
 

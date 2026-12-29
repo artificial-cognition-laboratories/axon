@@ -9,7 +9,7 @@ import type { AgentUsage } from "@arcforge/types"
 import type { Channel, Declaration, Event, Fault, Found, Inference, Segment, Summary, Usage } from "./types"
 
 /** Bumped when what the index holds changes shape; an older one is rebuilt. */
-const VERSION = 8
+const VERSION = 9
 /** Faults kept in the index per source; the count is kept whole. */
 const FAULTS_KEPT = 500
 
@@ -64,7 +64,7 @@ export function Index(opts: { sessions: SessionsT; log: LogT; ring: RingT }) {
 export type IndexT = ReturnType<typeof Index>
 
 /** Log events the index reads whole; every other is only counted, by its type. */
-const READ = new Set(["cognet:schedule:declare", "axon:usage", "cognet:thread:start", "kernel:transform:start", "kernel:transform:complete", "kernel:transform:failed", "kernel:transform:interrupted"])
+const READ = new Set(["cognet:schedule:declare", "axon:usage", "cognet:thread:start", "kernel:service:start", "kernel:service:complete", "kernel:service:failed", "kernel:service:interrupted"])
 /** Calls already in flight are counted up to this many; more is counted as this many. */
 const BEHIND_MOST = 6
 
@@ -111,7 +111,7 @@ const sum = {
             const event = log.parse(line)
             if (!event) { into.torn++; return }
             if (stimulus) return sum.heard(into.channels, event)
-            if (head.type.startsWith("kernel:transform:")) sum.call(into.inference, event)
+            if (head.type.startsWith("kernel:service:")) sum.call(into.inference, event)
             if (head.type === "axon:usage") {
                 sum.usage(into.usage, event.data as AgentUsage)
             } else if (head.type === "cognet:thread:start") {
@@ -142,20 +142,25 @@ const sum = {
     /** One end of a call to the model worker: begun, or ended however it ended. */
     call(into: Inference, event: Event): void {
         const span = (event.context as { spanId?: string } | undefined)?.spanId
-        const data = (event.data ?? {}) as { role?: string; durationMs?: number }
+        const data = (event.data ?? {}) as { use?: string; method?: string; provider?: string; durationMs?: number; firstMs?: number }
         if (!span) return
         into.firstMs ??= event.time.ms
         into.lastMs = event.time.ms
-        if (event.type === "kernel:transform:start") {
+        const role = `${data.use ?? "unknown"}.${data.method ?? "unknown"}`
+        if (event.type === "kernel:service:start") {
             into.behind[Math.min(BEHIND_MOST, Object.keys(into.open).length)]!++
-            into.open[span] = data.role ?? "unknown"
+            into.open[span] = { role: role, at: event.time.ms }
+            into.roles[role] ??= { ...tally.start(), failed: 0, provider: data.provider ?? "unknown", first: tally.start() }
             return
         }
-        const role = data.role ?? into.open[span] ?? "unknown"
+        const began = into.open[span]
         delete into.open[span]
-        const counted = into.roles[role] ??= { ...tally.start(), failed: 0 }
-        if (typeof data.durationMs === "number") tally.add(counted, data.durationMs)
-        if (event.type !== "kernel:transform:complete") counted.failed++
+        const counted = into.roles[role] ??= { ...tally.start(), failed: 0, provider: "unknown", first: tally.start() }
+        // A span written before calls carried their duration is timed by its own two events.
+        const duration = typeof data.durationMs === "number" ? data.durationMs : began ? event.time.ms - began.at : null
+        if (duration !== null) tally.add(counted, duration)
+        if (typeof data.firstMs === "number") tally.add(counted.first, data.firstMs)
+        if (event.type !== "kernel:service:complete") counted.failed++
     },
 
     /** One sample of what the agent's processes used, added to the series. */

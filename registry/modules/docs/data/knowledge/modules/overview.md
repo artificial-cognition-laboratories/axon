@@ -1,5 +1,6 @@
 ---
 title: Modules
+description: "A module is a packaged capability. Install one and your agent gains tools, prompts and integrations without writing the glue yourself."
 ---
 
 # Modules

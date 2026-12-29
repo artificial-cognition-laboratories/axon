@@ -1,5 +1,6 @@
 ---
 title: agents/
+description: "All Axon agents live at ~/.axon/agents/, each a self-contained Bun TypeScript project the runtime knows how to read."
 ---
 
 # agents/

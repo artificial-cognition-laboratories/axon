@@ -1,10 +1,8 @@
 import type { FrameworkSource } from "./manifest/package"
-import { resolveDefaultBaseUrl, type AxonCloudClient, type DeployOptions, type DeployStep } from "@arcforge/cloud"
-import { err } from "@arcforge/err"
+import { resolveDefaultBaseUrl, type AxonCloudClient } from "@arcforge/cloud"
 import type { ProviderEntry } from "@arcforge/types"
 import { Bundle, type BundleArtifact, type BundleTarget } from "./bundle"
 import { Cognet } from "./cognet"
-import { Deploy, type DeployResult } from "./deploy"
 import { Installer } from "./installer"
 import { Manifest } from "./manifest"
 import { SourceModules } from "./modules"
@@ -43,8 +41,7 @@ type ProjectOpts = {
  * handle just wires them to one root.
  *
  * Every kind gets the same surface. What a kind IS lives in the kind table
- * (kinds.ts), not in branches here — the one exception being `deploy`, which
- * is genuinely agent-only and says so.
+ * (kinds.ts), not in branches here.
  */
 export function Project(opts: ProjectOpts) {
     const { root, kind, name } = opts
@@ -125,7 +122,6 @@ export function Project(opts: ProjectOpts) {
         ...(opts.profileProviders ? { profileProviders: opts.profileProviders } : {}),
     })
     const publish = Publish({ kind, root, bundle, manifest, cloud: opts.cloud })
-    const deploy = Deploy({ bundle, manifest, cloud: opts.cloud })
     return {
         root: root,
         kind: kind,
@@ -155,7 +151,7 @@ export function Project(opts: ProjectOpts) {
          * The agent's own environment — its keys, and setting one.
          *
          * Sits beside `model` for the same reason, and env moved into this
-         * category when it stopped being read-only. A deploy reading .env IS
+         * category when it stopped being read-only. A bundle reading .env IS
          * pipeline business; a user handing THIS agent a Telegram token is not
          * — it is a per-agent boundary they control, which is the whole point
          * of each agent having its own .env rather than inheriting a shared
@@ -240,12 +236,6 @@ export function Project(opts: ProjectOpts) {
          * spend a long time inside any one of them.
          */
         publish: publish,
-
-        /** Bundle → register → publish → provision → wait until running. Agents only. */
-        deploy(options?: DeployOptions & { onProgress?: (step: DeployStep) => void }): Promise<DeployResult> {
-            if (kind !== "agent") throw err("DEPLOY_AGENTS_ONLY")
-            return deploy(options)
-        },
 
         /** Raw fs change notifications for this root — inert until start() is called (Agent does, for dev). */
         watcher: watcher,

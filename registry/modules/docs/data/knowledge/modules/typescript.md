@@ -1,5 +1,6 @@
 ---
 title: .module
+description: "The generated .module directory holds build output written before publish — type declarations and packaged source. Never edit it directly."
 ---
 
 # .module
@@ -34,8 +35,7 @@ any imports or manual wiring.
 axon module prepare
 ```
 
-Inspects `src/tools/`, resolves types, writes `.module/`. Run this before deploying.
-`axon module deploy` runs `prepare` automatically if `.module/` is missing or stale.
+Inspects `src/tools/`, resolves types, writes `.module/`. Run this before publishing.
 
 ## Committing
 

@@ -151,3 +151,14 @@ describe("Ecs: queries", () => {
         expect(observed.reads).toHaveLength(1)
     })
 })
+
+describe("Ecs: get", () => {
+    it("reads one entity's component by its full or export name, undefined where it holds none", () => {
+        const { ecs } = world<Components>()
+        ecs.set({ id: "a", components: { "place": { x: 1, zone: "sky" } } })
+        expect(ecs.get("a", "place")).toEqual({ x: 1, zone: "sky" })
+        expect(ecs.get("a", "body/place")).toEqual({ x: 1, zone: "sky" })
+        expect(ecs.get("a", "travel")).toBeUndefined()
+        expect(ecs.get("b", "place")).toBeUndefined()
+    })
+})

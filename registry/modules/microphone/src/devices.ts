@@ -15,7 +15,7 @@
  */
 
 export type CaptureDevice = {
-    /** ALSA device string — "default", "hw:1,0". */
+    /** ALSA device string — "default", "plughw:1,0". */
     id: string
     /** Human name, so a log line says something a user recognises. */
     name: string
@@ -41,7 +41,11 @@ export async function listDevices(): Promise<CaptureDevice[]> {
         const match = /^card (\d+): \S+ \[([^\]]+)\], device (\d+):/.exec(line.trim())
         if (!match) continue
         devices.push({
-            id: `hw:${match[1]},${match[3]}`,
+            // `plughw`, not `hw`: raw hardware ignores a rate it does not
+            // support and records at its own (a USB mic asked for 16kHz gives
+            // 48kHz), so every frame would be mislabelled. The plug layer
+            // converts to exactly what was asked.
+            id: `plughw:${match[1]},${match[3]}`,
             name: match[2]!,
         })
     }
@@ -75,7 +79,7 @@ export async function canOpen(device: string, rate: number): Promise<boolean> {
  *
  *   "auto"    — the system default, then the first card that opens
  *   "default" — the system default, and nothing else
- *   "hw:1,0"  — exactly this, and fail loudly if it will not open
+ *   "plughw:1,0" — exactly this, and fail loudly if it will not open
  *
  * Returns null when nothing can be opened, which is an ordinary state on a
  * machine with no microphone. The caller reports it and the agent runs

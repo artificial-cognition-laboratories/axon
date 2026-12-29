@@ -78,11 +78,22 @@ export const access = {
                 if (given.stimuli === null) throw err("COGNET_UNDECLARED_ACCESS", { detail: `${system} read stimuli without declaring \`reads: [stimuli]\`` })
                 return given.stimuli
             },
-            since: <T>(handle: Component<T>): readonly Written<T>[] => {
-                const found = given.streams.get(handle.name)
-                if (!found) throw err("COGNET_UNDECLARED_ACCESS", { detail: `${system} asked for every write to "${handle.name}" without declaring it in streams` })
-                return found
-            },
+            since: access.since(system, given.streams),
+        }
+    },
+
+    /**
+     * A run's `since`: every write to a streamed component, asked for by its
+     * name — as `reads`, `query` and `set` name it — or by its handle. One
+     * implementation for both threads, so a worker and the main thread cannot
+     * answer the same question differently.
+     */
+    since(system: string, streams: ReadonlyMap<string, readonly Written<any>[]>): Run["since"] {
+        return <T>(component: Component<T> | string): readonly Written<T>[] => {
+            const name = typeof component === "string" ? definitions.find(component).name : component.name
+            const found = streams.get(name)
+            if (!found) throw err("COGNET_UNDECLARED_ACCESS", { detail: `${system} asked for every write to "${name}" without declaring it in streams` })
+            return found
         }
     },
 

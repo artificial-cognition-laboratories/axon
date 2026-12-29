@@ -79,6 +79,25 @@ describe("sessions.fork", () => {
         })
     })
 
+    test("stops short of one message, when it is to be said differently", async () => {
+        await withSessions(async ({ dir, sessions }) => {
+            const source = await log(dir, "55555555-1111-1111-1111-111111111111", [
+                { type: "cognet:stimulus:text", time: { ms: 1, seq: 0 }, data: { content: "one" } },
+                { type: "cognet:output:text", time: { ms: 2, seq: 1 }, data: { content: "ok" } },
+                { type: "cognet:stimulus:text", time: { ms: 3, seq: 2 }, data: { content: "two" } },
+                { type: "cognet:output:text", time: { ms: 4, seq: 3 }, data: { content: "ok" } },
+            ])
+
+            const forked = await sessions.fork(source, { before: 3 })
+
+            const copied = await readFile(forked.filePath, "utf-8")
+            expect(copied.endsWith("\n")).toBe(true)
+            expect(copied.trim().split("\n").slice(1).map(line => (JSON.parse(line) as { time: { ms: number } }).time.ms)).toEqual([1, 2])
+            // Asked for a message that is not there, it does not guess.
+            await expect(sessions.fork(source, { before: 99 })).rejects.toThrow()
+        })
+    })
+
     test("records where it came from", async () => {
         await withSessions(async ({ dir, sessions }) => {
             const source = await log(dir, "22222222-2222-2222-2222-222222222222")

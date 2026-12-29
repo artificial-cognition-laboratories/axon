@@ -1,5 +1,6 @@
 ---
 title: package.json
+description: "Your profile has a real package.json manifest, because a profile is a real project."
 icon: vscode-icons:file-type-json
 ---
 

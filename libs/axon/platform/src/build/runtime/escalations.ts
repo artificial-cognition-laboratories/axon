@@ -13,11 +13,13 @@ import type { StoreT } from "../../services/store"
 export type EscalationHandler = (request: {
     /** The store request id — what an answer names, and what a later approval finds. */
     id: string
+    /** The call itself, by the id the session log names it with. */
+    call: string
     agent: string
     sessionId: string
     fn: string
     subject: string
-}) => Promise<boolean>
+}) => Promise<{ allow: boolean; /** Remember a yes: the same thing is not asked again. */ always: boolean }>
 
 type EscalationsOpts = {
     store: StoreT
@@ -120,15 +122,20 @@ export function Escalations(opts: EscalationsOpts) {
             }
 
             try {
-                const allowed = await handler({
+                const { allow, always } = await handler({
                     id: request.id,
+                    call: call.id,
                     agent: context.agent,
                     sessionId: context.sessionId,
                     fn: call.fn,
                     subject,
                 })
-                profile.requests.settle(request.id, { decision: allowed ? "allow" : "deny", by: "user", at: Date.now() })
-                return allowed
+                profile.requests.settle(request.id, { decision: allow ? "allow" : "deny", by: "user", at: Date.now() })
+                // The agent and the exact subject asked about, never a pattern
+                // guessed from it: a remembered yes must not become broader
+                // than what was said yes to. A glob is for the profile to declare.
+                if (allow && always) profile.grants.add({ agent: context.agent, fn: call.fn, subject: subject })
+                return allow
             } catch {
                 // A surface that threw did not decide. Denied — the capsule's
                 // posture everywhere — and recorded as expired rather than as

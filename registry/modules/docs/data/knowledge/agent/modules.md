@@ -1,5 +1,6 @@
 ---
 title: modules/
+description: "modules/ holds installed capability packages, each contributing tools, prompts, scripts and routes. Loaded automatically at boot."
 icon: vscode-icons:default-folder
 ---
 
@@ -44,7 +45,7 @@ Each module can add any combination of:
 |---|---|---|
 | Tools | `src/tools/` | `axon.tools.<module>.*` |
 | Prompts | `src/prompts/` | `axon.prompt("<module>:name")` |
-| Scripts | `src/scripts/` | `axon run <module>:name` |
+| Scripts | `src/scripts/` | `axon <ref> -s <module>:name` |
 | Routes | `server/api/` | Mounted under `/api/` |
 
 A module's tools land in a namespace derived from the module name. `@axon/github`

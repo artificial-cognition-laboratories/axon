@@ -1,5 +1,6 @@
 ---
 title: Publishing
+description: "Publishing a module inspects its exports, writes module.d.ts, packages the source and uploads it to the registry as an immutable version."
 ---
 
 # Publishing

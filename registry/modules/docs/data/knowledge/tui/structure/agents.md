@@ -1,5 +1,6 @@
 ---
 title: agents/
+description: "Your agents directory, where each entry is an ordinary agent project identical to what axon init produces anywhere else."
 icon: vscode-icons:default-folder
 ---
 

@@ -1,0 +1,14 @@
+[
+    {
+        "name": "hears words, at a rate other than its model's",
+        "call": "transcribe",
+        "given": { "sound": { "$sound": { "file": "hello-world.24k.f32", "rate": 24000 } } },
+        "expect": { "text": { "contains": "hello" } }
+    },
+    {
+        "name": "answers a quiet second with text, not a failure",
+        "call": "transcribe",
+        "given": { "sound": { "$sound": { "seconds": 1, "rate": 16000 } } },
+        "expect": { "text": { "type": "string" } }
+    }
+]

@@ -34,12 +34,23 @@ export type ProviderOptions = {
     slots?: number
 }
 
-function entry(name: string, options: ProviderOptions = {}): ProviderEntry {
+/** What a routing source takes beyond the common options. */
+export type RoutingOptions = ProviderOptions & {
+    /**
+     * Send only to these upstreams, by the source's own names
+     * (`"cerebras/fp16"`), with no fallback beyond them — a model none of them
+     * serves fails, rather than quietly going somewhere slower.
+     */
+    only?: readonly string[]
+}
+
+function entry(name: string, options: RoutingOptions = {}): ProviderEntry {
     return {
         provider: name,
         ...(options.key !== undefined ? { key: options.key } : {}),
         ...(options.url !== undefined ? { url: options.url } : {}),
         ...(options.slots !== undefined ? { slots: options.slots } : {}),
+        ...(options.only !== undefined ? { only: [...options.only] } : {}),
     }
 }
 
@@ -70,8 +81,8 @@ export function Codex(options?: ProviderOptions): ProviderEntry {
     return entry("codex", options)
 }
 
-/** The user's own OpenRouter key — vaulted, or passed directly. */
-export function OpenRouter(options?: ProviderOptions): ProviderEntry {
+/** The user's own OpenRouter key — vaulted, or passed directly. `only` pins the upstreams it routes to. */
+export function OpenRouter(options?: RoutingOptions): ProviderEntry {
     return entry("openrouter", options)
 }
 
@@ -303,6 +314,7 @@ export function buildProvider(declared: ProviderEntry, opts: BuildOpts): AxonPro
                 name: "codex",
                 cloud: opts.cloud,
                 driver: model => CodexDriver({ model }).create({ env: opts.env, cloud: opts.cloud }),
+                effort: true,
                 ...(slots !== undefined ? { slots } : {}),
             })
 
@@ -333,6 +345,7 @@ export function buildProvider(declared: ProviderEntry, opts: BuildOpts): AxonPro
                     env: opts.env,
                     ...(declared.key !== undefined ? { key: declared.key } : {}),
                     ...(declared.url !== undefined ? { url: declared.url } : {}),
+                    ...(declared.only !== undefined ? { only: declared.only } : {}),
                     ...(slots !== undefined ? { slots } : {}),
                 })
             }

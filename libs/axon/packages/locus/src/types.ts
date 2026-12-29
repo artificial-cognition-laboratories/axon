@@ -38,6 +38,12 @@ export type Predicate =
     | { measured: boolean }
 
 export type Query = {
+    /**
+     * Only these records. The seam for an index Locus does not own — full text,
+     * edges — to narrow by its own answer, so its matches are still ranked by the
+     * one metric and still reported as a clause in the plan.
+     */
+    ids?: readonly Id[]
     where?: Readonly<Record<string, Predicate>>
     when?: { from?: number; to?: number }
     limit?: number
@@ -67,7 +73,7 @@ export type NearQuery = Query & {
 
 /** One narrowing step, with what it cost. */
 export type Clause = {
-    kind: "live" | "axis" | "time" | "coverage"
+    kind: "live" | "ids" | "axis" | "time" | "coverage"
     detail: string
     /** Rows surviving before this clause. */
     before: number

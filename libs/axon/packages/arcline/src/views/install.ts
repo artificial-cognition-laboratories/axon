@@ -53,7 +53,7 @@ export type InstallOpts = {
      * ("@cody/zeno") rather than its directory basename.
      *
      * The scoped name is the agent's actual identity — the same string the
-     * registry, `axon publish` and `axon deploy` all use — so a bare "zeno"
+     * registry and `axon publish` use — so a bare "zeno"
      * here would be the one place in the product naming it differently.
      */
     agent: string

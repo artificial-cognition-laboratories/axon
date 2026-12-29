@@ -1,5 +1,6 @@
 ---
 title: data/
+description: "data/ is the agent's durable storage root: sessions, state and everything it accumulates while running, as opposed to authored behavior."
 icon: vscode-icons:default-folder
 ---
 
@@ -35,18 +36,27 @@ belongs in `data/`. If the runtime produced it, you do not place it at all.
 
 ## AXON_HOME
 
-Every capsule gets `AXON_HOME` injected automatically — the absolute path to the agent's
-own directory, the folder holding `axon.config.ts`. Use it to construct stable paths from
-anywhere in your tools or scripts, regardless of what working directory the capsule
-happens to be in.
+Every agent gets `AXON_HOME` injected automatically — the absolute path to its own
+directory, the folder holding `axon.config.ts`.
+
+Agent code also RUNS there. The working directory is the agent's own root, wherever the
+command was invoked from, and it is the same directory wherever the agent runs — so a
+relative path behaves identically everywhere:
 
 ```ts
-const knowledgePath = `${process.env.AXON_HOME}/data/knowledge`
-const workspacePath = `${process.env.AXON_HOME}/data/workspace`
-const statePath = `${process.env.AXON_HOME}/.agent/data/state`
+await fs.read("axon.config.ts")           // relative to the agent root
+await fs.read("data/knowledge/notes.md")  // the same, from anywhere you ran it
 ```
 
-This means agents always know where home is — in local dev, in deployment, across reboots.
+`AXON_HOME` is for the cases where a relative path is not enough — building an absolute
+path to hand to a subprocess, or a tool that changes directory:
+
+```ts
+const knowledge = `${process.env.AXON_HOME}/data/knowledge`
+const state = `${process.env.AXON_HOME}/.agent/data/state`
+```
+
+This means agents always know where home is — in local dev, in a container, across reboots.
 
 ## knowledge/
 
@@ -144,16 +154,11 @@ data/modules/
 
 Each module owns its subdirectory. Don't write to another module's namespace.
 
-## Persistence in deployment
+## Persistence in a container
 
-In local agents, both roots are files on disk. In deployed agents on Axon Cloud, they are
-backed by durable storage — every write the agent makes inside `data/` or `.agent/data/`
-persists across restarts and redeployments.
-
-Self-hosted deployments need to mount persistent storage at **both** paths to get the same
-behaviour. Mounting only `data/` is the easy mistake to make and the expensive one: the
+On your machine, both roots are files on disk and persist like any other. An agent run in a
+container needs persistent storage mounted at **both** paths to keep them across restarts. Mounting only `data/` is the easy mistake to make and the expensive one: the
 agent keeps its knowledge and loses its memory, coming back after every restart with no
 session history and no state.
 
-Anything written outside those two roots during execution is ephemeral in deployed
-environments. Write durable output to `data/`; let the runtime write `.agent/data/`.
+Anything written outside those two roots during execution is ephemeral in a container. Write durable output to `data/`; let the runtime write `.agent/data/`.

@@ -34,7 +34,25 @@ describe("local runtime environments", () => {
             expect.objectContaining({ id: "onnx", installed: false }),
             expect.objectContaining({ id: "llama.cpp", installed: false }),
             expect.objectContaining({ id: "transformers", installed: false }),
+            expect.objectContaining({ id: "kokoro", installed: false }),
         ])
+    })
+
+    test("holds a runtime's shared dependency to the version its own runtime installs", async () => {
+        const root = await mkdtemp(join(tmpdir(), "axond-runtimes-"))
+        roots.push(root)
+        let manifest: { overrides?: Record<string, string> } = {}
+        const runtimes = Runtimes({
+            root,
+            run: async (_command, cwd) => {
+                manifest = await Bun.file(join(cwd, "package.json")).json()
+                await Bun.write(join(cwd, "node_modules", "kokoro-js", "index.js"), "export {}")
+                return { ok: true, output: "" }
+            },
+        })
+        await runtimes.install("kokoro")
+        const transformers = runtimes.state().find(entry => entry.id === "transformers")!
+        expect(manifest.overrides).toEqual({ "@huggingface/transformers": transformers.version })
     })
 
     test("installs only the requested runtime into Axon-owned versioned state", async () => {

@@ -1,5 +1,6 @@
 ---
 title: src/
+description: "Everything in a module's src/ is merged into the installing agent automatically — each file becoming a namespace on axon.tools."
 ---
 
 # src/

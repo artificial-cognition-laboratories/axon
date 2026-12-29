@@ -1,5 +1,6 @@
 ---
 title: plugins/
+description: "Plugins run once at agent boot, before the HTTP server accepts requests: database connections, SDK clients, hooks and shutdown cleanup."
 icon: vscode-icons:folder-type-plugin
 ---
 

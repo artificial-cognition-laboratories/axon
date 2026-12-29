@@ -242,6 +242,33 @@ describe("AiSdk", () => {
         ])
     })
 
+    test("a request's own effort overrides the driver's", async () => {
+        let seen: unknown
+        const driver = AiSdk({
+            provider: "openrouter",
+            effort: "high",
+            model: {
+                specificationVersion: "v4",
+                provider: "test",
+                modelId: "test-model",
+                async doStream(options) {
+                    seen = options.reasoning
+                    return {
+                        stream: new ReadableStream<SdkStreamPart>({
+                            start(c) {
+                                c.enqueue({ type: "text-delta", id: "0", delta: "ok" })
+                                c.enqueue({ type: "finish", finishReason: { unified: "stop", raw: undefined }, usage })
+                                c.close()
+                            },
+                        }),
+                    }
+                },
+            },
+        })
+        for await (const _ of driver.stream({ messages: [{ role: "user", content: "hi" }], effort: "low" })) { /* drain */ }
+        expect(seen).toBe("low")
+    })
+
     test("effort is passed as the SDK's reasoning control", async () => {
         let seen: unknown
         const driver = AiSdk({
@@ -268,5 +295,33 @@ describe("AiSdk", () => {
 
         await drain(driver)
         expect(seen).toBe("high")
+    })
+
+    test("a body is carried to the provider under its own name, for the fields only its API has", async () => {
+        let seen: unknown
+        const driver = AiSdk({
+            provider: "openrouter",
+            body: { provider: { only: ["cerebras/fp16"], allow_fallbacks: false } },
+            model: {
+                specificationVersion: "v4",
+                provider: "test",
+                modelId: "test-model",
+                async doStream(options) {
+                    seen = options.providerOptions
+                    return {
+                        stream: new ReadableStream<SdkStreamPart>({
+                            start(c) {
+                                c.enqueue({ type: "text-delta", id: "0", delta: "ok" })
+                                c.enqueue({ type: "finish", finishReason: { unified: "stop", raw: undefined }, usage })
+                                c.close()
+                            },
+                        }),
+                    }
+                },
+            },
+        })
+
+        await drain(driver)
+        expect(seen).toEqual({ openrouter: { provider: { only: ["cerebras/fp16"], allow_fallbacks: false } } })
     })
 })

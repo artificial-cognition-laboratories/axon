@@ -4,7 +4,7 @@
 
 The agent runtime: `Axon()` composes a blueprint, a kernel, a cognet, modules
 and a server into one running agent. Consumers are the TUI, the CLI, the Fleet
-extension and a deployed container — all through `Axon()` or the HTTP surface
+extension and a self-hosted container — all through `Axon()` or the HTTP surface
 it builds.
 
 ## The Design

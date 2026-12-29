@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { spawnConfined, agentEntrypoint } from "@arcforge/link"
 import { AGENT_ENTRYPOINTS, SupervisorSideServices } from "@arcforge/platform/link"
 import type { UsageT } from "./usage"
-import { isEntryEvent, Policy, type AxonBlueprint, type EngineCapability } from "@arcforge/types"
+import { isEntryEvent, Policy, type AxonBlueprint, type EngineCapability, type EscalationCall } from "@arcforge/types"
 import type { AxonEngineRequest, AxonEngineRawEvent } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
 import { err } from "@arcforge/err"
@@ -33,7 +33,7 @@ type SuperviseOpts = {
      * cannot answer on a person's behalf, and defaulting to allow would make
      * an unattended agent strictly more privileged than an attended one.
      */
-    decide?: (input: { agent: string; sessionId: string }, call: unknown) => Promise<boolean>
+    decide?: (input: { agent: string; sessionId: string }, call: EscalationCall) => Promise<boolean>
     /** Thunk because Models is assembled after the supervisor. */
     local?: () => { catalogue(): Promise<EngineCapability[]>; run(model: string, input: unknown): Promise<unknown>; stream(model: string, request: AxonEngineRequest): AsyncGenerator<AxonEngineRawEvent> }
 }
@@ -114,10 +114,16 @@ export function Supervise(opts: SuperviseOpts) {
              * return to: it is raised as SESSION_WRITE_FAILED, which the
              * daemon's error observers report, instead of being dropped.
              */
+            const inFlight = new Set<Promise<unknown>>()
             const record = (type: string, write: Promise<unknown>) => {
-                write.catch(cause => {
-                    err("SESSION_WRITE_FAILED", { cause: cause, context: { sessionId: input.sessionId, type: type } })
-                })
+                inFlight.add(write)
+                write.then(
+                    () => { inFlight.delete(write) },
+                    cause => {
+                        inFlight.delete(write)
+                        err("SESSION_WRITE_FAILED", { cause: cause, context: { sessionId: input.sessionId, type: type } })
+                    },
+                )
             }
 
             const resolved = Policy({
@@ -156,6 +162,12 @@ export function Supervise(opts: SuperviseOpts) {
                             return
                         }
                         record(type, services.session.commit(type, data, ctx))
+                    },
+                    // A write resolves only once it is on disk AND announced on
+                    // the bus, which is what a client stopping on a reply reads.
+                    // A failed write was already raised by `record`.
+                    settle: async () => {
+                        await Promise.allSettled([...inFlight])
                     },
                     ...(opts.decide
                         ? {

@@ -1,5 +1,6 @@
 ---
 title: Agent Folder
+description: "An Axon agent is a folder at ~/.axon/agents/<name>/ — a standard Bun TypeScript project with a shape the runtime knows how to read."
 ---
 
 # Agent Folder
@@ -12,6 +13,7 @@ my-agent/
 ├── .agent/               # generated — do not edit
 ├── data/                 # durable storage and knowledge
 ├── modules/              # installed capability packages
+├── providers/            # what fills the cognet's uses, when nothing on the machine does
 ├── server/               # HTTP routes, plugins, middleware
 ├── src/                  # boot prompt, tools, prompts, scripts
 ├── tests/                # agent test files
@@ -41,13 +43,17 @@ agent knows and can do lives here.
 Middleware runs before each request.
 
 **`data/`** — durable storage. Knowledge the agent reads, sessions Axon writes, state
-modules persist. Grows over time; backed by durable storage in cloud deployments.
+modules persist. Grows over time; mount it on persistent storage when the agent runs in a
+container.
 
 **`modules/`** — installed capability packages. Each module contributes tools, prompts,
 scripts, and routes. Axon loads them automatically at boot.
 
+**`providers/`** — providers the agent writes: what fills a use its cognet declares when
+nothing on the machine does. See [providers](/docs/v2/agent/providers).
+
 **`.agent/`** — generated output. Type declarations, manifest, Docker artifacts. Recreated
-by `axon prepare` and `axon build`. Never edit it manually.
+by `axon prepare` and `axon bundle`. Never edit it manually.
 
 ## Auto-discovery
 

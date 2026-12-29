@@ -1,5 +1,6 @@
 ---
 title: axon
+description: "The axon global: the runtime API available in every script, tool and route handler, scoped to the running agent instance."
 ---
 
 # axon
@@ -79,9 +80,9 @@ budget is spent, with the failure event yielded immediately before it. See
 `axon` is this agent, and this agent is a single continuous context. Consecutive calls
 share full history; there is no sub-context to address and no `thread` parameter.
 
-Work that needs an isolated context needs a second agent. See
-[Working with Agents](/docs/v2/fleet) — booting several, composing them, and how they
-talk to each other.
+Work that needs an isolated context needs a second agent — reached through this same
+surface. It is the one an agent presents whether the caller is a person or another agent,
+which is what makes composing them a matter of calling one rather than reaching inside it.
 
 ## `axon.prompt`
 

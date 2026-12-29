@@ -1,7 +1,7 @@
 export { Dictation } from "./dictation"
 export type { DictationOpts, DictationState, DictationT, Dictated } from "./dictation"
 export { Capture } from "./capture"
-export type { CaptureOpts, CaptureT, Recording } from "./capture"
+export type { CaptureOpts, CaptureT, Loudness, Recording } from "./capture"
 export { Inject } from "./inject"
 export type { InjectOpts, InjectT } from "./inject"
 export { Keybind } from "./keybind"

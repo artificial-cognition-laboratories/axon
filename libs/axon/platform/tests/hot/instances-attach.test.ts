@@ -9,9 +9,8 @@ import { Instances } from "../../src/build/runtime/instances"
  *
  * The rule under test is ONE BINDING PER AGENT. Two handles onto one remote
  * session would both write to it, which breaks the one-session-one-writer
- * invariant the remote handle exists to hold. That guard used to key on
- * `deploymentId`; a dev server has none, so it keys on the URL — the one thing
- * a deployment and a bare address both always have.
+ * invariant the remote handle exists to hold. The guard keys on the URL — the
+ * one thing every attached agent has.
  *
  * Only `cloud` is exercised: Instances() is pure wiring at construction (no
  * disk, no network), so the remaining dependencies are never touched on this
@@ -100,21 +99,15 @@ describe("attach: identity", () => {
     })
 
     it("keeps a caller-supplied name over the handshake's", async () => {
-        // A deployment is named by the control plane's record, which is what
-        // the user picked it by — the agent's own name must not override it.
+        // A caller that already knows what it is attaching to has said so —
+        // the agent's own name must not override it.
         const fake = cloud()
         const registry = instances(fake)
 
-        const instance = await registry.attach({
-            url: "https://dave.axon.run",
-            name: "@cody/dave",
-            agentId: "agent-1",
-            deploymentId: "dep-1",
-        })
+        const instance = await registry.attach({ url: "https://dave.example", name: "@cody/dave" })
 
         if (instance.source.kind !== "remote") throw new Error("expected a remote instance")
         expect(instance.source.target.name).toBe("@cody/dave")
-        expect(instance.source.target.deploymentId).toBe("dep-1")
     })
 
     it("a remote instance is always a root conversation", async () => {

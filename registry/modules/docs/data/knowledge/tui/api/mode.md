@@ -1,5 +1,6 @@
 ---
 title: mode
+description: "The mode API reads and sets the terminal's active mode, including any palette an extension registers."
 ---
 
 # mode

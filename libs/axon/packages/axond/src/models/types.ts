@@ -26,7 +26,11 @@ export type ModelSource = "huggingface" | "ollama"
  * other a llama.cpp context — so the runtime is named on the record rather
  * than guessed from the extension at load time.
  */
-export type ModelRuntime = "onnx" | "llama.cpp" | "transformers" | "ollama"
+export type ModelRuntime = InstallableRuntime | "ollama"
+
+/** The runtimes the daemon installs itself — every one but Ollama, which is its own server. The one list. */
+export const INSTALLABLE_RUNTIMES = ["onnx", "llama.cpp", "transformers", "kokoro"] as const
+export type InstallableRuntime = (typeof INSTALLABLE_RUNTIMES)[number]
 
 /**
  * What a model is FOR, in the vocabulary a person browsing would use.

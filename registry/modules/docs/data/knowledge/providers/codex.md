@@ -1,33 +1,61 @@
 ---
-title: OpenAI Codex
+title: Codex()
+description: "Use OpenAI models in Axon through a ChatGPT Plus or Pro subscription — no API key and no per-token cost."
 ---
 
-# OpenAI Codex
+# Codex()
 
-Already paying for a Codex subscription? Connect it via OAuth — no API key, no extra cost.
-Axon routes to it and takes nothing; you're billed by OpenAI exactly as you already are.
+OpenAI's models through a ChatGPT Plus or Pro subscription. No API key, no per-token cost
+— you are billed by OpenAI exactly as you already are, and Axon takes nothing.
 
-```bash
-:keys set openai connect
+```ts
+export default defineProfile({
+    providers: [Codex()],
+})
 ```
 
-This opens a browser window for authentication. Once approved, Codex models appear in the
-model palette. The connection auto-refreshes — you won't need to reconnect unless you
-explicitly disconnect.
+The catalogue is **per-account**: `chatgpt.com` reports what your own subscription can
+run, so two people declaring `Codex()` may see different models. Not being connected is an
+absent entitlement rather than an error — you simply get no Codex routes.
 
 ::TerminalImage{src="/tui/axonmodelpaletteopencodextab.webp" alt="TUI model palette on the OpenAI tab showing Codex models"}
 ::
 
-```bash
-:keys set openai reconnect
-:keys set openai disconnect
-```
+## Credentials
 
-Keys are stored locally in `~/.axon/` and never sent to Axon servers. Check what's
-configured any time:
+OAuth, vaulted. Connect once and it works on every machine you sign in from.
 
 ```bash
-:keys show
+:provider codex connect       # opens a browser to approve
+:provider codex disconnect
 ```
 
-Connected? [Your First Agent](/docs/v2/getting-started/first-agent) is next.
+Refresh is the vault's job and is invisible to you — there is nothing to reconnect unless
+you explicitly disconnect. Only a narrow, short-lived token ever reaches an agent; refresh
+material never leaves the vault.
+
+## Options
+
+```ts
+Codex(options?: ProviderOptions)
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `slots` | unbounded | Ceiling on concurrent calls |
+| `key` | — | Not used. Codex is OAuth, not a key |
+| `url` | — | Not used |
+
+## Model ids
+
+Bare OpenAI slugs, as your subscription reports them:
+
+```ts
+export default defineAgent({ model: "codex:gpt-5.6-terra" })
+```
+
+## Not the same as OpenAI()
+
+[`OpenAI()`](/docs/v2/providers/openai) is the API platform, billed per token against an
+API key. This is the consumer subscription. Same vendor, different product, different
+bill — and only this one has a per-account catalogue.

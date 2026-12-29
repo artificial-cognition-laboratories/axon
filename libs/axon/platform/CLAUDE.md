@@ -44,8 +44,8 @@ Everything except `data/` can be deleted and rebuilt, which is what makes
 `data/knowledge` stays OUTSIDE the frame at the project root, because it is
 authored and committed: inside the frame is what the system produced, outside
 is what a person wrote. `cognet/` cannot move — `bundle/agent.ts` writes
-`.agent/cognet/cognet.mjs` into the shipped manifest and deployed containers
-resolve it.
+`.agent/cognet/cognet.mjs` into the shipped manifest and installed and
+self-hosted agents resolve it.
 
 **A blueprint is complete or it is not.** `Blueprint.load({ compile: true })`
 compiles the agent's brain before scanning, because the scan reads the manifest
@@ -288,7 +288,7 @@ normal case. Parentage exists so an agent-initiated spawn can be bounded
 (`runtime/requests.ts`), not because nesting is the default shape.
 
 **Services are lower-level than build.** `store` (~/.axon), `cloud`, `registry`,
-`deployments`, `update`, `ollama` (local models), `test` (Bun runs projected into
+`update`, `ollama` (local models), `test` (Bun runs projected into
 events), `mic`. Every one is a leaf the build stages receive rather than reach
 for.
 
@@ -315,7 +315,7 @@ src/
 ├── services/
 │   ├── test/       Bun runs projected into a structured event stream
 │   ├── ollama/     local models: installed, available, pull
-│   └── …           store, cloud, registry, deployments, update, mic
+│   └── …           store, cloud, registry, update, mic
 └── utils/          fsx, tsast
 ```
 
@@ -366,10 +366,10 @@ that compared string literals across two files' source.
 
 **`src/procs/`** folds a session's event log into the process tree every
 surface renders. Pure and source-agnostic: `capsule:proc:start/complete/failed`
-are durable events, so a local runtime and an attached deployment produce the
+are durable events, so a local runtime and an agent attached by URL produce the
 same tree from the same fold. This replaced the TUI reaching through
 `runtime.kernel.userland` into a live capsule handle — which existed only for
-an agent running in that process, so a deployment's list was always empty.
+an agent running in that process, so an attached agent's list was always empty.
 
 ## The Supervisor ↔ Agent Link (`src/link/`)
 

@@ -1,5 +1,6 @@
 ---
 title: package.json
+description: "A module's package.json declares its npm dependencies and version, merged into the parent agent environment on install."
 ---
 
 # package.json
@@ -46,6 +47,7 @@ harder for agents with multiple modules installed.
 
 ## Versioning
 
-`axon module deploy` auto-bumps the patch version on each deploy. Bump minor or
-major manually in `package.json` before deploying when the change warrants it.
+When the version in `package.json` is already published, `axon publish` bumps the patch
+and publishes that instead. Bump minor or major yourself, before publishing, when the
+change warrants it.
 Published versions are immutable.

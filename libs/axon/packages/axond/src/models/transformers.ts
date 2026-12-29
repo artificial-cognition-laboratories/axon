@@ -7,6 +7,7 @@ import { err } from "@arcforge/err"
 import type { LoadedWeight, ModelAdapter } from "./adapter"
 import type { RuntimesT } from "./runtimes"
 import { optionalImport, optionalResolve } from "./optional"
+import { sound } from "./sound"
 import { Offload, type Device, type OffloadT, type TaskName, type VisionLibrary, type VisionTask } from "./vision"
 
 /**
@@ -135,6 +136,9 @@ export function TransformersAdapter(runtimes?: RuntimesT): ModelAdapter {
             }
 
             const generative = task === "text-generation"
+            /** The rate a speech model hears at — its feature extractor's, never assumed. */
+            const hears = task === "automatic-speech-recognition" ? hearingRate(path) : null
+            const limit = task === "automatic-speech-recognition" ? recogniser(path)!.tokensPerSecond : null
 
             /**
              * One call through the pipeline.
@@ -152,11 +156,15 @@ export function TransformersAdapter(runtimes?: RuntimesT): ModelAdapter {
                         throw err("MODEL_RUN_FAILED", { cause, context: { runtime: "transformers", path: path, task: task } })
                     }
                 }
-                const payload = task === "automatic-speech-recognition" && typeof input === "string"
-                    ? await samples(input)
+                const payload = task === "automatic-speech-recognition"
+                    ? typeof input === "string" ? await samples(input) : sound.resample(sound.decode(input, task), hears!)
                     : input
+                // At least a few tokens: a half-second "no" is still a word or two.
+                const capped = limit !== null && payload instanceof Float32Array && opts?.max_new_tokens === undefined
+                    ? { ...opts, max_new_tokens: Math.max(4, Math.ceil(payload.length / hears! * limit)) }
+                    : opts
                 try {
-                    return plain(await pipe(payload as never, opts as never))
+                    return plain(await pipe(payload as never, capped as never))
                 } catch (cause) {
                     /*
                      * Wrapped, because a third-party error has no code.
@@ -378,13 +386,13 @@ async function samples(path: string): Promise<Float32Array> {
  * is the task that works for any encoder, so an architecture this does not
  * recognise degrades to embeddings instead of failing to load at all.
  */
-function taskFor(path: string): PipelineTask {
+export function taskFor(path: string): PipelineTask {
     const config = read(join(path, "config.json"))
     const architectures = Array.isArray(config?.architectures) ? config.architectures.map(String) : []
     const kind = String(config?.model_type ?? "").toLowerCase()
     const arch = architectures.join(" ").toLowerCase()
 
-    if (kind.includes("whisper") || arch.includes("whisper")) return "automatic-speech-recognition"
+    if (recogniser(path)) return "automatic-speech-recognition"
     if (arch.includes("forcausallm")) return "text-generation"
     if (arch.includes("forconditionalgeneration")) throw err("MODEL_NO_RUNTIME", { detail: `${path} is an encoder-decoder model; conversational generation requires a causal language model` })
     const visual = existsSync(join(path, "preprocessor_config.json"))
@@ -436,6 +444,13 @@ function taskFor(path: string): PipelineTask {
     }
 
     return "feature-extraction"
+}
+
+/** The sampling rate a speech model's feature extractor declares. Absent is a broken repository, not 16 kHz. */
+function hearingRate(path: string): number {
+    const rate = read(join(path, "preprocessor_config.json"))?.sampling_rate
+    if (typeof rate !== "number" || !(rate > 0)) throw err("MODEL_LOAD_FAILED", { detail: `${path} is a speech model whose preprocessor_config.json declares no sampling_rate` })
+    return rate
 }
 
 function read(path: string): Record<string, unknown> {
@@ -535,4 +550,28 @@ function imageCall(transformers: TransformersModule, task: PipelineTask, input: 
         return { images: many(call.images), extra: call.labels }
     }
     return { images: many(input) }
+}
+
+/**
+ * Speech recognisers transformers.js runs as `automatic-speech-recognition`,
+ * by the name in their config. Moonshine beside Whisper because its cost
+ * follows the length of the sound, where Whisper pads every call to 30 s.
+ *
+ * `tokensPerSecond`: the most a recogniser may write for each second of
+ * sound, or null for no cap. Moonshine's authors cap it at 6.5: past that it
+ * is not transcribing but looping — "okay okay okay okay okay okay" from a
+ * second of murmur, measured here. Whisper's own decoder stops itself.
+ */
+const RECOGNISERS = {
+    whisper: { tokensPerSecond: null },
+    moonshine: { tokensPerSecond: 6.5 },
+} as const satisfies Record<string, { tokensPerSecond: number | null }>
+
+/** The recogniser a repository is, by its config's model type or architectures; null when it is none. */
+function recogniser(path: string): (typeof RECOGNISERS)[keyof typeof RECOGNISERS] | null {
+    const config = read(join(path, "config.json"))
+    const architectures = Array.isArray(config?.architectures) ? config.architectures.map(String) : []
+    const named = `${String(config?.model_type ?? "")} ${architectures.join(" ")}`.toLowerCase()
+    const found = (Object.keys(RECOGNISERS) as Array<keyof typeof RECOGNISERS>).find(name => named.includes(name))
+    return found ? RECOGNISERS[found] : null
 }

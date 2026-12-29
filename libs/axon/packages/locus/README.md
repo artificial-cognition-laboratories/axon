@@ -180,9 +180,9 @@ src/
 ├── coord/        the algebra: distance, t-norms, shape, region, trajectory   PURE
 ├── store/        columns, planner, stats, consolidation, persistence
 └── regions/      persisted concepts
-
-lab/              experiment harness — seeded generators, committed results
 ```
+
+Experiments and the paper live outside the package, in [`research/locus`](../../../../research/locus).
 
 Four nodes, one direction. `space` and `coord` are pure leaves; `store` depends on both; `regions`
 depends on `store` and `coord`. The pure pair is importable without dragging SQLite into a compile —
@@ -248,8 +248,8 @@ Every engine assertion runs against `memory`; every assertion about surviving a 
 
 ## Measured
 
-Runs in [`lab/`](./lab), results committed in [`lab/results/`](./lab/results). Seeded; `summary.md`
-is generated. Reasoning and caveats live in [`PAPER.md` §11](./PAPER.md).
+Runs in [`research/locus/source`](../../../../research/locus/source), results committed in its [`results/`](../../../../research/locus/source/results). Seeded; `summary.md`
+is generated. Reasoning and caveats live in [`PAPER.md` §11](../../../../research/locus/papers/PAPER.md).
 
 | finding | numbers |
 |---|---|

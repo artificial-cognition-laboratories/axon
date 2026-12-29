@@ -1,5 +1,6 @@
 ---
 title: State & Memory
+description: "An agent has four layers of state, each with its own scope and lifetime. Knowing which holds what explains what the agent remembers."
 ---
 
 # State & Memory
@@ -34,14 +35,13 @@ shapes have different lifetimes:
 
 ```bash
 axon              # TUI — session lasts until you close it
-axon run scout    # Script — session lasts one script run
-axon deploy       # Cloud — session spans requests; restarts after idle periods
+axon . -s scout   # Script — session lasts one script run
+axon dev          # Server — session spans requests until the process stops
 ```
 
-The cloud shape is the one that surprises people: a deployed agent's session can end
-and restart with scaling events. What never restarts is `data/` — session traces,
-knowledge files, and anything the agent has written survive cold starts and redeploys.
-**The session is ephemeral. The folder is not.**
+A server's session ends when its process does, and starts fresh when it comes back. What
+never restarts is `data/` — session traces, knowledge files, and anything the agent has
+written survive every restart. **The session is ephemeral. The folder is not.**
 
 ## Conversation state
 
@@ -51,8 +51,8 @@ address inside it — isolation comes from booting a second agent, not from part
 one.
 
 The composition patterns — parallel branches, keeping noisy work out of the main
-context, passing conclusions between agents — are covered in
-[Fleet](/docs/v2/fleet).
+context, passing conclusions between agents — go through the agent surface itself: see
+[`axon`](/docs/v2/agent/axon).
 
 ## Request context
 
@@ -95,9 +95,9 @@ where it left off, not from scratch.
 
 ### The folder — durable everywhere
 
-In cloud deployments, `data/` is backed by durable storage transparently. The agent
-calls `writeFile` the same way locally and in production; no storage SDK, no
-environment checks. The folder is not just source — it is live runtime state.
+Wherever the agent runs, `data/` is where its state lives. The agent calls `writeFile`
+the same way on a laptop and in a container; no storage SDK, no environment checks. The
+folder is not just source — it is live runtime state.
 
 ## The progression
 

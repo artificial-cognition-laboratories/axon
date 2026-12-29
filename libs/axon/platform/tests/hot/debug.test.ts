@@ -247,7 +247,7 @@ describe("debug — signs", () => {
     it("says what is not well in one line each, and which checks it made", async () => {
         const rising = Array.from({ length: 31 }, (_, index) => usage(index * 10, 200 + index * 5))
         const one = await Debug().session(agent([...LOG, ...rising], RING), "latest")
-        expect(one.signs.checked).toEqual(["faults", "failing", "slow", "deadline", "late", "memory", "saturated", "inference", "troubles", "quiet"])
+        expect(one.signs.checked).toEqual(["faults", "failing", "stuck", "slow", "deadline", "late", "memory", "saturated", "inference", "troubles", "quiet"])
         expect(one.signs.found.map(sign => sign.sign)).toEqual(["faults", "failing", "deadline", "late", "memory"])
         expect(one.signs.found.find(sign => sign.sign === "memory")!.detail).toBe("brain is still growing, 30MB a minute: 200MB at first, 350MB now, 350MB at most")
         expect(one.signs.found.find(sign => sign.sign === "failing")!.detail).toBe("L0/map/place failed 1 of 2 runs")
@@ -259,6 +259,16 @@ describe("debug — signs", () => {
         const well = Array.from({ length: 21 }, (_, index) => [run(index * 50, index, "L0/eye/see", 1), tick(index * 50 + 1, index, 1)]).flat()
         const one = await Debug().session(agent([LOG[0]!, LOG[1]!, ...steady], [well]), "latest")
         expect(one.signs.found).toEqual([])
+    })
+
+    it("says a mind is stuck when its wakes keep beginning and stop ending — a tick that never finished, with nothing slow to show for it", async () => {
+        const wake = (ms: number, how: string): Line => ({ type: `kernel:run:${how}`, time: at(ms), data: {} })
+        // Two wakes end; ten more begin, and none of them does.
+        const lines = [wake(0, "start"), wake(10, "complete"), wake(50, "start"), wake(60, "complete"), ...Array.from({ length: 10 }, (_, index) => wake(100 + index * 50, "start"))]
+        const well = Array.from({ length: 21 }, (_, index) => [run(index * 50, index, "L0/eye/see", 1), tick(index * 50 + 1, index, 1)]).flat()
+        const one = await Debug().session(agent([LOG[0]!, LOG[1]!, ...lines], [well]), "latest")
+        expect(one.signs.found.map(sign => sign.sign)).toEqual(["stuck"])
+        expect(one.signs.found[0]!.detail).toStartWith("10 of 12 wakes began and never ended")
     })
 
     /**
@@ -344,8 +354,8 @@ describe("debug — prune", () => {
 describe("debug — inference", () => {
     /** One call to a model: asked at `from`, answered `took` ms later. */
     const call = (span: string, role: string, from: number, took: number, how = "complete"): Line[] => [
-        { type: "kernel:transform:start", time: at(from), context: { spanId: span }, data: { role: role, provider: "supervisor" } },
-        { type: `kernel:transform:${how}`, time: at(from + took), context: { spanId: span }, data: { role: role, durationMs: took } },
+        { type: "kernel:service:start", time: at(from), context: { spanId: span }, data: { use: role, method: "run", kind: "call", provider: "supervisor" } },
+        { type: `kernel:service:${how}`, time: at(from + took), context: { spanId: span }, data: { use: role, method: "run", durationMs: took } },
     ]
     const ordered = (lines: Line[]): Line[] => lines.sort((a, b) => a.time.ms - b.time.ms)
 
@@ -362,9 +372,9 @@ describe("debug — inference", () => {
         expect(found.window.seconds).toBe(10)
         expect(found.calls).toBe(5)
         expect(found.behind).toEqual([{ already: 0, calls: 3 }, { already: 1, calls: 1 }, { already: 2, calls: 1 }])
-        expect(found.roles.map(role => role.role)).toEqual(["features", "depth", "segment"])
-        expect(found.roles[1]).toMatchObject({ role: "depth", calls: 3, failed: 0, perSecond: 0.3, meanMs: 200, maxMs: 400, busy: 0.06 })
-        expect(found.roles[2]).toMatchObject({ role: "segment", calls: 1, failed: 1 })
+        expect(found.roles.map(role => role.role)).toEqual(["features.run", "depth.run", "segment.run"])
+        expect(found.roles[1]).toMatchObject({ role: "depth.run", provider: "supervisor", calls: 3, failed: 0, perSecond: 0.3, meanMs: 200, maxMs: 400, busy: 0.06 })
+        expect(found.roles[2]).toMatchObject({ role: "segment.run", calls: 1, failed: 1 })
         expect(found.busy).toBe(0.19)
         expect(found.unanswered).toBe(0)
     })

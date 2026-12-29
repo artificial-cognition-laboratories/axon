@@ -263,8 +263,15 @@ async function fetchManifest(
     const resolvedFiles = manifest.files
     const resolvedPrimary = manifest.primary
 
+    // A set already held still takes what its declaration says it is, as a
+    // single file does: traits written by an older download (a tag mapped
+    // differently then) would otherwise stand forever, and the model sit on
+    // disk never offered to the use that names it.
     const cached = await opts.store.resolved(specifier)
-    if (cached) return cached
+    if (cached) {
+        if (traits) await opts.store.describe(specifier, traits)
+        return cached
+    }
 
     const collected: { file: { path: string; sha256: string; bytes: number }; stored: StoredModel }[] = []
 

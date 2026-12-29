@@ -23,7 +23,8 @@ export type EngineConfig = AxonEngineDef | EngineRef
  * the product contract promises: swap the reference, zero code changes.
  */
 /** Requested reasoning effort. Unsupported engines accept and ignore it. */
-export type EngineEffort = "low" | "medium" | "high" | "xhigh"
+export const ENGINE_EFFORTS = ["low", "medium", "high", "xhigh"] as const
+export type EngineEffort = (typeof ENGINE_EFFORTS)[number]
 
 export type EngineRef =
     | { provider: "axon"; model?: string; effort?: EngineEffort; optimize?: EngineAutoWeights; limit?: EngineAutoLimits }
@@ -414,6 +415,12 @@ export type AxonEngineRequest = {
     model?: string
     maxTokens?: number
     temperature?: number
+    /**
+     * How hard to think on this call, overriding the driver's configured
+     * effort — one provider serves a use that must answer at once and one
+     * that may take its time. Engines without a reasoning control ignore it.
+     */
+    effort?: EngineEffort
     /** First-class cancellation — engines must abort in-flight work when fired. */
     signal?: AbortSignal
 }

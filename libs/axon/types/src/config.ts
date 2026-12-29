@@ -1,5 +1,4 @@
 import { CapsulePartialConfig } from "./capsule-config"
-import { DeployConfig } from "./deploy"
 import { ModuleEntry } from "./module"
 import { CognetConfig } from "./cognet/cognet"
 import type { ProviderEntry } from "./tui"
@@ -9,7 +8,7 @@ import type { ServiceGrant } from "./services"
  * Authoring configuration for an Axon agent.
  *
  * This is the object passed to `defineAgent()` in `axon.config.ts`. It controls
- * the agent's inference sources, sandbox policy, environment, deployment,
+ * the agent's inference sources, sandbox policy, environment,
  * installed module options, workspace integration, and HTTP server.
  *
  * ```ts
@@ -54,8 +53,6 @@ export type AxonConfig<EventMap extends Record<string, unknown> = Record<string,
     /** Sandbox permissions enforced at the capsule boundary. */
     policy?: CapsulePartialConfig["policy"]
 
-    /** Deployment target, runtime packages, and scaling settings. */
-    deploy?: DeployConfig
 
 
 

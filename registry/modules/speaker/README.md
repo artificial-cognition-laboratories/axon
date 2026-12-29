@@ -7,6 +7,12 @@ renders supported PCM audio. It does not synthesize speech or interpret the
 meaning of an output. TTS, output policy, interruption, queueing, and
 conversation state remain in the cognet.
 
+One sound plays at a time: a new output silences the current one. The one
+exception is the next chunk of the sound playing (`chunk: { of, final }`
+with the same `of`): it is appended and plays straight after, with no gap,
+and `final: true` lets the sound finish. A mind that speaks a ready opening
+and then the rest as it is made sends them as chunks of one `of`.
+
 ## Configuration
 
 Install the module in an agent:

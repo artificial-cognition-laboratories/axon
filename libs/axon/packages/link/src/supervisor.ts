@@ -53,6 +53,12 @@ export type SupervisorServices = {
      * boundary lost it.
      */
     commit<K extends keyof AxonEventMap>(type: K, data: AxonEventMap[K], ctx?: AxonCommitContext): void
+    /**
+     * Resolve once every commit received so far is APPLIED — written to the
+     * log and announced on the bus. `commit` returns before either happens,
+     * and a client reading the bus is what an agent's `settle` has to cover.
+     */
+    settle(): Promise<void>
     /** Ask a human. Absent = no decider attached, which means deny. */
     escalate?(call: EscalationCall): Promise<{ allow: boolean }>
 }
@@ -78,6 +84,7 @@ export const VERB = {
     transform: "transform",
     commit: "commit",
     commits: "commits",
+    settle: "settle",
     escalate: "escalate",
 } as const
 
@@ -184,6 +191,13 @@ export function supervisorHandlers(services: SupervisorServices) {
         },
         data: {
             async call(verb: string, arg: unknown, signal: AbortSignal): Promise<unknown> {
+                // This channel handles its messages in order, so by the time
+                // `settle` is read every commit sent before it has been handed
+                // to the services; waiting on them covers the rest.
+                if (verb === VERB.settle) {
+                    await services.settle()
+                    return null
+                }
                 if (verb !== VERB.transform) throw err("LINK_NO_HANDLER", { detail: verb, context: { verb } })
                 return services.transform(arg as TransformCall, signal)
             },

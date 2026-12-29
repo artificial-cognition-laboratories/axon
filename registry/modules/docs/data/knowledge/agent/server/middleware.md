@@ -1,5 +1,6 @@
 ---
 title: middleware/
+description: "Middleware runs on every agent HTTP request before route handlers — logging, CORS, rate limiting, timing and global auth checks."
 icon: vscode-icons:file-type-typescript
 ---
 
@@ -98,7 +99,7 @@ export default defineEventHandler(event => {
 })
 ```
 
-Note: Deployed routes already require auth by default. Use middleware for additional checks, not for the default auth.
+Whether a caller may reach the agent at all is [`server.auth`](/docs/v2/agent/config#server). Use middleware for checks beyond that.
 
 ## What middleware cannot do
 

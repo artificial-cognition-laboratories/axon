@@ -1,5 +1,6 @@
 ---
 title: Routes & Hooks
+description: "Routes and hooks handle inbound work: the outside world triggers your agent, a route receives it, and the agent acts."
 ---
 
 # Routes & Hooks
@@ -106,11 +107,6 @@ These are emitted by the Axon runtime itself — no module required.
 | `boot` | Agent is starting |
 | `shutdown` | Agent is stopping |
 | `server:ready` | HTTP server is listening |
-| `email:received` | Inbound email arrived |
-
-Every deployed agent gets its own email address. The `email:received`
-hook fires automatically. Subscribe to it in a plugin to make your agent respond to email
-without installing anything.
 
 ## Fire and forget
 

@@ -1,5 +1,6 @@
 ---
 title: AIR Format
+description: "AIR — Agent Intermediate Representation — is the open, provider-independent format Axon uses to build the context window on every tick."
 ---
 
 # AIR Format

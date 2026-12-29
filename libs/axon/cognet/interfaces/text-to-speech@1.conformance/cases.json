@@ -1,0 +1,14 @@
+[
+    {
+        "name": "says something: sound at a real rate, long enough to hold the words, every sample a number",
+        "call": "speak",
+        "given": { "utterance": { "text": "Hello world." } },
+        "expect": { "rate": { "min": 8000 }, "samples": { "length": { "min": 8000 }, "each": { "type": "number" } } }
+    },
+    {
+        "name": "is not silence",
+        "call": "speak",
+        "given": { "utterance": { "text": "Hello world." } },
+        "expect": { "samples": { "loudest": { "min": 0.05 } } }
+    }
+]

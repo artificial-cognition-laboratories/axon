@@ -1,5 +1,6 @@
 ---
 title: The Axon Runtime
+description: "Why Axon owns the agent loop: context assembly, stop conditions, tool failure and session persistence are runtime concerns, not yours."
 ---
 
 # The Axon Runtime
@@ -44,7 +45,7 @@ prompts, and tool declarations into a context window. How it balances these agai
 model's context limit, when it compresses, how it prioritises — handled automatically.
 
 **Tool dispatch** — when the model decides to call a tool, Axon routes the call to the
-capsule subprocess, executes it under the active policy, and feeds the result back into
+capsule scope, executes it under the active policy, and feeds the result back into
 the loop. You don't orchestrate this. You don't poll for results.
 
 **Loop control** — the agent runs until it reaches a natural stopping point or a
@@ -59,7 +60,7 @@ completion signals.
 the durable record of everything the agent did. This is automatic. You don't manage it
 and you don't call any persistence API.
 
-**Kernel enforcement** — agent code runs in the capsule, an isolated subprocess with its
+**Kernel enforcement** — agent code runs in the capsule, the mediated scope with its
 own process boundary. The kernel enforces the policy you declare — which files can be read or
 written, which processes can be spawned, which network calls can be made. The agent
 process has no direct access to any of these primitives. Policy violations are rejected

@@ -1,5 +1,6 @@
 ---
 title: api/
+description: "File-based HTTP routing for agents: the filename maps to the path and encodes the method, so routes need no registration."
 icon: vscode-icons:folder-type-api
 ---
 
@@ -79,7 +80,7 @@ export default defineEventHandler(() => ({ ok: true }))
 
 ## Standard routes
 
-Every deployed agent has these built in:
+Every agent's server has these built in:
 
 | Route | What it does |
 |---|---|

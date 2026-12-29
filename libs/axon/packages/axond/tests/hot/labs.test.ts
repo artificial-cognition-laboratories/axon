@@ -12,6 +12,8 @@ const roots: string[] = []
 const launcher = {
     zeno: async (): Promise<string> => { throw new Error("this test boots no agent") },
     launch: async (): Promise<never> => { throw new Error("this test boots no agent") },
+    prefer: async (): Promise<never> => { throw new Error("this test boots no agent") },
+    escalations: async (): Promise<never> => { throw new Error("this test boots no agent") },
 }
 
 async function lab() {

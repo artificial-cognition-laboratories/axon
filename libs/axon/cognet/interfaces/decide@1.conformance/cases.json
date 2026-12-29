@@ -1,0 +1,14 @@
+[
+    {
+        "name": "picks one of the choices it was given, saying how sure it is of each",
+        "call": "decide",
+        "given": { "asked": { "state": "Someone asks a voice assistant: what is two plus two?", "questions": { "move": { "type": "choice", "instructions": "How should the assistant begin?", "choices": { "answer": "answer the question", "refuse": "refuse to answer" } } } } },
+        "expect": { "answers": { "move": { "choice": { "oneOf": ["answer", "refuse"] }, "confidence": { "min": 0, "max": 1 }, "probabilities": { "type": "object" } } } }
+    },
+    {
+        "name": "places a state on a scale, between its lowest and highest level",
+        "call": "decide",
+        "given": { "asked": { "state": "Someone says to a voice assistant: what time is it?", "questions": { "done": { "type": "score", "instructions": "Have they finished speaking?", "levels": ["no", "maybe", "yes"] } } } },
+        "expect": { "answers": { "done": { "score": { "min": 0, "max": 2 }, "confidence": { "min": 0, "max": 1 } } } }
+    }
+]

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Rng } from "../../../lab/rng"
+import { Rng } from "../../rng"
 import { distance, from, type Coord } from "../../../src/pure"
 import { testLocus } from "../../locus"
 

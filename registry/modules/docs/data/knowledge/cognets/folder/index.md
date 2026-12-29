@@ -1,84 +1,72 @@
 ---
 title: Cognet Folder
-description: The files that make up a cognet, and what each one owns.
+description: The files that make up a cognet, and what each one is for.
 ---
 
 # Cognet Folder
 
-A cognet is a folder. Everything Axon needs to compile, type-check, and load a brain
-lives here.
+A cognet is a folder of source. There is no entry point and nothing to register:
+`axonl prepare` finds every component and system wherever it sits, names each from its path,
+and builds them into one mind.
 
 ```bash
 my-cognet/
-├── .cognet/           # generated globals.d.ts + tsconfig — commit, don't edit
-├── plugins/           # lifecycle hooks: boot, wake, tick, shutdown
-├── src/
-│   ├── main.ts        # the brain — declares loop()
-│   └── state.ts       # resident memory, shaped however you like
-├── cognet.config.ts   # how it wants to be woken (optional)
-└── package.json       # identity: name, version, npm deps
+├── cognet.config.ts      # how the mind wakes, and what models it needs
+├── types/                # what the mind can believe — its components
+│   └── body/
+│       └── body.components.ts   # or .rs, or .py
+├── src/                  # what the mind does — its systems
+│   └── body/
+│       ├── odometry.system.rs   # or .ts, or .py
+│       └── odometry.rs          # plain code the system calls
+├── interfaces/           # the cognet's own service interfaces — only when nothing standard fits
+├── library/              # plain code shared by the whole mind
+├── plugins/              # setup and teardown — never thinking
+├── tests/
+├── Cargo.toml            # Rust dependencies — only with Rust
+├── pyproject.toml        # Python dependencies — only with Python
+├── package.json          # name and version — only when published on its own
+├── components.lock.json  # field numbers — generated, committed
+└── .cognet/              # generated — never edited, never committed
 ```
 
-Two files are required: `package.json` and `src/main.ts`. Everything else, including
-`cognet.config.ts`, is optional.
+Only `cognet.config.ts` and one system are required. Everything else appears when the mind
+needs it.
 
-## The split
+| | Is for |
+|---|---|
+| [`cognet.config.ts`](/docs/v2/cognets/folder/config) | what the mind needs from the runtime |
+| [`types/`](/docs/v2/cognets/folder/types) | components, in any of the three languages |
+| [`src/`](/docs/v2/cognets/folder/src) | systems, and the code they call |
+| [`interfaces/`](/docs/v2/cognets/folder/interfaces) | service interfaces the cognet defines itself |
+| [`library/`](/docs/v2/cognets/folder/library) | code any part of the mind could use |
+| [`plugins/`](/docs/v2/cognets/folder/plugins) | opening and closing what the mind uses |
+| [`tests/`](/docs/v2/cognets/folder/tests) | tests of the plain code |
+| [`Cargo.toml`](/docs/v2/cognets/folder/cargo) | crates the Rust uses |
+| [`pyproject.toml`](/docs/v2/cognets/folder/pyproject) | packages the Python uses |
+| [`package.json`](/docs/v2/cognets/folder/package) | registry identity |
+| [`.cognet/`](/docs/v2/cognets/folder/generated) | everything `axonl prepare` generates |
 
-Identity, declaration and behaviour never live in the same file.
+## Components can live anywhere
 
-**`package.json`** is who this cognet *is* — name and version. The same identity the
-registry publishes under and the installer resolves, declared once.
+Any `*.components.*` file in the cognet is found — in `types/`, or beside the systems that use
+it in `src/`. `types/` is a convention for keeping them together, not a rule.
 
-**`cognet.config.ts`** is what it *declares* — how it wants to be woken, what it wakes
-on, what inference it needs. Pure data, no logic. Omit it entirely and you get the
-defaults.
+## Inside an agent, or on its own
 
-**`src/main.ts`** is what it *does*. A raw script that runs once at load and declares
-exactly one `loop()`.
+**Inside an agent**, a cognet lives at `<agent>/cognet/`. The agent runs it because it is
+there. It has no `package.json` — it uses the agent's.
 
-The compile step composes the three into the artifact the kernel loads — reading identity
-from the package, stamping in the kernel ABI it built against, and fusing the loop. That's
-why none of these files contains lifecycle boilerplate: the desugaring happens in the
-build, and there is no side channel around it.
+**On its own**, it is a package with a `package.json`, publishable to the registry and usable
+by any agent.
 
-## What the compile step does
+The source is the same either way.
 
-`axon prepare` on an agent that selects your cognet:
+## Starting one
 
 ```bash
-axon prepare
+axonl cognet init thermostat
 ```
 
-1. **Installs** the cognet from the registry, like any other dependency.
-2. **Checks the ABI** it declares against the kernel this Axon provides. A mismatch fails
-   here, naming both versions — never at agent boot.
-3. **Wraps `main.ts`** — hoists its imports out, defers its body into a callable.
-4. **Generates an entry** that imports the host first (so the ambient globals exist before
-   your code evaluates), then composes host + config + main.
-5. **Bundles** the result into one self-contained ESM file with a manifest.
-
-The output lands in the agent's `.agent/cognet/`, not in your cognet folder. Your source
-tree stays exactly as you wrote it.
-
-Compilation happens on the machine that runs the agent, against the core runtime that
-machine has. That's deliberate: a cognet is published as source, so it fuses to the
-kernel it will actually run against rather than one frozen at publish time. See
-[Publishing](/docs/v2/cognets/building/publishing).
-
-## Scaffolding one
-
-```bash
-axon cognet init my-cognet
-```
-
-Writes the folder, generates the `.cognet` frame, and leaves you with a `main.ts` that
-declares an empty loop with the three phases stubbed out.
-
-To start from a working brain instead, clone the reference cognet:
-
-```bash
-axon clone @axon/zero
-```
-
-That gives you `zero` — the default cognet every agent runs unless it selects another —
-as an editable project. See [Anatomy of zero](/docs/v2/cognets/building/zero).
+Writes a small working mind — a config, its components, a system that reads a temperature and
+one that acts on it.

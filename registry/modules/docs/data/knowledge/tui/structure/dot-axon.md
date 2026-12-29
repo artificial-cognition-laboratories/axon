@@ -1,5 +1,6 @@
 ---
 title: .axon/
+description: "The generated .axon directory holds your profile's types, created on boot and regenerated when the framework version changes."
 icon: vscode-icons:default-folder
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Capabilities
+description: "Tools, prompts and scripts are Axon's three authoring primitives. Everything an agent can do or know is expressed through one of them."
 ---
 
 # Capabilities
@@ -48,7 +49,7 @@ for await (const entry of stream) {
 }
 ```
 
-Scripts are invoked four ways: `axon run <name>` from the CLI, `!<name>` from the TUI palette, `axon.scripts.request/stream()` from another script or route, or via an HTTP route that calls `axon.scripts.stream`. The script is always the logic owner — routes are thin wrappers that expose scripts over HTTP.
+Scripts are invoked four ways: `axon <ref> -s <name>` from the CLI, `!<name>` from the TUI palette, `axon.scripts.request/stream()` from another script or route, or via an HTTP route that calls `axon.scripts.stream`. The script is always the logic owner — routes are thin wrappers that expose scripts over HTTP.
 
 ## Modules
 

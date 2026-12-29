@@ -26,11 +26,19 @@ const EXTENSIONS: Record<string, string> = {
     "image/jpeg": "jpg",
     "image/png": "png",
     "image/webp": "webp",
+    "image/gif": "gif",
     "audio/wav": "wav",
     // A reading too large to inline — a depth grid, a point cloud — kept as its raw bytes.
     "application/octet-stream": "bin",
     // A depth camera's grid, as the body contract carries one: metres as 32-bit little-endian floats, row-major.
     "application/vnd.axon.depth+f32le": "f32",
+}
+
+/** What a file of this kind is named with. Throws for a kind that is not kept. */
+export function extensionOf(mime: string): string {
+    const extension = EXTENSIONS[mime]
+    if (!extension) throw new Error(`media of kind ${mime} cannot be kept — it has no file extension in the media table`)
+    return extension
 }
 
 type MediaOpts = {
@@ -67,8 +75,7 @@ export function Media(opts: MediaOpts) {
          * never handed out for bytes a reader could not yet open.
          */
         keep(bytes: Uint8Array, mime: string): Promise<StimulusRef> {
-            const extension = EXTENSIONS[mime]
-            if (!extension) throw new Error(`media of kind ${mime} cannot be kept — it has no file extension in the media table`)
+            const extension = extensionOf(mime)
 
             const done = tail.then(async () => {
                 const list = held()

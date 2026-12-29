@@ -62,12 +62,13 @@ export function Services(opts: ServicesOpts) {
             const provider = serving(use, method, "session")
             const span = { runId: opts.active().runId, spanId: Bun.randomUUIDv7() }
             await opts.record("kernel:service:start", { use: use, method: method, kind: "session", provider: provider.name }, span)
+            const began = performance.now()
             let session: ProviderSession
             try {
                 session = await provider.open(method)
             } catch (cause) {
                 const failure = refused(cause, use, method)
-                await opts.record("kernel:service:failed", { use: use, method: method, error: failure }, span)
+                await opts.record("kernel:service:failed", { use: use, method: method, error: failure, durationMs: since(began) }, span)
                 throw failure
             }
             const id = `${use}:${Bun.randomUUIDv7()}`
@@ -92,7 +93,7 @@ export function Services(opts: ServicesOpts) {
             const open = opened(id)
             sessions.delete(id)
             await open.session.close()
-            await opts.record("kernel:service:complete", { use: open.use, method: open.method }, open.span)
+            await opts.record("kernel:service:complete", { use: open.use, method: open.method, durationMs: Date.now() - open.opened }, open.span)
         },
 
         release(id) {
@@ -125,13 +126,14 @@ export function Services(opts: ServicesOpts) {
     async function traced<T>(call: { use: string; method: string; kind: "call"; provider: ServiceProvider; run: { runId: string } }, answer: () => Promise<T>): Promise<T> {
         const span = { runId: call.run.runId, spanId: Bun.randomUUIDv7() }
         await opts.record("kernel:service:start", { use: call.use, method: call.method, kind: call.kind, provider: call.provider.name }, span)
+        const began = performance.now()
         try {
             const value = await answer()
-            await opts.record("kernel:service:complete", { use: call.use, method: call.method }, span)
+            await opts.record("kernel:service:complete", { use: call.use, method: call.method, durationMs: since(began) }, span)
             return value
         } catch (cause) {
             const failure = refused(cause, call.use, call.method)
-            await opts.record("kernel:service:failed", { use: call.use, method: call.method, error: failure }, span)
+            await opts.record("kernel:service:failed", { use: call.use, method: call.method, error: failure, durationMs: since(began) }, span)
             throw failure
         }
     }
@@ -140,28 +142,37 @@ export function Services(opts: ServicesOpts) {
     async function* streamed(call: { use: string; method: string; provider: ServiceProvider; run: { runId: string } }, answers: AsyncIterable<unknown>): AsyncIterable<unknown> {
         const span = { runId: call.run.runId, spanId: Bun.randomUUIDv7() }
         await opts.record("kernel:service:start", { use: call.use, method: call.method, kind: "stream", provider: call.provider.name }, span)
+        const began = performance.now()
         let events = 0
+        let first: number | undefined
         let ended = false
+        const answered = () => ({ use: call.use, method: call.method, events: events, ...(first !== undefined ? { firstMs: first } : {}), durationMs: since(began) })
         try {
             for await (const answer of answers) {
                 events++
+                first ??= since(began)
                 yield handles.given(call.use, call.provider, answer)
             }
             ended = true
-            await opts.record("kernel:service:complete", { use: call.use, method: call.method, events: events }, span)
+            await opts.record("kernel:service:complete", answered(), span)
         } catch (cause) {
             ended = true
             const failure = refused(cause, call.use, call.method)
-            await opts.record("kernel:service:failed", { use: call.use, method: call.method, error: failure }, span)
+            await opts.record("kernel:service:failed", { use: call.use, method: call.method, error: failure, durationMs: since(began) }, span)
             throw failure
         } finally {
             // Its reader stopped before the end: a settled outcome, not a failure.
-            if (!ended) await opts.record("kernel:service:interrupted", { use: call.use, method: call.method, events: events }, span)
+            if (!ended) await opts.record("kernel:service:interrupted", answered(), span)
         }
     }
 }
 
 export type ServicesT = ReturnType<typeof Services>
+
+/** Whole milliseconds since `began`, a `performance.now()`. */
+function since(began: number): number {
+    return Math.round(performance.now() - began)
+}
 
 /** A provider's failure as the cognet sees it: its own code when it has one, SERVICE_FAILED when it does not. */
 function refused(cause: unknown, use: string, method: string): AxonError {

@@ -126,7 +126,11 @@ export async function Grants(opts: GrantsOpts): Promise<ServiceGrants> {
 
     /** What resolution learned, with no more slots than the use asked for: `parallel` is the most it would use. */
     function asked(use: CognetUse, facts: ResolvedEngineFacts): ResolvedEngineFacts {
-        return use.parallel !== undefined && use.parallel < facts.slots ? { ...facts, slots: use.parallel } : facts
+        return {
+            ...facts,
+            ...(use.parallel !== undefined && use.parallel < facts.slots ? { slots: use.parallel } : {}),
+            ...(use.effort !== undefined ? { effort: use.effort } : {}),
+        }
     }
 }
 

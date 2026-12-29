@@ -1,36 +1,17 @@
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { err } from "@arcforge/err"
+import { RESERVED_ENV } from "@arcforge/link"
 import { fsx } from "../../../utils/fs"
-
-/** Framework-owned variables the runtime sets. A project's .env cannot override these. */
-const RESERVED = new Set([
-    "AGENT_ID",
-    "DEPLOYMENT_ID",
-    "OWNER_USER_ID",
-    "AXON_TIER",
-    "AXON_WARMTH",
-    "GCP_PROJECT_ID",
-    "GCP_REGION",
-    "AXON_SOURCE",
-    "AGENT_ROOT",
-    "AXON_API_BASE",
-    "AXON_JWT_PUBLIC_KEY",
-    "PORT",
-    "K_SERVICE",
-    "K_REVISION",
-    "K_CONFIGURATION",
-])
 
 type EnvOpts = {
     root: string
 }
 
 /**
- * .env — the project's deployed environment.
+ * .env — the agent's own environment, read by the runtime at boot.
  *
- * Production contract: `.env` is deployed; `.env.local` is dev-only and never
- * leaves the machine.
+ * `.env.local` is dev-only and never leaves the machine.
  */
 export function Env(opts: EnvOpts) {
     const path = join(opts.root, ".env")
@@ -39,36 +20,9 @@ export function Env(opts: EnvOpts) {
         path,
 
         /**
-         * The validated environment a deploy uploads. Throws on a malformed
-         * name or an attempt to override a framework-owned variable — both are
-         * silent-breakage shapes if allowed through.
-         */
-        async production(): Promise<Record<string, string>> {
-            const content = await fsx.readText(path)
-            if (!content) return {}
-
-            const values = parse(content)
-            for (const key of Object.keys(values)) {
-                if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-                    throw err("DEPLOY_ENV_INVALID", {
-                        detail: `.env contains invalid environment variable name "${key}"`,
-                        context: { key },
-                    })
-                }
-                if (RESERVED.has(key)) {
-                    throw err("DEPLOY_ENV_RESERVED", {
-                        detail: `.env cannot override framework-owned variable "${key}"`,
-                        context: { key },
-                    })
-                }
-            }
-            return values
-        },
-
-        /**
          * The variables this agent's .env sets, as the runtime reads them —
-         * comments, quotes and `export` handled by the one parser. Unvalidated:
-         * a running agent takes what the file says; `production()` is the gate.
+         * comments, quotes and `export` handled by the one parser. Unvalidated
+         * here: the box refuses reserved names at boot (see @arcforge/link).
          */
         async values(): Promise<Record<string, string>> {
             const content = await fsx.readText(path)
@@ -95,23 +49,22 @@ export function Env(opts: EnvOpts) {
          * key is replaced IN PLACE, keeping its position, and a new one is
          * appended.
          *
-         * ── Validated here, not at deploy ───────────────────────────────────
+         * ── Validated here, at the keystroke ────────────────────────────────
          *
-         * `production()` already refuses malformed names and framework-owned
-         * variables — but it refuses them at DEPLOY time, which is the worst
-         * moment to discover a key you set days ago was never going to work.
-         * The same two rules run here so the write fails at the keystroke that
-         * caused it.
+         * The box refuses malformed names and framework-owned variables at
+         * boot — which is the worst moment to discover a key you set days ago
+         * was never going to work. The same two rules run here so the write
+         * fails at the keystroke that caused it.
          */
         async set(key: string, value: string): Promise<void> {
             if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-                throw err("DEPLOY_ENV_INVALID", {
+                throw err("AGENT_ENV_INVALID", {
                     detail: `"${key}" is not a valid environment variable name`,
                     context: { key },
                 })
             }
-            if (RESERVED.has(key)) {
-                throw err("DEPLOY_ENV_RESERVED", {
+            if (RESERVED_ENV.has(key)) {
+                throw err("AGENT_ENV_RESERVED", {
                     detail: `"${key}" is framework-owned and set by the runtime — an agent's .env cannot override it`,
                     context: { key },
                 })

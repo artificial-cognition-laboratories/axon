@@ -2,6 +2,7 @@ import type { AxonBlueprint } from "../blueprint"
 import type { KernelAbi, CognetWake } from "../kernel/abi"
 import type { AxonEntryEvent } from "../session/events/entries"
 import type { EngineRequirements } from "../inference"
+import type { EngineEffort } from "../engine"
 
 /**
  * A cognet definition — one cognition artifact, what defineCognet()
@@ -320,6 +321,12 @@ export type ServiceUse = {
      * `describe().slots` says how many it got.
      */
     parallel?: number
+    /**
+     * How hard the model behind it should think, for a model that reasons: a
+     * use that must answer before a person finishes speaking says `low`.
+     * Only for `chat@1`; a model without a reasoning control ignores it.
+     */
+    effort?: EngineEffort
 }
 
 /** What one field of `describe()` must be: exactly a value, within bounds, or holding each of a list. */

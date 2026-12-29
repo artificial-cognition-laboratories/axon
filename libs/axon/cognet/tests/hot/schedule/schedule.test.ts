@@ -485,6 +485,26 @@ describe("Schedule: streams", () => {
         expect(runs).toEqual([1, 1, 1])
     })
 
+    it("answers a stream asked for by name as it answers its handle", async () => {
+        const local = world()
+        const taken: number[][] = []
+        const { schedule: mind } = schedule([
+            sys("ear", { on: [clock], writes: [reading], run: () => { local.ecs.component.set("self", reading, 5) } }),
+            sys("count", { streams: [reading], run: run => { taken.push(run.since<number>("reading").map(one => one.value)) } }),
+        ], local)
+        await mind.run(at(0))
+        expect(taken).toEqual([[5]])
+    })
+
+    it("refuses a stream it did not declare, asked for by name", async () => {
+        const local = world()
+        const { schedule: mind } = schedule([
+            sys("ear", { on: [clock], writes: [reading], run: () => { local.ecs.component.set("self", reading, 1) } }),
+            sys("peek", { reads: [reading], run: run => { run.since("reading") } }),
+        ], local)
+        await expect(mind.run(TICK)).rejects.toThrow(/peek asked for every write to "reading" without declaring it in streams/)
+    })
+
     it("refuses a stream it did not declare, at the call", async () => {
         const local = world()
         const { schedule: mind } = schedule([
@@ -595,6 +615,16 @@ describe("Schedule: stimuli", () => {
         const { stage, schedule: senses } = schedule([sys("see", { reads: [stimuli], writes: [out] })])
         await senses.run(at(0, [stimulus(1), stimulus(2)]))
         expect(runs(stage)[0].inputs).toEqual([{ seq: 101, channel: "/body" }, { seq: 102, channel: "/body" }])
+    })
+
+    it("declares what each system says it does, and null where it says nothing", async () => {
+        const { stage, schedule: senses } = schedule([
+            sys("hear", { description: "the words of each finished utterance", reads: [stimuli] }),
+            sys("see", { reads: [stimuli] }),
+        ])
+        await senses.run(TICK)
+        expect(stage.of("cognet:schedule:declare")[0].systems.map((system: { name: string; description: string | null }) => [system.name, system.description]))
+            .toEqual([["hear", "the words of each finished utterance"], ["see", null]])
     })
 
     it("declares stimuli as a read in the lineage", async () => {

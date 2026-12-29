@@ -26,7 +26,7 @@ import type {
     KernelAbi,
     EngineType,
 } from "@arcforge/types"
-import type { Component as EcsComponent, ComponentOpts, Definition, EcsT, Frame as EcsFrame, FrameDescriptor, Query, QueryOpts, QueryShape } from "@arcforge/cognet/ecs"
+import type { Component as EcsComponent, ComponentOpts, Definition, EcsT, Frame as EcsFrame, FrameDescriptor, Query, QueryOpts, QueryShape, Written } from "@arcforge/cognet/ecs"
 import type { Component as SchemaComponent, ComponentOptions, Frame as SchemaFrame, FrameOptions, Handle as SchemaHandle, Session as SchemaSession, u32 as SchemaU32, i32 as SchemaI32, f32 as SchemaF32, f64 as SchemaF64 } from "@arcforge/cognet/schema"
 import type { AuthoredSystem, AuthoredSystemSpec, Input, Readable, Run, Trigger } from "@arcforge/cognet/schedule"
 
@@ -67,15 +67,23 @@ declare global {
      * of a later tick, and it is not started again while a run is in flight.
      * Model calls belong here.
      */
-    function defineSystem<const U extends readonly (keyof CognetServices & string)[] = []>(spec: Omit<AuthoredSystemSpec, "on" | "reads" | "recalls" | "streams" | "writes" | "uses" | "run"> & {
+    function defineSystem<
+        const U extends readonly (keyof CognetServices & string)[] = [],
+        const S extends readonly (EcsComponent<unknown> | CognetComponentName)[] = [],
+    >(spec: Omit<AuthoredSystemSpec, "on" | "reads" | "recalls" | "streams" | "writes" | "uses" | "run"> & {
         on?: readonly (Trigger | CognetReadableName | "clock")[]
         reads?: readonly (Readable | CognetReadableName)[]
         recalls?: readonly (Definition | CognetDefinitionName)[]
-        streams?: readonly (EcsComponent<unknown> | CognetComponentName)[]
+        streams?: S
         writes?: readonly (EcsComponent<unknown> | CognetComponentName)[]
         /** The services it calls, by the names cognet.config.ts gives them. Its run's \`services\` holds these and no others. */
         uses?: U
-        run(run: Omit<Run, "services"> & { services: { readonly [K in U[number]]: CognetUse<CognetServices[K]> } }): void | Promise<void>
+        run(run: Omit<Run, "services" | "since"> & {
+            services: { readonly [K in U[number]]: CognetUse<CognetServices[K]> }
+            /** Every value written to a component this system streams, since it last ran, oldest first — by the name \`streams\` gives it. */
+            since<N extends Extract<S[number], string>>(name: N): readonly Written<CognetComponents[N]>[]
+            since<H extends Extract<S[number], EcsComponent<unknown>>>(handle: H): readonly Written<H extends EcsComponent<infer T> ? T : never>[]
+        }): void | Promise<void>
     }): AuthoredSystem
 
     /** Every use cognet.config.ts declares, typed by its interface. Generated. */
@@ -186,6 +194,14 @@ __COGNET_ENGINE_ROLES__
 __COGNET_COMPONENTS__
     }
 
+    /*
+     * Every type the cognet's component files declare, by its own name: the
+     * cognet's vocabulary, there in every system and helper without an import.
+     * A name two component files both declare is left out — ambiguous as a
+     * global, so it is imported from its file's #schema module.
+     */
+__COGNET_TYPES__
+
     interface CognetQueries {
 __COGNET_QUERIES__
     }
@@ -265,6 +281,7 @@ export function generateCognetDts(root: string, kind: ProjectKind = "cognet"): v
         .replace("__COGNET_SERVICES__", readCognetServices(root, types).join("\n"))
         .replace("__COGNET_COMPONENTS__", components.declare([...components.found(root), ...components.generated(join(Frame({ root: root, kind: kind }).path("cognet"), SCHEMA_DIR))], types))
         .replace("__COGNET_QUERIES__", components.queries(root))
+        .replace("__COGNET_TYPES__", components.types(join(Frame({ root: root, kind: kind }).path("cognet"), SCHEMA_DIR), types))
 
     writeIfChanged(join(types, COGNET_GLOBALS), generated)
 }
@@ -282,6 +299,11 @@ type FoundComponent = {
 /** `export const flow = component<Flow>(...)` — the same line the compile step names components from. */
 const COMPONENT = /^export\s+const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*component\s*[<(]/gm
 const QUERY = /^export\s+const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*query\s*\(/gm
+
+/** A component file's generated types — `floor.ts-components.types.ts`, whatever language declared it. Interfaces' types are not components. */
+const COMPONENT_TYPES = /-components\.types\.ts$/
+/** `export type Floor = …` / `export interface Floor …` in a generated types module. */
+const EXPORTED_TYPE = /^export\s+(?:type|interface)\s+([A-Za-z_$][\w$]*)/gm
 
 /** Directories no definition lives under: installed code and build output. */
 const SKIPPED = ["node_modules", ".git", ".cognet", ".agent"]
@@ -340,6 +362,25 @@ const components = {
             if (alone && one.name !== one.exported) lines.push(`        ${JSON.stringify(one.exported)}: CognetComponents[${JSON.stringify(one.name)}]`)
         }
         return lines.join("\n")
+    },
+
+    /** A global alias for each type the component files' generated modules export, where the name is theirs alone. */
+    types(dir: string, types: string): string {
+        if (!existsSync(dir)) return ""
+        const declared: { name: string; module: string }[] = []
+        for (const entry of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+            const path = entry.split(sep).join("/")
+            if (!COMPONENT_TYPES.test(path)) continue
+            const module = relative(types, join(dir, entry)).split(sep).join("/").replace(/\.ts$/, "")
+            for (const match of readFileSync(join(dir, entry), "utf8").matchAll(EXPORTED_TYPE)) {
+                declared.push({ name: match[1]!, module: module.startsWith(".") ? module : `./${module}` })
+            }
+        }
+        return declared
+            .filter(one => declared.filter(other => other.name === one.name).length === 1)
+            .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+            .map(one => `    type ${one.name} = import(${JSON.stringify(one.module)}).${one.name}`)
+            .join("\n")
     },
 
     queries(root: string): string {

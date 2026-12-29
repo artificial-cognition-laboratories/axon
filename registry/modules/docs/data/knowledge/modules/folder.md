@@ -1,5 +1,6 @@
 ---
 title: Module Folder
+description: "A module is a folder holding everything Axon needs to install, type-check and run it."
 ---
 
 # Module Folder

@@ -38,8 +38,17 @@ describe("retention", () => {
     it("keeps a conversation's log, whatever its age: what a person said is not disk space", async () => {
         const root = await mkdtemp(path.join(tmpdir(), "axon-retention-"))
         await session(root, "talked", 30, { conversation: true })
+        const attached = path.join(root, "attachments", "talked")
+        await mkdir(attached, { recursive: true })
+        await writeFile(path.join(attached, "clip.wav"), "hello")
+        for (const target of [path.join(attached, "clip.wav"), attached]) await utimes(target, (NOW - 30 * DAY) / 1000, (NOW - 30 * DAY) / 1000)
         const retention = Retention({ root: root })
-        await retention.apply(await retention.plan({ now: NOW }))
+        const plan = await retention.plan({ now: NOW })
+        // Only the frames are counted as freed, and nothing said is.
+        expect(plan.going.map(going => going.freed)).toEqual([10])
+        await retention.apply(plan)
+        expect(existsSync(path.join(attached, "clip.wav"))).toBe(true)
+        expect(retention.paths("talked")).toContain(attached)
         expect(existsSync(path.join(root, "sessions", "talked.jsonl"))).toBe(true)
         expect(existsSync(path.join(root, "media", "talked"))).toBe(false)
     })

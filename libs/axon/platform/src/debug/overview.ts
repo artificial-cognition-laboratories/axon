@@ -55,7 +55,7 @@ export function Overview(opts: { sessions: SessionsT; index: IndexT; perf: PerfT
             return {
                 id: session.id,
                 // What says this session is not well. Nothing found is every check passing, and `checked` says which.
-                signs: opts.signs.of({ faults: faults, troubles: wrong.troubles, ticks: perf.ticks, held: perf.held, systems: perf.systems, parts: resources.parts, machine: resources.machine, inference: inference, senses: { channels: summary.log.channels, lastMs: summary.log.lastMs } }),
+                signs: opts.signs.of({ faults: faults, troubles: wrong.troubles, ticks: perf.ticks, held: perf.held, systems: perf.systems, parts: resources.parts, machine: resources.machine, inference: inference, senses: { channels: summary.log.channels, lastMs: summary.log.lastMs }, wakes: wakes(summary.log.types) }),
                 agentId: summary.agentId,
                 startedAt: summary.startedAt,
                 lastWrittenAt: new Date(session.modifiedAt).toISOString(),
@@ -76,3 +76,9 @@ export function Overview(opts: { sessions: SessionsT; index: IndexT; perf: PerfT
 }
 
 export type OverviewT = ReturnType<typeof Overview>
+
+/** Wakes begun, and ended however they ended, from the log's count of each event type. */
+function wakes(types: Record<string, number>): { begun: number; ended: number } {
+    const count = (type: string) => types[type] ?? 0
+    return { begun: count("kernel:run:start"), ended: count("kernel:run:complete") + count("kernel:run:failed") + count("kernel:run:interrupted") }
+}

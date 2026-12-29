@@ -1,5 +1,6 @@
 ---
 title: Tools
+description: "Tools are plain TypeScript functions in src/tools/. Export a function and the agent can call it. No registration, no schemas, no wiring."
 ---
 
 # Tools
@@ -68,7 +69,7 @@ automatically).
 
 ## Where tools run
 
-Tools execute in the capsule — an isolated subprocess, separate from the agent process.
+Tools execute in the capsule — the mediated scope inside the agent process.
 Two consequences you'll feel while building:
 
 **A tool that crashes doesn't crash the agent.** Throws, leaks, even `process.exit()` —

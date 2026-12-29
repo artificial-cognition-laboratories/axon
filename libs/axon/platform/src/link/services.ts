@@ -1,7 +1,7 @@
 import { err } from "@arcforge/err"
 import { AxonSession } from "@arcforge/session"
 import { AxonBus } from "@arcforge/core"
-import type { AxonBlueprint, AxonEngineRawEvent, EngineCapability, InferCall, ResolvedEngineFacts, TransformCall } from "@arcforge/types"
+import type { AxonBlueprint, AxonEngineRawEvent, EngineCapability, EngineEffort, InferCall, ResolvedEngineFacts, TransformCall } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
 import { Inference } from "@arcforge/core"
 import type { LocalRuntime, EnginesT } from "@arcforge/engines/catalogue"
@@ -80,6 +80,9 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
         return resolving
     }
 
+    /** The effort a person chose for the primary role, over whatever its call asks for. */
+    let effort: EngineEffort | null = null
+
     const selection = {
         get current() { return engines },
         get primary() { return engines?.primary ?? null },
@@ -96,6 +99,13 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
         async select(model: string): Promise<EngineCapability | null> {
             const current = await resolve()
             return current ? current.select(model) : null
+        },
+        async choices(): Promise<readonly EngineCapability[]> {
+            return await (await resolve())?.choices() ?? []
+        },
+        get effort() { return effort },
+        think(next: EngineEffort | null): void {
+            effort = next
         },
         /**
          * What each BOUND role got, as the facts a confined agent may know —
@@ -135,7 +145,8 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
             if (driver.kind !== undefined && driver.kind !== "generate") {
                 throw err("ENGINE_KIND_MISMATCH_LINK", { detail: `role "${call.role}" is bound to a ${driver.kind} driver`, context: { role: call.role, kind: driver.kind } })
             }
-            for await (const event of driver.stream({ ...call.request, signal } as never)) {
+            const chosen = effort !== null && call.role === engines?.primary ? { effort: effort } : {}
+            for await (const event of driver.stream({ ...call.request, ...chosen, signal } as never)) {
                 if (signal.aborted) break
                 yield event
             }

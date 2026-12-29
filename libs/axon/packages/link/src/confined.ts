@@ -432,7 +432,13 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
      * agent that died at boot must not leave one running.
      */
     let linked = false
-    const spawned = await Promise.race([
+    const abandon = async () => {
+        process.removeListener("exit", killOnExit)
+        stack?.kill()
+        child.kill()
+        await cleanup?.()
+    }
+    const outcome = await Promise.race([
         // Connected is NOT booted: the agent dials before it constructs its
         // runtime so it can report a boot failure. Axon's existing completion
         // event is the exact readiness fact; the former 250ms grace was both
@@ -440,9 +446,18 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
         link.connected.then(async agent => {
             linked = true
             await Promise.race([booted, bootFailure.promise])
-            return agent
+            return { booted: agent }
         }),
         bootFailure.promise,
+        /*
+         * An OUTCOME, not an error. This arm also runs for an agent that
+         * booted and was later stopped on purpose — every agent exits
+         * eventually — and `err()` files a report as it is built. Thrown from
+         * here, every ordinary `axon <agent> -p` reported a fatal
+         * AX-AGENT-006 "exited after connecting, before it finished booting"
+         * as it stopped the agent it had just run. The error is built below,
+         * only when this arm is what decided the race.
+         */
         child.exited.then(async code => {
             // The agent may have reported a reason a moment before dying.
             // Give that commit a turn to land rather than racing past it.
@@ -450,22 +465,24 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
             // The pipes close with the process; bounded so a grandchild holding
             // one open cannot turn a diagnosis into a hang.
             await Promise.race([Promise.all([stderrDrained, stdoutDrained]), new Promise(r => setTimeout(r, 500))])
-            const said = stderr.join("").trim() || stdoutTail.text().trim()
-            const when = linked ? "after connecting, before it finished booting" : "before connecting"
-            throw err("AGENT_BOOT_FAILED", {
-                detail: said
-                    ? `the agent process exited with code ${code} ${when}:\n${said}`
-                    : `the agent process exited with code ${code} ${when}, and printed nothing`,
-                context: { code, tier, stage: linked ? "connected" : "spawned" },
-            })
+            return { exited: code, said: stderr.join("").trim() || stdoutTail.text().trim() }
         }),
     ]).catch(async error => {
-        process.removeListener("exit", killOnExit)
-        stack?.kill()
-        child.kill()
-        await cleanup?.()
+        await abandon()
         throw error
     })
+
+    if ("exited" in outcome) {
+        await abandon()
+        const when = linked ? "after connecting, before it finished booting" : "before connecting"
+        throw err("AGENT_BOOT_FAILED", {
+            detail: outcome.said
+                ? `the agent process exited with code ${outcome.exited} ${when}:\n${outcome.said}`
+                : `the agent process exited with code ${outcome.exited} ${when}, and printed nothing`,
+            context: { code: outcome.exited, tier, stage: linked ? "connected" : "spawned" },
+        })
+    }
+    const spawned = outcome.booted
 
     return {
         ...spawned,

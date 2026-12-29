@@ -1,123 +1,90 @@
 ---
 title: Your First Agent
+description: "Your first Axon agent is already there — Zeno, cloned on first boot. Ask it to read a file and watch the runtime loop work."
 ---
 
 # Your First Agent
 
-When Axon boots it connects to a default agent — a general-purpose assistant with access
-to your filesystem and shell. You can start talking to it immediately.
+You already have an agent — Zeno, cloned on first boot, with filesystem and shell access.
+Ask it to read a file and watch it call a tool, reason over the result, and answer. That
+loop is the runtime, and you have not written a line yet.
 
-```bash
-axon
-```
-
-::TerminalImage{src="/tui/emptyaxonconnectedtogpt55ready.webp" alt="Axon TUI showing a connected agent ready for input with tool count and thread ID visible in the header"}
-::
-
-Ask it to read a file. Watch it call a tool, reason over the result, and respond. That
-loop — prompt, tool call, result, response — is what every agent you build will run on.
-You're seeing the runtime in action before you've written a line.
-
-When you're ready to build your own, keep going.
+This page is the step after: making one that is **yours**.
 
 ## Scaffold
+
+`:init` from inside the terminal — type a name and press Enter:
+
+::TerminalImage{src="/tui/first-agent-init.webp" alt="The command palette descended into init with the name 'henry' typed, described as 'Scaffold a new agent'"}
+::
+
+Or from the shell, if you would rather:
 
 ```bash
 axon init my-agent
 cd my-agent
-axon
 ```
 
-This creates a real agent — not a stub. It boots, accepts sessions, and runs scripts out
-of the box. Open the folder and you'll see why:
+Either way you get a real agent, not a stub. It boots, accepts sessions, and runs scripts
+immediately — dependencies installed and types generated, with no separate prepare step.
+
+## The folder is the agent
 
 ```bash
 my-agent/
-├── data/            # durable storage and knowledge
-├── modules/         # installed capabilities
-├── server/
-│   └── api/         # HTTP routes (optional)
 ├── src/
-│   ├── scripts/     # automations that orchestrate work
-│   ├── tools/       # what it can do
 │   └── boot.vue     # who the agent is
-└── axon.config.ts   # identity, engine, policy
+├── tests/           # a boot test, to prove it runs
+├── axon.config.ts   # identity, engine, modules, policy
+└── package.json
 ```
 
-The agent is the folder. The runtime reads it at boot, discovers every tool and script,
-and wires everything up. You never register handlers or configure a server — you edit files.
+That is the whole agent. The rest of the shape is **opt-in** — add `src/tools/` when it
+needs to do something, `src/scripts/` when work needs orchestrating, `src/prompts/` for
+context it can load, `server/` for HTTP routes, `data/` for durable storage. Axon
+discovers whatever is there at boot; folders you do not use do not exist.
 
-## Give it a personality
+Capabilities are the exception: modules are declared in `axon.config.ts` rather than
+dropped in a folder, so what an agent depends on is readable in one file.
 
-`src/boot.vue` is the agent's standing system prompt — rendered once at boot and present
-for every session, every thread, every invocation. This is where the agent gets its
-character.
+Your IDE understands the project, you version control it, you `bun add` into it.
+
+## Change who it is
+
+`src/boot.vue` is the standing system prompt: rendered once at boot, present for every
+session and every invocation.
 
 ```vue
 <!-- src/boot.vue -->
 <template>
     <h1>My Agent</h1>
     <p>You are a coding assistant working in this repository.</p>
-    <p>You have access to the filesystem and can run shell commands.</p>
 </template>
 ```
 
-Edit this and the next session picks it up automatically. No restart, no rebuild.
+Save it while the agent is running and it hot-reloads in about 40ms, session intact. Ask
+the agent who it is before and after — that round trip, edit to visible change with
+nothing restarted, is what the rest of the authoring surface feels like.
 
-## Give it something to do
+## Where to go next
 
-Tools are async TypeScript functions in `src/tools/`. Export a function and the agent can
-call it — Axon reads the signatures and JSDoc at boot and hands them to the model as
-typed, documented capabilities.
+You have the folder and you have the loop. Everything below is one step deeper, in the
+order you will meet it:
 
-```ts
-// src/tools/fs.ts
+**[Identity](/docs/v2/agent/build/identity)** — what `boot.vue` can do beyond a paragraph.
 
-/** Read a file from the repository. */
-export async function readFile(path: string): Promise<string> {
-    return Bun.file(path).text()
-}
-```
+**[Tools](/docs/v2/agent/build/tools)** — export a typed function from `src/tools/` and
+the agent can call it. No registration, no schemas.
 
-Scripts orchestrate the work. They load context, call the agent, process results — and
-they run identically from the terminal, the TUI, an HTTP route, or another script.
+**[Scripts](/docs/v2/agent/build/scripts)** — the primary authoring unit. Load context,
+call the agent, process the result; runs the same from the shell, the terminal, or an
+HTTP route.
 
-```ts
-// src/scripts/review.ts
-const { file } = defineArgs<{ file: string }>()
+**[Policy](/docs/v2/agent/policy)** — what the agent is allowed to touch.
 
-const content = await axon.tools.fs.readFile(file)
-const prompt = await axon.prompt("review", { file, content })
+**[Publishing](/docs/v2/cli/publish)** — `axon publish` puts this same folder in the
+registry, for anyone to clone. Nothing about it changes.
 
-const { stream } = axon.stream({ prompt })
-
-for await (const entry of stream) {
-    if (entry.type === "text") process.stdout.write(entry.content)
-}
-```
-
-```bash
-axon run review --file src/index.ts
-```
-
-The agent boots, the script runs, the agent exits. Fast feedback — no session required.
-
-## Ship it
-
-When the agent is worth keeping around, one command puts it in the cloud:
-
-```bash
-axon deploy
-```
-
-Public URL, API key, durable storage. The same folder you've been editing, now a live
-service — nothing about it changes. [Deploy](/docs/v2/deploy) covers the full story
-when you're ready.
-
-## Where to go from here
-
-**Building** — [Agent](/docs/v2/agent) is the full authoring surface. Identity, tools,
-scripts, policy, and the server layer — with real code throughout.
-
-**Using** — the [TUI](/docs/v2/tui) is the full reference for the terminal interface.
-Sessions, model switching, the palette, pages.
+The full authoring surface is the **[Agent](/docs/v2/agent)** track. To go the other way —
+deeper into the terminal you are running all of this from — start at
+**[Terminal](/docs/v2/tui)**.

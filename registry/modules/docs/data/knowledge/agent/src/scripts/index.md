@@ -1,5 +1,6 @@
 ---
 title: scripts/
+description: "Scripts are the primary authoring unit in Axon — full TypeScript that loads prompts, calls the agent, and acts on the results."
 icon: vscode-icons:folder-type-script
 ---
 
@@ -31,7 +32,7 @@ Scripts have three globals injected at runtime — no imports needed:
 
 ```ts
 // src/scripts/learn.ts
-// axon run learn --domain tracing
+// axon . -s learn --domain tracing
 
 import { readFile, writeFile } from "fs/promises"
 import { join } from "path"
@@ -94,9 +95,9 @@ once and the runtime adapts to the context it's called from.
 **CLI** — headlessly, agent boots and exits when done:
 
 ```bash
-axon run scout
-axon run learn --domain tracing
-axon run close-plan --issueId bd-yiq
+axon . -s scout
+axon . -s learn --domain tracing
+axon . -s close-plan --issueId bd-yiq
 ```
 
 **TUI palette** — not currently exposed. If the script
@@ -166,6 +167,6 @@ for await (const entry of stream) { ... }
 
 ## Headless behaviour
 
-When running headlessly via `axon run`, there is no connected TUI host. `axon.ui.ask()`
+When running headlessly via `axon <ref> -s <script>`, there is no connected TUI host. `axon.ui.ask()`
 returns `{ unavailable }`. Scripts that depend on user input should handle this case and
 fail closed rather than hanging.

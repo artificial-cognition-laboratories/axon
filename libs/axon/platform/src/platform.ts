@@ -4,9 +4,9 @@ import { Ollama } from "./services/ollama"
 import { Mic } from "./services/mic"
 import { Files } from "./services/files"
 import { Cloud } from "./services/cloud"
-import { Deployments } from "./services/deployments"
 import { Projects } from "./build/project"
 import { Conformance, Profile, Runtime } from "./build/runtime"
+import type { LocalRuntime } from "@arcforge/engines/catalogue"
 import type { AgentSupervisor } from "./build/runtime/instances"
 import { Extensions, ProfileConfigFile, readSettingsSync } from "./build/extensions"
 import { Resources } from "./services/resources"
@@ -175,7 +175,6 @@ export function Platform(opts: PlatformOpts) {
     const prompts = Prompts({ cache: PromptCache({ cloud: cloud.client, root: store.root }) })
 
     const updates = Updates({ cloud: cloud.client, store: store, currentVersion: opts.version })
-    const deployments = Deployments({ cloud: cloud.client }) // the user's deployed agents, cached
 
     // The user's own directory, as a project. Beside `projects` rather than
     // inside `agents`: Runtime() is every agent running on this machine, and a
@@ -228,12 +227,11 @@ export function Platform(opts: PlatformOpts) {
     const debug = Debug()
 
     // Whether what fills an agent's uses means what their interfaces say — see `axon conform`.
-    const conformance = Conformance({ cloud: cloud.client, profileProviders: profileProviders.read })
+    const conformance = Conformance({ cloud: cloud.client, profileProviders: profileProviders.read, ...(opts.local ? { local: opts.local } : {}) })
 
     return {
         cloud: cloud,
         store: store,
-        deployments: deployments,
         debug: debug,
         conformance: conformance,
         projects: projects,
@@ -290,6 +288,14 @@ type PlatformOpts = {
      * process happened to call spawn, which is exactly what moved out.
      */
     daemon?: AgentSupervisor
+    /**
+     * This machine's models, as the machine daemon serves them. What a check
+     * run in this process (`axon conform`) resolves a use against beside the
+     * agent's providers — without it a use only a local model fills reads as
+     * unfillable here while it boots fine under the daemon. Optional for the
+     * same reason `daemon` is.
+     */
+    local?: LocalRuntime
     /**
      * The consuming app's version (the TUI's package.json version, the
      * Fleet extension's, …). Injected rather than read from this

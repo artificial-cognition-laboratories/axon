@@ -17,7 +17,7 @@
         "test": "bun run test:full",
         "test:hot": "bun test --parallel=4 tests/hot",
         "test:full": "bun test --parallel=4 tests/hot tests/full",
-        "lab": "bun run lab/run.ts"
+        "bench": "bun run bench/bench.ts"
     },
     "dependencies": {
         "@arcforge/err": "workspace:*",

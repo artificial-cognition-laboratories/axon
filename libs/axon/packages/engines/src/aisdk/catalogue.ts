@@ -103,7 +103,13 @@ export const DIRECT_PROVIDERS: Record<string, DirectDefinition> = {
     zai: first("zai", "ZAI_API_KEY", factory(() => import("@ai-sdk/zai"), "createZai")),
 
     // These routes use the SDK's compatible adapter at their official endpoints.
-    openrouter: compatible("openrouter", "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1"),
+    openrouter: {
+        ...compatible("openrouter", "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1"),
+        // https://openrouter.ai/docs/features/provider-routing
+        only: upstreams => ({ provider: { only: [...upstreams], allow_fallbacks: false } }),
+        // https://openrouter.ai/docs — decision models answer here, and its model list does not name them.
+        decisions: { url: "https://openrouter.ai/api/alpha/decisions", models: ["typesafe/jev-1.13"] },
+    },
     moonshot: compatible("moonshot", "MOONSHOT_API_KEY", "https://api.moonshot.ai/v1"),
 }
 

@@ -1,5 +1,6 @@
 ---
 title: Hot Reload
+description: "Save a file and the agent updates. The session stays open, thread history stays intact, and the next turn uses the new surface."
 ---
 
 # Hot Reload
@@ -35,7 +36,7 @@ effects are too broad to apply atomically to a running session.
 
 ## Capsule reloads
 
-Tools and environment live inside the capsule subprocess. When either changes, the old
+Tools and environment live inside the capsule scope. When either changes, the old
 capsule is replaced with a new one. The swap is atomic — the old capsule handles any
 in-flight tool calls to completion, then shuts down.
 
@@ -55,7 +56,7 @@ export async function listOpenPrs() {
 ```
 
 Module scope is the right place for cheap clients and caches. Anything the agent must
-remember across reloads, restarts, or deploys belongs in `data/`.
+remember across reloads and restarts belongs in `data/`.
 
 ## Thread history
 

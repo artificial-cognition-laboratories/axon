@@ -6,7 +6,7 @@
  * ── The quiet command ──────────────────────────────────────────────────────
  *
  * Prepare is not like the other views here. It runs on every `axon dev`,
- * `axon install` and `axon deploy`, and the overwhelmingly common outcome is
+ * `axon install` and `axon publish`, and the overwhelmingly common outcome is
  * that nothing changed — the modules are installed, the types are current, the
  * tree is coherent. So the default rendering is ONE LINE.
  *

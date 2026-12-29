@@ -1,5 +1,6 @@
 ---
 title: src/
+description: "src/ is the agent's brain: the boot prompt that defines who it is, plus the tools, prompts and scripts it uses."
 icon: vscode-icons:folder-type-src
 ---
 

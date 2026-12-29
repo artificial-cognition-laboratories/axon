@@ -53,6 +53,7 @@ describe("link verbs — supervisor ↔ agent", () => {
             update: async () => {},
             interrupt: () => {},
             shutdown: async () => {},
+            settle: async () => {},
             // Only DEFINED overrides: spreading a Partial puts explicit
             // `undefined` over a required verb, which is exactly what the
             // defaults above exist to prevent.
@@ -62,6 +63,7 @@ describe("link verbs — supervisor ↔ agent", () => {
             async *infer() {},
             transform: async () => { throw new Error("transform is not wired in this test") },
             commit: () => {},
+            settle: async () => {},
             ...services,
         }
 

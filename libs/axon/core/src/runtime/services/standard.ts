@@ -4,12 +4,15 @@ import type {
     AxonEngineMessage,
     AxonEngineResponse,
     AxonTransformDriver,
+    EngineEffort,
     EngineRequirement,
     ResolvedEngineFacts,
     ServiceProvider,
     ServiceUse,
+    SoundData,
 } from "@arcforge/types"
 import { err } from "@arcforge/err"
+import { decide } from "./decide"
 
 /** What a standard interface's adapter knows: how a use of it resolves, and how a bound driver serves it. */
 type Adapter = {
@@ -56,7 +59,7 @@ export const STANDARD: Readonly<Record<string, Adapter>> = {
                 async call(method, args, signal) {
                     if (method !== "request") throw unknown(name, "chat@1", method)
                     let text = ""
-                    for await (const event of generate.stream(request(args, name, signal))) {
+                    for await (const event of generate.stream(request(args, name, facts.effort, signal))) {
                         if (event.type === "text:delta") text += event.content
                         if (event.type === "done") return reply(event.response, text)
                     }
@@ -64,7 +67,7 @@ export const STANDARD: Readonly<Record<string, Adapter>> = {
                 },
                 async *stream(method, args, signal) {
                     if (method !== "stream") throw unknown(name, "chat@1", method)
-                    for await (const event of generate.stream(request(args, name, signal))) {
+                    for await (const event of generate.stream(request(args, name, facts.effort, signal))) {
                         if (event.type === "text:delta") yield { text: event.content }
                         if (event.type === "done") {
                             const { stop, usage } = reply(event.response, "")
@@ -135,13 +138,117 @@ export const STANDARD: Readonly<Record<string, Adapter>> = {
             }
         },
     },
+
+    "speech-to-text@1": {
+        requirement: () => ({ type: "transform", in: ["audio"], out: ["text"] }),
+        provider: (driver, name) => {
+            const transform = kind(driver, "transform", name) as AxonTransformDriver
+            return {
+                name: name,
+                describe: () => ({}),
+                async call(method, args, signal) {
+                    if (method !== "transcribe") throw unknown(name, "speech-to-text@1", method)
+                    const answer = await transform.transform(sound.out(args.sound), signal ? { signal: signal } : {}) as { text?: unknown }
+                    if (typeof answer?.text !== "string") throw err("SERVICE_FAILED", { detail: `${name} answered a transcription without text` })
+                    return { text: answer.text.trim() }
+                },
+                stream: () => { throw unknown(name, "speech-to-text@1", "stream") },
+                open: () => Promise.reject(unknown(name, "speech-to-text@1", "open")),
+                release: () => Promise.resolve(),
+            }
+        },
+    },
+
+    "voice-activity@1": {
+        requirement: () => ({ type: "transform", in: ["audio"], out: ["score"] }),
+        provider: (driver, name) => {
+            const transform = kind(driver, "transform", name) as AxonTransformDriver
+            return {
+                name: name,
+                describe: () => ({}),
+                async call(method, args, signal) {
+                    if (method !== "detect") throw unknown(name, "voice-activity@1", method)
+                    const heard = args.heard as { sound?: unknown; memory?: unknown }
+                    if (heard?.memory !== undefined && typeof heard.memory !== "string") throw err("SERVICE_INVALID", { detail: `${name}: memory is the string the last answer gave, or absent to start a stream` })
+                    const given = { sound: sound.out(heard.sound), ...(heard.memory !== undefined ? { memory: heard.memory } : {}) }
+                    const answer = await transform.transform(given, signal ? { signal: signal } : {}) as { p?: unknown; frameMs?: unknown; memory?: unknown }
+                    if (!Array.isArray(answer?.p) || answer.p.some(p => typeof p !== "number") || typeof answer.frameMs !== "number" || typeof answer.memory !== "string") {
+                        throw err("SERVICE_FAILED", { detail: `${name} answered voice activity without { p, frameMs, memory }` })
+                    }
+                    return { p: answer.p, frameMs: answer.frameMs, memory: answer.memory }
+                },
+                stream: () => { throw unknown(name, "voice-activity@1", "stream") },
+                open: () => Promise.reject(unknown(name, "voice-activity@1", "open")),
+                release: () => Promise.resolve(),
+            }
+        },
+    },
+
+    "decide@1": {
+        requirement: () => ({ type: "transform", in: ["text"], out: ["decisions"] }),
+        provider: (driver, name) => {
+            const transform = kind(driver, "transform", name) as AxonTransformDriver
+            return {
+                name: name,
+                describe: () => ({}),
+                async call(method, args, signal) {
+                    if (method !== "decide") throw unknown(name, "decide@1", method)
+                    const asked = decide.out(name, args.asked)
+                    return decide.in(name, asked.questions, await transform.transform(asked, signal ? { signal: signal } : {}))
+                },
+                stream: () => { throw unknown(name, "decide@1", "stream") },
+                open: () => Promise.reject(unknown(name, "decide@1", "open")),
+                release: () => Promise.resolve(),
+            }
+        },
+    },
+
+    "text-to-speech@1": {
+        requirement: () => ({ type: "transform", in: ["text"], out: ["audio"] }),
+        provider: (driver, name) => {
+            const transform = kind(driver, "transform", name) as AxonTransformDriver
+            return {
+                name: name,
+                describe: () => ({}),
+                async call(method, args, signal) {
+                    if (method !== "speak") throw unknown(name, "text-to-speech@1", method)
+                    const utterance = args.utterance as { text?: unknown; voice?: unknown }
+                    if (typeof utterance?.text !== "string" || utterance.text.trim() === "") throw err("SERVICE_INVALID", { detail: `${name}: speak takes { text, voice? } with something to say` })
+                    const given = { text: utterance.text, ...(utterance.voice !== undefined ? { voice: utterance.voice } : {}) }
+                    return sound.in(await transform.transform(given, signal ? { signal: signal } : {}), name)
+                },
+                stream: () => { throw unknown(name, "text-to-speech@1", "stream") },
+                open: () => Promise.reject(unknown(name, "text-to-speech@1", "open")),
+                release: () => Promise.resolve(),
+            }
+        },
+    },
+}
+
+/**
+ * Sound across the engine socket: the interface's `Sound` (`{ rate, samples }`)
+ * out as a `SoundData`, and a `SoundData` back in as a `Sound`.
+ */
+const sound = {
+    out(given: unknown): SoundData {
+        const { rate, samples } = given as { rate: number; samples: Float32Array }
+        if (!(samples instanceof Float32Array) || !(rate > 0)) throw err("SERVICE_INVALID", { detail: "a Sound is { rate, samples: Float32Array }" })
+        return { kind: "sound", rate: rate, data: Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength).toString("base64") }
+    },
+
+    in(answer: unknown, name: string): { rate: number; samples: Float32Array } {
+        const data = answer as Partial<SoundData> | null
+        if (data?.kind !== "sound" || typeof data.rate !== "number" || typeof data.data !== "string") throw err("SERVICE_FAILED", { detail: `${name} answered without a sound` })
+        const raw = Buffer.from(data.data, "base64")
+        return { rate: data.rate, samples: new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)) }
+    },
 }
 
 /** A tensor, as a transform driver answers with it. */
 type Tensor = { dims: number[]; dtype: "float32" | "uint8"; data: string }
 
 /** The conversation, as the driver is asked it. Pictures cross as a stimulus reference, which a raw picture is not. */
-function request(args: Readonly<Record<string, unknown>>, name: string, signal?: AbortSignal) {
+function request(args: Readonly<Record<string, unknown>>, name: string, effort: EngineEffort | undefined, signal?: AbortSignal) {
     const conversation = args.conversation as { system?: string; messages: Array<{ role: string; text: string; pictures?: unknown[] }>; limit?: number }
     const messages: AxonEngineMessage[] = [
         ...(conversation.system !== undefined ? [{ role: "system" as const, content: conversation.system }] : []),
@@ -151,7 +258,12 @@ function request(args: Readonly<Record<string, unknown>>, name: string, signal?:
             return { role: message.role, content: message.text } as AxonEngineMessage
         }),
     ]
-    return { messages: messages, ...(conversation.limit !== undefined ? { maxTokens: conversation.limit } : {}), ...(signal ? { signal: signal } : {}) }
+    return {
+        messages: messages,
+        ...(conversation.limit !== undefined ? { maxTokens: conversation.limit } : {}),
+        ...(effort !== undefined ? { effort: effort } : {}),
+        ...(signal ? { signal: signal } : {}),
+    }
 }
 
 function reply(response: AxonEngineResponse, written: string) {

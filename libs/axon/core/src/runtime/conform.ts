@@ -1,4 +1,5 @@
 import type { AxonBlueprint, EngineCloud } from "@arcforge/types"
+import type { LocalRuntime } from "@arcforge/engines/catalogue"
 import { Inject } from "../platform"
 import { Grants } from "./grants"
 import { Inference } from "./inference"
@@ -15,12 +16,12 @@ export type Conformed = { use: string; interface: string; provider: string | nul
  * run: the same route, the same provider the agent wrote, the same limits.
  * Nothing is loaded into a kernel and no mind wakes.
  */
-export function Conform(opts: { blueprint: AxonBlueprint; cloud: EngineCloud }) {
+export function Conform(opts: { blueprint: AxonBlueprint; cloud: EngineCloud; local?: LocalRuntime }) {
     return {
         async run(): Promise<Conformed[]> {
             // A provider the agent wrote calls defineProvider at import, as it does at boot.
             Inject().macros()
-            const engines = await Inference({ blueprint: opts.blueprint, cloud: opts.cloud })
+            const engines = await Inference({ blueprint: opts.blueprint, cloud: opts.cloud, ...(opts.local ? { local: opts.local } : {}) })
             const grants = await Grants({ blueprint: opts.blueprint, ...(engines ? { engines: engines } : {}) })
             const conformed: Conformed[] = []
             for (const [name, use] of Object.entries(opts.blueprint.cognet.uses ?? {})) {

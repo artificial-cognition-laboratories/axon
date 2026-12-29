@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, statSync } from "node:fs"
-import { mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises"
+import { appendFile, cp, mkdir, open, readdir, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises"
 import type { FileHandle } from "node:fs/promises"
 import path from "node:path"
+import type { Attached } from "./attachments"
 
 /**
  * On-disk session format version.
@@ -57,6 +58,10 @@ function sensorySegment(root: string, sessionId: string, index: number): string 
 
 function mediaDir(root: string, sessionId: string): string {
     return path.join(root, "media", sessionId)
+}
+
+function attachmentsDir(root: string, sessionId: string): string {
+    return path.join(root, "attachments", sessionId)
 }
 
 function telemetryDir(root: string, sessionId: string): string {
@@ -471,6 +476,41 @@ export const home = {
             /** Drop the oldest item — the eviction primitive. */
             async evict(file: string): Promise<void> {
                 if (existsSync(file)) await unlink(file)
+            },
+        },
+
+        /**
+         * What a person put in with their messages —
+         * <root>/attachments/<sessionId>/<uuid>.<ext>, and `sent.jsonl`, which
+         * says which message each went with. Part of the conversation, not a
+         * window on it: nothing evicts it. Files are recorded by name alone,
+         * so a copied folder is whole.
+         */
+        attachments: {
+            dir: attachmentsDir,
+
+            file(root: string, sessionId: string, name: string): string {
+                return path.join(attachmentsDir(root, sessionId), name)
+            },
+
+            async record(root: string, sessionId: string, message: Attached): Promise<void> {
+                const named = { ...message, attachments: message.attachments.map(({ path: file, ...rest }) => ({ name: path.basename(file), ...rest })) }
+                // Not a held handle, as the log's is: this is written once in a while, by whoever the person speaks through.
+                await mkdir(attachmentsDir(root, sessionId), { recursive: true })
+                await appendFile(path.join(attachmentsDir(root, sessionId), "sent.jsonl"), JSON.stringify(named) + "\n")
+            },
+
+            async read(root: string, sessionId: string): Promise<Attached[]> {
+                const dir = attachmentsDir(root, sessionId)
+                const index = path.join(dir, "sent.jsonl")
+                if (!existsSync(index)) return []
+                const lines = await readLines(index) as (Omit<Attached, "attachments"> & { attachments: (Omit<Attached["attachments"][number], "path"> & { name: string })[] })[]
+                return lines.map(line => ({ ...line, attachments: line.attachments.map(({ name, ...rest }) => ({ path: path.join(dir, name), ...rest })) }))
+            },
+
+            async copy(root: string, from: string, to: string): Promise<void> {
+                const dir = attachmentsDir(root, from)
+                if (existsSync(dir)) await cp(dir, attachmentsDir(root, to), { recursive: true })
             },
         },
 

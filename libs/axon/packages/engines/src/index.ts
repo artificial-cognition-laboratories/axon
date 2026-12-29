@@ -13,7 +13,7 @@ export {
     Axon, Local, Codex, OpenRouter, Ollama, HuggingFace, Mock, buildProvider, providerPool,
     Anthropic, OpenAI, Google, Groq, Cerebras, Mistral, DeepSeek, XAI, Perplexity, ZAI, Moonshot,
 } from "./providers"
-export type { ProviderOptions } from "./providers"
+export type { ProviderOptions, RoutingOptions } from "./providers"
 
 export { run, extractUserText } from "./mock"
 export type { MockInput, MockHandler, MockReply, MockStep, MockRun, MockTurn, MockContext } from "./mock"

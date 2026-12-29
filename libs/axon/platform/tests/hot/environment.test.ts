@@ -59,7 +59,6 @@ describe("Axon distribution environment", () => {
     test("a production client ignores ambient staging endpoint and credentials", async () => {
         const store = await mkdtemp(join(tmpdir(), "axon-production-environment-"))
         const net = Transport()
-        const originalConnectToken = process.env.AXON_CONNECT_TOKEN
         const originalApiKey = process.env.AXON_API_KEY
         let requested = ""
         net.use(stubFetch(async input => {
@@ -74,7 +73,6 @@ describe("Axon distribution environment", () => {
         try {
             // Environment overrides must never span an await: other files
             // share this process and may be making authenticated requests.
-            process.env.AXON_CONNECT_TOKEN = "stale-development-token"
             process.env.AXON_API_KEY = "stale-development-key"
             const request = (() => {
                 try {
@@ -83,8 +81,6 @@ describe("Axon distribution environment", () => {
                     expect(platform.cloud.client.user.auth.apiKey).toBeUndefined()
                     return platform.cloud.client.cloud.releases.axon()
                 } finally {
-                    if (originalConnectToken === undefined) delete process.env.AXON_CONNECT_TOKEN
-                    else process.env.AXON_CONNECT_TOKEN = originalConnectToken
                     if (originalApiKey === undefined) delete process.env.AXON_API_KEY
                     else process.env.AXON_API_KEY = originalApiKey
                 }

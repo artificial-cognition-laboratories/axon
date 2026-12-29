@@ -1,5 +1,6 @@
 ---
 title: axon.ui
+description: "axon.ui is the narrow host interaction surface, letting routes, scripts and escalation handlers ask the connected terminal for a decision."
 ---
 
 # axon.ui

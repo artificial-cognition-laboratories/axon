@@ -1,5 +1,6 @@
 ---
 title: Coding Partner
+description: "A complete worked example: a small custom coding assistant showing how a normal Axon agent is authored end to end."
 icon: vscode-icons:file-type-markdown
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: The Runtime Loop
+description: "The runtime loop assembles context, calls inference, executes what the model asked for and decides when it is done — and you never write it."
 ---
 
 # The Runtime Loop

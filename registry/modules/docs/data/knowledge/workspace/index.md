@@ -1,5 +1,6 @@
 ---
 title: Workspace Agents
+description: "Commit a .agents/ folder and the whole team gets an agent that already knows the project — its APIs, its state, its conventions."
 ---
 
 # Workspace Agents
@@ -56,7 +57,7 @@ The scripts layer is where it compounds. Tools and prompts are capabilities. Scr
 │   ├── scout.ts        # daily codebase scan
 │   └── triage.ts       # issue triage workflow
 └── tools/
-    ├── deploy.ts       # deployment tooling for this project
+    ├── release.ts      # release tooling for this project
     ├── github.ts       # repo-specific GitHub helpers
     └── kanban.ts       # project task management
 ```
@@ -84,20 +85,22 @@ The first one found is used. This mirrors how `tsconfig.json` and `package.json`
 works — no path to configure, no registration step. Run an agent from anywhere inside the
 repo and it finds the workspace layer automatically.
 
-## Opting in
+## Loading workspace prompts
 
-Workspace resources are not loaded automatically. Each agent opts in explicitly in
-`axon.config.ts`:
+Workspace prompts are loaded by default. Axon walks upward from the invocation directory,
+finds the nearest `.agents/` folder, and loads its `prompts/` entries under the
+`workspace:` namespace. If no `.agents/` folder exists, discovery is a no-op.
+
+Set `workspace: false` when an agent must not consume repository prompts:
 
 ```ts
 export default defineAgent({
-    workspace: true,
+    workspace: false,
 })
 ```
 
-With `workspace: true`, the agent picks up everything in `.agents/`. If no `.agents/`
-folder exists, the flag is silently ignored. If the folder exists but an agent doesn't set
-the flag, nothing is loaded — the agent is unaffected.
+Only prompts are loaded automatically at first. Workspace tools, scripts, modules, and
+knowledge remain opt-in future surfaces.
 
 ## What gets loaded
 
@@ -105,7 +108,7 @@ the flag, nothing is loaded — the agent is unaffected.
 |---|---|---|
 | `tools/` | `workspace.*` | Exported functions callable by the agent and in scripts |
 | `prompts/` | `workspace:name` | Context templates loadable via `axon.prompt("workspace:triage")` |
-| `scripts/` | `workspace:name` | Automations runnable via `axon run workspace:scout` |
+| `scripts/` | `workspace:name` | Automations runnable via `axon <ref> -s workspace:scout` |
 | `modules/` | — | Module source loaded and registered as if agent-installed |
 | `data/knowledge/` | — | Files on disk, readable by the agent when directed |
 
@@ -139,7 +142,7 @@ surface without overwriting anything.
 ## What .agents/ is not
 
 `.agents/` has no `axon.config.ts`. It is not an agent. It has no identity, no engine
-configuration, no policy, no sessions, no deployment. The parent agent remains fully
+configuration, no policy, no sessions. The parent agent remains fully
 authoritative over all of those things.
 
 A workspace tool runs inside the parent agent's capsule, subject to the parent agent's

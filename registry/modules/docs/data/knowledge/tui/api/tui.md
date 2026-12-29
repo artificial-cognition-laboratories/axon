@@ -1,5 +1,6 @@
 ---
 title: tui
+description: "The tui API is the terminal itself, kept deliberately thin: verbs with a natural home elsewhere live there instead."
 ---
 
 # tui
@@ -16,10 +17,11 @@ interface TuiApi {
     // Register a lifecycle handler. See Hooks below.
     hook<N extends TuiHookName>(name: N, handler: TuiHooks[N]): Disposer
 
-    // A brief label on the cwd row. ms defaults to 300, clamped to a few seconds.
-    info(message: string, ms?: number): void
-    warn(message: string, ms?: number): void
-    error(message: string, ms?: number): void
+    // A brief label on the cwd row. Values join with a space, console.log
+    // style. A trailing { ms } sets the duration; default 300, clamped.
+    info(...args: unknown[]): void
+    warn(...args: unknown[]): void
+    error(...args: unknown[]): void
 
     readonly size: { width: number; height: number }   // in cells, not pixels
     readonly cwd: string       // where axon was LAUNCHED from, not process.cwd()
@@ -49,7 +51,8 @@ questions, and only one has an answer when nothing is running yet.
 
 ```ts
 tui.info("deployed")
-tui.warn("nothing to do", 600)
+tui.info("[", keys.join(" "), "]")   // joins like console.log
+tui.warn("nothing to do", { ms: 600 })
 tui.error("command failed")
 ```
 

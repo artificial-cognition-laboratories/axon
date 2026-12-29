@@ -1,5 +1,6 @@
 ---
 title: Profile Structure
+description: "Everything the Axon terminal knows about you lives in one directory, keyed by the account you are signed in as."
 icon: vscode-icons:default-folder-opened
 ---
 
@@ -37,8 +38,34 @@ Which is why this works with no imports and full autocomplete:
 commands.register("hello", () => tui.info("hi"))
 ```
 
-The eight globals are declared in `.axon/types/globals.d.ts`, generated from the contract
+The ten globals are declared in `.axon/types/globals.d.ts`, generated from the contract
 Axon ships. Your editor reads them because `tsconfig.json` extends that frame.
+
+## Your own names are typed too
+
+`.axon/types/registry.d.ts` holds every line, component, palette and command your
+config registers — read from your source, not from a running terminal, so the types
+exist before anything boots.
+
+```ts
+components.create("me:uptime", { every: 1000, render: () => uptime() })
+
+lines.create("me:status", {
+    left: ["me:uptime", "axon:agent/name"],   // both complete
+})
+
+lines.set(["me:statuz"])                      // a compile error, not a runtime fault
+```
+
+Built-ins and your own registrations land in the same union — nothing about
+`axon:clock` is more discoverable than something you wrote four lines up.
+
+Only literal names can be seen. `components.create(name, …)` where `name` is a
+variable is invisible to the generator, which is honest: the name it resolves to is
+not knowable at generation time either.
+
+Regenerated on every config load, so a component you declare is completable in the
+line below it as soon as you save.
 
 ## What survives a wipe
 

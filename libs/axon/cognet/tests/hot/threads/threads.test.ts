@@ -65,6 +65,11 @@ describe("worker systems", () => {
         }
     })
 
+    it("hold a run's effects, as on the main thread — a native system refuses to run without the hold", () => {
+        const held = events.filter(event => event.type.startsWith("cognet:component:") && event.data.component === "held").map(event => event.data.value)
+        expect(held).toEqual([true])
+    })
+
     it("compute exactly what running in order would, tick after tick", async () => {
         await wake()
         // Frame 2: 100,000, total 1 + 2 = 3 — recalled on the worker — and right 2 × 2.

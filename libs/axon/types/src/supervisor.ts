@@ -273,6 +273,18 @@ export type AgentToSupervisor = {
     commit<K extends keyof AxonEventMap>(type: K, data: AxonEventMap[K], ctx?: AxonCommitContext): void
 
     /**
+     * Resolve once the supervisor has applied — written and announced —
+     * every commit made before this call.
+     *
+     * Commits are fire-and-forget on the DATA channel; a verb's reply rides
+     * CONTROL. Nothing orders two sockets, so a reply that means "the work is
+     * done" could overtake the work's own output — and a caller that stops
+     * the agent on that reply loses the output. A completion reply settles
+     * first. See `agentHandlers`.
+     */
+    settle(): Promise<void>
+
+    /**
      * Ask a human about one call. Resolves with the verdict.
      *
      * Outside the box because a program that could reach the decider could
@@ -315,8 +327,8 @@ export type ServeInput = {
 }
 
 /**
- * What a person says to a running mind, as ingest carries it: the words, and
- * the surface they arrived on — which is also where a reply goes back. Text
- * only; nothing else crosses on this verb.
+ * What a person says to a running mind, as ingest carries it: the words, the
+ * surface they arrived on — which is also where a reply goes back — and what
+ * was shown or played along with them.
  */
-export type AxonIngest = { content: string | string[]; channel: string }
+export type AxonIngest = { content: string | string[]; channel: string; stimuli?: AxonStimulusInput[] }

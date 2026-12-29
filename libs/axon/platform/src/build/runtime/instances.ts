@@ -2,7 +2,6 @@ import { join } from "node:path"
 import { err } from "@arcforge/err"
 import type { AxonCloudClient, RemoteAgentHandle } from "@arcforge/cloud"
 import type { AxonHost } from "@arcforge/core"
-import type { ConnectableDeployment } from "../../services/deployments"
 import type { StoreT } from "../../services/store"
 import type { ProjectT, ProjectsT } from "../project"
 import { Agent, type AgentT, type LinkedRuntime } from "./agent"
@@ -16,8 +15,8 @@ import type { AxonSessionT } from "@arcforge/session"
  * Where an instance's runtime lives.
  *
  * A local instance owns an Axon() runtime in this process, with a project on
- * disk it can reload and a bus to subscribe to. A remote instance is a deployed
- * agent reached over `/_axon/*`: no project, no reload, no bus — its events
+ * disk it can reload and a bus to subscribe to. A remote instance is an
+ * attached agent reached over `/_axon/*`: no project, no reload, no bus — its events
  * arrive on the mirrored session's event stream instead.
  *
  * A discriminated union rather than an optional-field widening: the verbs that
@@ -25,34 +24,17 @@ import type { AxonSessionT } from "@arcforge/session"
  * branch, so nothing downstream can reach for them and find undefined.
  */
 /**
- * A remote agent to bind to — the input side of attach().
+ * A remote agent to bind to — the input side of attach(): an agent already
+ * running that this process does not own, reached over `/_axon/*`.
  *
- * ONE shape for a deployment and a bare URL, because the difference between
- * them is not a difference in what attaching means: both are an agent already
- * running that this process does not own, reached over `/_axon/*`. What
- * actually differs is whether a capability token has to be minted, and that is
- * one optional field rather than a second code path.
- *
- * `url` is the identity here, not `deploymentId` — a URL is the one thing both
- * kinds always have, and it is what makes two attaches to the same agent
+ * `url` is the identity: it is what makes two attaches to the same agent
  * detectable as the same binding.
  */
 export type RemoteTarget = {
-    /** Base URL of the running agent — `http://localhost:3010`, or a deployment's URL. */
+    /** Base URL of the running agent, e.g. `http://localhost:3010`. */
     url: string
     /** What to call it in a UI. Resolved from the health handshake when a caller has no name. */
     name: string
-    /**
-     * The registry agent id, when this is a deployment. Drives connect-token
-     * minting: the capability presented is scoped to this agent alone, and the
-     * user's own credential never leaves the control plane. Absent for a local
-     * dev server, where the agent is inside its owner's trust boundary and the
-     * connect gate is open.
-     */
-    agentId?: string
-    /** Present only for a deployment — what the control plane knows it as. */
-    deploymentId?: string
-    tier?: string
     /**
      * What the agent reports it is carrying, resolved from the handshake.
      * Null when it did not say — an older agent, distinct from zero.
@@ -138,7 +120,7 @@ export type InstanceSource =
      */
     | { kind: "linked"; project: ProjectT; agent: LinkedRuntime }
     /**
-     * A deployment reached over `/_axon/*` — no project, no reload, no bus.
+     * An agent attached over `/_axon/*` — no project, no reload, no bus.
      * Its events arrive on the mirrored session's stream.
      */
     | { kind: "remote"; target: RemoteTarget; agent: RemoteAgentHandle }
@@ -158,7 +140,7 @@ export function isLinked(instance: InstanceT): instance is InstanceT & { source:
 }
 
 
-/** Narrow to an attached deployment. */
+/** Narrow to an attached remote agent. */
 export function isRemote(instance: InstanceT): instance is InstanceT & { source: Extract<InstanceSource, { kind: "remote" }> } {
     return instance.source.kind === "remote"
 }
@@ -491,22 +473,20 @@ export function Instances(opts: InstancesOpts) {
     }
 
     /**
-     * Attach to a deployed agent as an instance and focus it.
+     * Attach to a running agent by URL as an instance and focus it.
      *
-     * The remote counterpart of spawn(): the deployment is already running, so
+     * The remote counterpart of spawn(): the agent is already running, so
      * this binds to it rather than booting anything. attach() hydrates the
      * session, so the returned instance has the agent's real history — a caller
      * renders it exactly as it renders a local one.
      *
-     * Re-attaching to a deployment already in the registry focuses the existing
+     * Re-attaching to an agent already in the registry focuses the existing
      * instance instead of opening a second binding to the same session. Two
      * handles onto one remote session would both write to it, which breaks the
      * one-session-one-writer rule the remote handle exists to hold.
      */
     async function attach(target: RemoteTarget): Promise<InstanceT> {
-        // Keyed on the URL, not the deploymentId: a dev server has no
-        // deploymentId, and the URL is what both kinds always have. Normalized
-        // so a trailing slash cannot open a second writer onto one session —
+        // Keyed on the URL, normalized so a trailing slash cannot open a second writer onto one session —
         // the rule this guard exists to hold.
         const url = normalizeUrl(target.url)
         const existing = [...instances.values()].find(
@@ -517,13 +497,7 @@ export function Instances(opts: InstancesOpts) {
             return existing
         }
 
-        // agentId drives connect-token minting, and is absent for a local dev
-        // server — where the connect gate is open because the agent is already
-        // inside its owner's trust boundary. Passing it through conditionally
-        // rather than branching: attaching is one operation either way.
-        const { axon, sessionId, agent, loaded, engine } = await opts.cloud.attach(url, {
-            ...(target.agentId ? { agentId: target.agentId } : {}),
-        })
+        const { axon, sessionId, agent, loaded, engine } = await opts.cloud.attach(url)
 
         const instance: InstanceT = {
             sessionId: sessionId,
@@ -564,8 +538,7 @@ export function Instances(opts: InstancesOpts) {
             focusedId = byRecency()[0]?.sessionId ?? null
         }
         // A remote instance owns no runtime here — detaching is dropping the
-        // handle. The deployed agent keeps running; that is the point of a
-        // deployment, and stopping it is a control-plane action, not a close.
+        // handle. The attached agent keeps running: this process never owned it.
         //
         // Everything else DOES get shut down, linked included: it is a real
         // process this supervisor started, and skipping it leaked an agent per

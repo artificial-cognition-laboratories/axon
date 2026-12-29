@@ -74,38 +74,22 @@ console.log(`[deploy] axon-base v${version}`)
 
 // ── Version consistency ───────────────────────────────────────────────────────
 //
-// Three files name this version and two of them cannot import the third:
+// Two files name this version:
 //
-//   libs/axon/packages/docker/VERSION            what this script tags
-//   libs/axon/types/src/deploy.ts                what the BUNDLER writes into a
-//                                                self-host Dockerfile
-//   apps/backend/.../gcloud/deployments.ts       what the PROVISIONER deploys
+//   libs/axon/packages/docker/VERSION   what this script tags
+//   libs/axon/types/src/image.ts        what the BUNDLER writes into a
+//                                       self-host Dockerfile
 //
-// The backend declares no @arcforge dependency — decoupled from the platform
-// packages deliberately — so it holds its own copy. Types holds the copy the
-// bundler reads, since @axon/docker depends on platform and importing it back
-// would be a cycle.
-//
-// So they are checked rather than synced. A rewrite-by-regex was what this
-// replaced: it WARNED when its pattern missed and otherwise let the two drift
-// in silence, which is how a provisioner ends up running a different runtime
-// than the one a user's Dockerfile pins. Failing here is loud, and the fix is
-// one edit per file.
+// Checked rather than synced: a rewrite-by-regex is a sync that fails silently
+// when its pattern stops matching, and a self-host Dockerfile then pins a base
+// this script never built. Failing here is loud, and the fix is one edit.
 if (!isLocal) {
-    const mismatches: string[] = []
-    for (const [file, pattern] of [
-        ["libs/axon/types/src/deploy.ts", /AXON_BASE_VERSION = ["']([^"']+)["']/],
-        ["apps/backend/platform/gcloud/deployments.ts", /AXON_BASE_VERSION = ["']([^"']+)["']/],
-    ] as const) {
-        const found = pattern.exec(readFileSync(file, "utf-8"))?.[1]
-        if (found !== version) mismatches.push(`  ${file} says ${found ?? "nothing"}`)
-    }
-
-    if (mismatches.length > 0) {
+    const file = "libs/axon/types/src/image.ts"
+    const found = /AXON_BASE_VERSION = ["']([^"']+)["']/.exec(readFileSync(file, "utf-8"))?.[1]
+    if (found !== version) {
         console.error(
-            `[deploy] AXON_BASE_VERSION is ${version} here but:\n${mismatches.join("\n")}\n` +
-            `[deploy] update them and re-run — a provisioner and a self-host Dockerfile ` +
-            `must never name different runtimes.`,
+            `[deploy] AXON_BASE_VERSION is ${version} here but ${file} says ${found ?? "nothing"}\n` +
+            `[deploy] update it and re-run — a self-host Dockerfile must pin the runtime this builds.`,
         )
         if (!dryRun) process.exit(1)
     }

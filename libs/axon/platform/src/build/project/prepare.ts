@@ -63,9 +63,9 @@ type PrepareOpts = {
      * The active profile's declared inference sources.
      *
      * Read at load and carried onto the blueprint, never baked into the
-     * project: a blueprint travels (it is what `axon deploy` ships) and a
-     * deployed agent has no profile at all, so a user's local Ollama daemon
-     * must not become an artifact's dependency.
+     * project: a blueprint travels (it is what `axon publish` ships) and an
+     * agent installed elsewhere runs under someone else's profile, so a
+     * user's local Ollama daemon must not become an artifact's dependency.
      */
     profileProviders?: () => Promise<readonly ProviderEntry[] | undefined>
     /** Owns invalidation for a reusable successful preparation. */

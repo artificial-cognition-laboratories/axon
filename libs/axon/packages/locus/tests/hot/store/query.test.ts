@@ -13,6 +13,16 @@ async function seeded() {
 }
 
 describe("query", () => {
+    test("ids narrows to an outside index's answer, and near() ranks only those", async () => {
+        const locus = await seeded()
+        const probe = from(locus.space, { noisy: 1, interactive: 0.2, threat: 0 })
+        const result = await locus.records.near(probe, { ids: ["quiet-tool", "loud-beast", "missing"] })
+
+        expect(result.hits.map(hit => hit.record.id).sort()).toEqual(["loud-beast", "quiet-tool"])
+        expect(result.hits[0]!.distance!).toBeLessThanOrEqual(result.hits[1]!.distance!)
+        expect(result.plan.clauses.find(clause => clause.kind === "ids")).toMatchObject({ before: 4, after: 2 })
+    })
+
     test("a box query narrows on one axis", async () => {
         const locus = await seeded()
         const result = await locus.records.query({ where: { noisy: { gt: 0.5 } } })

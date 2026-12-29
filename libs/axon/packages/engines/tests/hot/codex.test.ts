@@ -116,4 +116,18 @@ describe("Codex streaming terminal snapshots", () => {
             response: expect.objectContaining({ text: "<text>hello</text>" }),
         }])
     })
+
+    it("asks for the effort of the call over its own", async () => {
+        const asked: unknown[] = []
+        globalThis.fetch = (async (_url: unknown, init: { body: string }) => {
+            asked.push((JSON.parse(init.body) as { reasoning: { effort: string } }).reasoning.effort)
+            return new Response("data: " + JSON.stringify({ type: "response.output_text.done", text: "hi" }) + "\n")
+        }) as unknown as typeof fetch
+        const driver = Codex({ model: "gpt-test" }).create({ env: {}, cloud: cloudWithToken() })
+        for (const effort of [undefined, "high"] as const) {
+            // What comes back is another test's business.
+            await Array.fromAsync(driver.stream({ ...request, ...(effort ? { effort: effort } : {}) })).catch(() => {})
+        }
+        expect(asked).toEqual(["medium", "high"])
+    })
 })

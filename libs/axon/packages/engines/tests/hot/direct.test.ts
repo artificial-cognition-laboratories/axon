@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { AiSdk, DIRECT_PROVIDERS } from "../../src/aisdk"
-import { buildProvider } from "../../src/providers"
+import { buildProvider, OpenRouter } from "../../src/providers"
 import {
     Anthropic, Cerebras, DeepSeek, Google, Groq, Mistral, Moonshot, OpenAI, Perplexity, XAI, ZAI,
 } from "../../src/providers"
@@ -52,6 +52,17 @@ describe("direct providers", () => {
             expect(message).toContain("anthropic")
             expect(message).toContain("ollama")
         }
+    })
+
+    test("OpenRouter can be held to named upstreams, with no fallback beyond them", () => {
+        const entry = OpenRouter({ only: ["cerebras/fp16"] })
+        expect(entry).toMatchObject({ provider: "openrouter", only: ["cerebras/fp16"] })
+        expect(DIRECT_PROVIDERS.openrouter!.only!(entry.only!)).toEqual({ provider: { only: ["cerebras/fp16"], allow_fallbacks: false } })
+        expect(() => buildProvider(entry, { cloud, env: {} })).not.toThrow()
+    })
+
+    test("a source that cannot route refuses a pin rather than ignoring it", () => {
+        expect(() => buildProvider({ provider: "groq", only: ["cerebras/fp16"] }, { cloud, env: {} })).toThrow(/does not route/)
     })
 
     test("a user's own key and endpoint ride on the declaration", () => {

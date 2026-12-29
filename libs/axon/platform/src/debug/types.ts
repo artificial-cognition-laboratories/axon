@@ -125,16 +125,22 @@ export type Summary = {
 }
 
 /**
- * Calls to the model worker (`kernel:transform`), counted as they are read.
+ * Calls a cognet made to its services (`kernel:service`), counted as they are read.
  * `open` is the calls begun and not yet ended where the reading stopped —
  * carried, so the next reading closes them.
  */
 export type Inference = {
-    /** By engine role. A call that failed or was interrupted is counted in `failed`, and timed like any other. */
-    roles: Record<string, Tally & { failed: number }>
+    /**
+     * By the use a cognet called (`kernel:service`), with the provider that
+     * answered it. A call that failed or was interrupted is counted in
+     * `failed`, and timed like any other. `first` times a stream's first
+     * answer: for a model writing a reply, the wait a listener hears.
+     */
+    roles: Record<string, Tally & { failed: number; provider: string; first: Tally }>
     /** Calls that began with this many others already begun and not ended, by that number; the last is "that many or more". */
     behind: number[]
-    open: Record<string, string>
+    /** Calls begun and not yet ended, by span: what was called, and when. */
+    open: Record<string, { role: string; at: number }>
     firstMs: number | null
     lastMs: number | null
 }

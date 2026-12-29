@@ -18,6 +18,8 @@ export type AiSdkOptions = {
     provider: string
     /** Requested reasoning effort. Models without a reasoning control ignore it. */
     effort?: EngineEffort
+    /** Fields the provider's API takes beyond the SDK's own, carried into every request's body. */
+    body?: Record<string, unknown>
 }
 
 /**
@@ -69,7 +71,8 @@ export function AiSdk(options: AiSdkOptions): AxonEngineDriver {
                 ...(req.maxTokens !== undefined ? { maxOutputTokens: req.maxTokens } : {}),
                 ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
                 ...(req.signal ? { abortSignal: req.signal } : {}),
-                ...(options.effort ? { reasoning: options.effort } : {}),
+                ...((req.effort ?? options.effort) ? { reasoning: req.effort ?? options.effort } : {}),
+                ...(options.body ? { providerOptions: { [provider]: options.body } } : {}),
             })
 
             for await (const part of read(result.stream)) {

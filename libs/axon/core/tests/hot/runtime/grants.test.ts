@@ -157,6 +157,29 @@ describe("Grants", () => {
         expect(grants.granted("main")!.name).toBe("codex:gpt-5.6")
     })
 
+    it("asks every call of a use for the effort it declares", async () => {
+        const asked: unknown[] = []
+        const driver = {
+            kind: "generate" as const,
+            async *stream(request: { effort?: string }) {
+                asked.push(request.effort)
+                yield { type: "done", response: { text: "ok", stopReason: "end", meta: { provider: "openrouter", model: "openai/gpt-oss-120b" } } }
+            },
+        }
+        const engines = {
+            has: (role: string) => role === "think" || role === "deliberate",
+            get: () => ({ driver: driver, binding: { requirement: { type: "generate" }, capability: { provider: "openrouter", id: "openai/gpt-oss-120b", in: ["text"], out: ["text"] }, slots: 1 } }),
+        } as unknown as EnginesT
+        const methods = { describe: { kind: "describe" as const, params: [] }, request: { kind: "call" as const, params: ["conversation"] } }
+        const think: CognetUse = { interface: "chat@1", named: "chat@1", effort: "low", methods: methods }
+        const deliberate: CognetUse = { interface: "chat@1", named: "chat@1", methods: methods }
+        const grants = await Grants({ blueprint: blueprint({ think: think, deliberate: deliberate }, undefined, []), engines: engines })
+        const conversation = { conversation: { messages: [{ role: "user", text: "hi" }] } }
+        await grants.granted("think")!.call("request", conversation)
+        await grants.granted("deliberate")!.call("request", conversation)
+        expect(asked).toEqual(["low", undefined])
+    })
+
     it("reports no more slots than the use would use at once", async () => {
         const driver = { kind: "generate" as const, async *stream() {} }
         const engines = {

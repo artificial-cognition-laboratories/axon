@@ -44,9 +44,11 @@ function fakes(agentRoot: string, ticks: number) {
     }
     const launcher = {
         zeno: async () => "zeno",
+        prefer: async (): Promise<never> => { throw new Error("these agents keep their model") },
+        escalations: async (): Promise<never> => { throw new Error("these agents ask nothing") },
         launch: async (ref: string) => {
             calls.push(`launch ${ref}`)
-            return { session: "session-1", name: "@cody/terry", root: agentRoot, link: { request: async () => null }, stop: async () => { calls.push("stop agent") } }
+            return { session: "session-1", name: "@cody/terry", root: agentRoot, link: { request: async () => ({ ok: true }), ingest: async () => {}, interrupt: () => {} }, bus: { onAny: () => () => {} }, engines: null, record: { log: [], commit: async () => {} }, stop: async () => { calls.push("stop agent") } }
         },
     }
     return { host: host, launcher: launcher, calls: calls }

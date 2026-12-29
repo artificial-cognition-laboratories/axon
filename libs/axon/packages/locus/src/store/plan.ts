@@ -85,6 +85,13 @@ export function Planner(opts: { space: SpaceHandle; columns: ColumnsHandle }) {
         let slots: number[] = [...columns.slotsLive()]
         clauses.push({ kind: "live", detail: "live rows", before: columns.extent, after: slots.length })
 
+        if (query.ids) {
+            const before = slots.length
+            const wanted = new Set(query.ids.map(id => columns.slot(id)).filter((slot): slot is number => slot !== null))
+            slots = slots.filter(slot => wanted.has(slot))
+            clauses.push({ kind: "ids", detail: `${query.ids.length} ids`, before: before, after: slots.length })
+        }
+
         if (query.when) {
             const before = slots.length
             const from = query.when.from ?? Number.NEGATIVE_INFINITY

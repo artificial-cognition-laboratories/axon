@@ -1,6 +1,8 @@
 import { err } from "@arcforge/err"
 import type { PlatformT } from "@arcforge/platform"
+import type { EngineSelection, SupervisorToAgent } from "@arcforge/types"
 import type { AgentsT } from "../agents/index"
+import type { SessionRecord } from "../conversations/index"
 
 /** An agent the daemon booted, by reference: what a caller needs to talk to it, find its sessions, and stop it. */
 export type Launched = {
@@ -9,7 +11,13 @@ export type Launched = {
     name: string
     /** The agent's project folder — where its sessions are recorded. */
     root: string
-    link: { request(input: unknown): Promise<unknown> }
+    link: Pick<SupervisorToAgent, "request" | "ingest" | "interrupt">
+    /** Everything it commits to its session, as it does. */
+    bus: { onAny(handler: (type: string, event: unknown) => void): () => void }
+    /** What it thinks with. Null for a cognet that asks for no engine. */
+    engines: EngineSelection | null
+    /** Its session log: read as it stands, and written to by whoever runs it. */
+    record: SessionRecord
     /** Shuts it down through its link, which drains it and closes its session log. */
     stop(): Promise<void>
 }
@@ -64,11 +72,21 @@ export function Launcher(opts: { agents: AgentsT; version?: string }) {
             await host.agents.zeno.ensure()
             return host.agents.zeno.name
         },
-        /** `connect`: a world address (`world://…`) the agent embodies in, as `-c` gives one. */
-        async launch(ref: string, input: { job?: string; connect?: string } = {}): Promise<Launched> {
+        /** The policy decisions of the profile these agents run under: its standing grants, and who else may be asked. */
+        async escalations(): Promise<PlatformT["agents"]["escalations"]> {
+            return (await current()).agents.escalations
+        },
+        /** Write the model an agent starts with into its config. Whatever is running keeps the one it has. */
+        async prefer(ref: string, model: string): Promise<void> {
+            const project = await (await current()).agents.resolve(ref)
+            await project.model.set(model)
+        },
+        /** `session`: the id to run under, taken up where it left off if it has a log. `connect`: a world address (`world://…`) the agent embodies in, as `-c` gives one. */
+        async launch(ref: string, input: { job?: string; connect?: string; session?: string } = {}): Promise<Launched> {
             const host = await current()
             const project = await host.agents.resolve(ref)
             const instance = await host.agents.spawn(project, {
+                ...(input.session ? { session: input.session } : {}),
                 ...(input.job ? { job: input.job } : {}),
                 ...(input.connect ? { env: { AXON_CONNECT: input.connect } } : {}),
             })
@@ -84,6 +102,9 @@ export function Launcher(opts: { agents: AgentsT; version?: string }) {
                 name: source.project.name,
                 root: source.project.root,
                 link: source.agent.link,
+                bus: source.agent.bus,
+                engines: source.agent.engines ?? null,
+                record: source.agent.session,
                 stop: () => host.agents.stop(instance.sessionId),
             }
         },

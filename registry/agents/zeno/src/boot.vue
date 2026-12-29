@@ -155,7 +155,7 @@
     <ul>
         <li><code>axon init &lt;name&gt;</code> — create one</li>
         <li><code>axon dev</code> — run it locally</li>
-        <li><code>axon deploy</code> — put it in the cloud</li>
+        <li><code>axon publish</code> — share it on the registry</li>
     </ul>
 
     <p>

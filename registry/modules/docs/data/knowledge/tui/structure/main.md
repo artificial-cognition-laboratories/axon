@@ -1,5 +1,6 @@
 ---
 title: main.ts
+description: "main.ts is your terminal config. It runs at module scope on every launch and every reload."
 icon: vscode-icons:file-type-typescript
 ---
 

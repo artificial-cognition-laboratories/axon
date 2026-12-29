@@ -1,5 +1,6 @@
 ---
 title: commands
+description: "Register commands in the terminal's : tree. Built-ins win collisions, and between extensions the first loaded keeps the path."
 ---
 
 # commands

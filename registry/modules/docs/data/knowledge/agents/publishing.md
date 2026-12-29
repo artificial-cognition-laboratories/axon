@@ -1,10 +1,11 @@
 ---
 title: Publishing
+description: "Publish an agent to the Axon registry so others can clone it into their own Axon setup."
 ---
 
 # Publishing
 
-Publishing an agent adds it to the Axon registry so others can install it into their own Axon setup. This is separate from [deploying](/docs/v2/deploy) — which gives your agent a live cloud endpoint.
+Publishing an agent adds it to the Axon registry so others can install it into their own Axon setup.
 
 ```bash
 axon publish
@@ -75,7 +76,7 @@ Team accounts can publish under a shared scope. Configure team scope in your acc
 | `package.json`       |                                                             |
 | `axon.manifest.json` |                                                             |
 
-`server/` routes are not included in a published agent. Routes are deployment-specific — they expose your agent to the internet and are not something an installer takes on. Prompts, scripts, and tools are the portable parts.
+`server/` routes are not included in a published agent. Routes are specific to where you run the agent — they expose it to the network and are not something an installer takes on. Prompts, scripts, and tools are the portable parts.
 
 ## What happens after publish
 

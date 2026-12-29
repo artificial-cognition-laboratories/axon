@@ -1,5 +1,6 @@
 ---
 title: Agent
+description: "An Axon agent is a TypeScript project. You author identity, tools, scripts and policy — the loop, context and tool dispatch are the runtime's."
 ---
 
 # Agent
@@ -8,8 +9,8 @@ An agent is a TypeScript project with a shape Axon knows how to read. You author
 things: identity, tools, scripts, and policy. The loop, context assembly, tool dispatch,
 session persistence, stop conditions — you write none of it.
 
-Boot it in the TUI on your laptop, run it headless in CI, deploy it as a live cloud
-service with a public URL and API key. The folder is the same in every case.
+Boot it in the TUI on your laptop, run it headless in CI, serve it from a container on your
+own infrastructure. The folder is the same in every case.
 
 ## Create one
 
@@ -28,17 +29,35 @@ Here's what you get:
 
 ```bash
 my-agent/
-├── data/            # durable storage and knowledge
-├── modules/         # installed capabilities
-├── server/          # HTTP routes, plugins (optional)
 ├── src/
-│   ├── prompts/     # context it can load
-│   ├── scripts/     # how work is orchestrated
-│   ├── tools/       # what it can do
 │   └── boot.vue     # who the agent is
 ├── tests/           # boot test to prove it runs
-└── axon.config.ts   # engine, policy, environment
+├── axon.config.ts   # engine, modules, policy, environment
+└── package.json
 ```
+
+The rest of the shape is **opt-in**: `src/tools/` when it needs to do something,
+`src/scripts/` to orchestrate work, `src/prompts/` for context it can load, `server/` for
+HTTP routes, `data/` for durable storage. Axon discovers whatever is there at boot, so
+folders you do not use simply do not exist. Modules are the exception — they are declared
+in `axon.config.ts` rather than dropped in a folder, which keeps an agent's dependencies
+readable in one place.
+
+## Run it
+
+```bash
+axon dev
+```
+
+::TerminalImage{src="/tui/agent-dev-server.webp" alt="axon dev printing the Axon dev server banner: local URL localhost:3010, the agent @axon/zeno, engine auto, its loaded modules, ready in 817ms, and watching for changes"}
+::
+
+The agent boots as a local HTTP server and **watches your files**. Edit `boot.vue`, a tool
+or a prompt and it hot-reloads in place — the session survives, so you are not restarting
+a conversation to see a change. The banner tells you what actually loaded, which is the
+fastest way to notice a tool that failed to register.
+
+See [axon dev](/docs/v2/cli/dev).
 
 ## The build journey
 
@@ -55,10 +74,6 @@ no schemas.
 **[Scripts](/docs/v2/agent/build/scripts)** — TypeScript files that orchestrate work:
 load context, call the agent, process results. One script runs identically from the
 terminal, the TUI, an HTTP route, or another script.
-
-**[Working with Agents](/docs/v2/fleet)** — when one agent isn't enough. Scripts that
-boot several, agents that orchestrate other agents, how they talk, and how you debug a
-system made of more than one.
 
 **[Routes & Hooks](/docs/v2/concepts/events-and-inbox)** — `server/api/` makes the agent
 addressable; hooks let it react when the outside world does something. This is how an

@@ -1,9 +1,8 @@
 export * from "./blueprint"
 export * from "./config"
-export * from "./connect"
 export * from "./connections"
 export * from "./define"
-export * from "./deploy"
+export * from "./image"
 export * from "./engine"
 export * from "./inference"
 export * from "./services"
@@ -41,7 +40,7 @@ export * from "./policy-shell"
 
 /**
  * The one handle every running agent is reached through — local, daemon, or
- * deployed. See agent-handle.ts for why the transports share a type.
+ * attached over the wire. See agent-handle.ts for why the transports share a type.
  */
 export type { AxonAgentHandle, AxonAuthoringHandle, AxonMirroredSession, AxonSessionHandlers } from "./agent-handle"
 export { ProviderUsageWire } from "./provider-usage"

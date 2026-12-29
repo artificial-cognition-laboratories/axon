@@ -47,6 +47,9 @@ const channels = await connect({
         async prompts(request) {
             return { served: request.action, ...(request.name ? { name: request.name } : {}) }
         },
+        settle() {
+            return supervisor.settle()
+        },
         async shutdown() {
             stopping = true
             supervisor.commit("axon:log:info" as never, { message: "shutdown" } as never)

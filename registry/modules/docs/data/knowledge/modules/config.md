@@ -1,5 +1,6 @@
 ---
 title: module.config.ts
+description: "module.config.ts is the entry point for every Axon module, declaring identity, configuration, env requirements, hooks and boot lifecycle."
 ---
 
 # module.config.ts

@@ -1,5 +1,6 @@
 ---
 title: axon install
+description: "axon install adds a registry module to the agent project in the current directory, resolving the project from your working directory."
 ---
 
 # axon install
@@ -28,8 +29,7 @@ modules are discovered and plugged into the agent automatically; `modules/` rema
 local, relative-path modules.
 
 If the module declares environment variable requirements, the CLI reports them.
-Local development values belong in the project's `.env`; deployed values are
-read from the agent project's `.env` on deploy.
+Values belong in the agent project's `.env`, which goes wherever the agent runs.
 
 ```bash
 axon install @acme/github
@@ -39,3 +39,23 @@ axon install @acme/github
 ```
 
 See [Modules](/docs/v2/modules/overview) for the module authoring reference.
+
+## Options
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--json` | `false` | Print one line of JSON to stdout and nothing else |
+
+## axon uninstall
+
+The mirror of install: removes a module from the agent in the current directory, or an
+extension from your profile.
+
+```bash
+axon uninstall @acme/github        # a module, from this agent
+axon uninstall @axon/nord          # an extension, from your profile
+```
+
+Routed by what is being uninstalled, the same way `install` is — you name the thing, not
+the kind. What the profile DECLARES decides it: an extension it lists is an extension, and
+anything else is a module.

@@ -6,6 +6,7 @@ import { CognetHost } from "../../../../src/host"
 import { Discovered } from "../../../../src/discovered"
 import { component, type EcsT } from "../../../../src/ecs"
 import { clock, defineSystem } from "../../../../src/schedule"
+import { effects } from "../../../../src/effects"
 
 const ecs = () => (globalThis as unknown as { ecs: EcsT }).ecs
 
@@ -16,6 +17,8 @@ const total = component<number>()
 const left = component<number>()
 const right = component<number>()
 const joined = component<number>()
+/** Whether `right` ran inside an effects hold — what a native system on a worker requires. */
+const held = component<boolean>()
 
 /** Burn the time a heavy system would, so overlap is measurable. */
 function spin(ms: number): void {
@@ -53,8 +56,9 @@ const measureLeft = defineSystem({
 const measureRight = defineSystem({
     thread: "worker",
     reads: [frame],
-    writes: [right],
+    writes: [right, held],
     run() {
+        ecs().component.set("self", held, effects.holding())
         spin(60)
         const seen = ecs().component.get("self", frame)!
         if (seen.n === 3) throw new Error("right refuses frame 3")
@@ -71,7 +75,7 @@ const join = defineSystem({
 })
 
 const discovered = Discovered({
-    definitions: [{ file: "components.ts", module: { frame: frame, total: total, left: left, right: right, joined: joined }, names: ["frame", "total", "left", "right", "joined"] }],
+    definitions: [{ file: "components.ts", module: { frame: frame, total: total, left: left, right: right, joined: joined, held: held }, names: ["frame", "total", "left", "right", "joined", "held"] }],
     systems: [
         { file: "sense.system.ts", module: { default: sense } },
         { file: "measure/left.system.ts", module: { default: measureLeft } },

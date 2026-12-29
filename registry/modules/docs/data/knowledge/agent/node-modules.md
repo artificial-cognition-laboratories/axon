@@ -1,5 +1,6 @@
 ---
 title: node_modules/
+description: "How an Axon agent's dependency tree works, and the difference between installed Axon modules and plain npm packages."
 ---
 
 # node_modules/

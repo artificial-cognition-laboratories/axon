@@ -60,3 +60,18 @@ test("cancelling a real transfer leaves no installed model or partial file", asy
     expect(await store.list()).toEqual([])
     expect((await readdir(root)).some(name => name.startsWith(".incoming-"))).toBe(false)
 })
+
+test("a set already on disk takes the traits its declaration now gives", async () => {
+    const root = await mkdtemp(join(tmpdir(), "axon-model-set-"))
+    cleanup.push(() => rm(root, { recursive: true, force: true }))
+    const server = Bun.serve({ port: 0, fetch: request => request.method === "HEAD" ? new Response(null) : new Response(new URL(request.url).pathname) })
+    cleanup.push(async () => { await server.stop(true) })
+    const store = ModelStore({ root: root })
+    const fetcher = Fetch({ store: store, fetch: (input, init) => fetch(new URL(new URL(String(input)).pathname, server.url), init) })
+    const repo = { host: "hf" as const, repo: "test/voice", rev: "main", key: "speak" }
+    const files = ["config.json", "onnx/model.onnx"]
+    await fetcher.manifest({ repo: repo, files: files, primary: "onnx/model.onnx", traits: { capability: "speech", type: "transform", in: [], out: [] } })
+    await fetcher.manifest({ repo: repo, files: files, primary: "onnx/model.onnx", traits: { capability: "speech", type: "transform", in: ["text"], out: ["audio"] } })
+    const [record] = await store.list()
+    expect(record?.traits).toEqual({ capability: "speech", type: "transform", in: ["text"], out: ["audio"] })
+})

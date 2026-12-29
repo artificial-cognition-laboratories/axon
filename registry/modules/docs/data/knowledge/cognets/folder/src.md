@@ -1,67 +1,59 @@
 ---
 title: src
-description: The brain's source tree — one required file, the rest is yours.
+description: Where a mind's systems live — laid out the way the mind is shaped.
 ---
 
 # src
 
-```bash
-src/
-├── main.ts      # required — declares loop()
-└── state.ts     # convention — resident memory
-```
-
-`main.ts` is the only file the compile step looks for. Everything else is ordinary
-TypeScript that `main.ts` imports, bundled into the artifact along with it.
-
-## What gets bundled
-
-The compile step follows the import graph from `main.ts` (and from `plugins/`) and inlines
-everything into one self-contained ESM file. So splitting the brain across files costs
-nothing at runtime:
+`src/` holds the systems, and the plain code they call. See
+[Systems](/docs/v2/cognets/concepts/systems) for what a system is.
 
 ```bash
 src/
-├── strategy/
-│   ├── critique.ts
-│   └── plan.ts
-├── main.ts
-├── parse.ts         # interpreting engine output
-├── render.ts        # context assembly
-└── state.ts
+├── sense/
+│   └── imu/
+│       ├── imu.system.ts        # the system sense/imu/imu
+│       └── imu.ts               # plain functions it calls
+├── body/
+│   ├── odometry.system.rs       # the system body/odometry
+│   └── odometry.rs
+└── follow/
+    └── detect.system.py         # the system follow/detect
 ```
 
-Normal imports, normal module scope, one copy of each module per brain.
+There is no required layout, and languages mix freely, file by file.
 
-## A note on dependencies
+## Names come from the path
 
-npm packages work — declare them in `package.json` and import them normally. They're
-bundled in with your source.
+A system is named by its path, less `src/` and `.system.*`: `src/body/odometry.system.rs` is
+`body/odometry`. Nobody writes a name, so none drifts from its file. Move a folder and
+everything in it is renamed with it.
 
-What does *not* work is reaching for the environment. There is no `node:fs`, no
-`node:net`, no `process.env` that means anything. A cognet that imports a package which
-opens a socket at import time will fail, and it should: the
-[kernel contract](/docs/v2/cognets/engine/kernel-contract) is the only door to the
-outside, and it is a narrow one.
+Every record the mind leaves — in the debugger, in Fleet — is labelled with these names.
 
-Pure computation is fine. A tokenizer, a math library, a parser, a data structure — all
-ordinary dependencies. Anything that wants I/O belongs on the other side of
-`kernel.run()`.
+## Folders are parts
 
-## Suggested shape
+A folder is one part of the mind: its systems, their plain code, and — often — the component
+files they write. What a part offers the rest goes in its `export.components.*`.
 
-For anything beyond a trivial loop, the split that tends to hold:
+## Lay it out as the mind is shaped
 
-| File | Owns |
-|---|---|
-| `main.ts` | the pipeline — which phases run, in what order, under what conditions |
-| `state.ts` | the resident model |
-| `render.ts` | turning the model into whatever the engine consumes |
-| `parse.ts` | turning engine output back into decisions |
+The folder tree is how the mind reads in every trace, so lay it out by what each part does.
+Terry's top level:
 
-That keeps `main.ts` readable as a description of how the brain thinks, which is the file
-someone reads first when they clone your cognet.
+```bash
+src/
+├── sense/       # turns what the body senses into what the mind believes
+├── world/       # what the mind remembers: the map, the things in it
+├── control/     # what it decides
+└── motor/       # what it tells the body
+```
 
-`zero` uses `main.ts` + `state.ts` and puts its grammar in a shared library, because its
-render step is a call into the AIR format rather than bespoke logic. See
-[Anatomy of zero](/docs/v2/cognets/building/zero).
+Reorganising is moving folders. The names follow.
+
+## Systems are glue
+
+A system file is short: what it touches, a few lines reading the world, a call to plain
+code, a write. The work lives in plain files beside it — `odometry.rs` beside
+`odometry.system.rs` — that take values and return values, and are tested without a world.
+Code more than one part of the mind needs goes in [`library/`](/docs/v2/cognets/folder/library).

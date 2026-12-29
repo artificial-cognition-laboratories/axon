@@ -171,4 +171,10 @@ export type AxonChunk = {
     of: string
     /** closes the group — the emission is complete */
     final?: boolean
+    /**
+     * closes the group SHORT, with `final`: the emitter withdrew the rest. A
+     * consumer still presenting earlier chunks stops — a voice cut off
+     * mid-sentence because the person it was answering spoke again.
+     */
+    cut?: boolean
 }

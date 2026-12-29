@@ -37,25 +37,14 @@ import type { CapsulePolicy } from "@arcforge/types"
  */
 
 /**
- * Framework-owned names an agent's own `.env` must not set.
- *
- * Mirrors the deploy path's `RESERVED` list, which guarded this at upload time
- * only — so a LOCAL `.env` could set `AGENT_ID` and quietly reidentify the
- * agent to itself. The same guard belongs on both paths or it guards the
- * inconvenient one and not the reachable one.
+ * Framework-owned names an agent's own `.env` must not set: the runtime sets
+ * them, and the self-host image (`@axon/docker`) reads AGENT_ROOT and PORT.
+ * One list, read by the box here and by `.env` writes in the platform, so the
+ * two can never disagree about what is reserved.
  */
-const RESERVED = new Set([
-    "AGENT_ID",
-    "DEPLOYMENT_ID",
-    "OWNER_USER_ID",
-    "AXON_TIER",
-    "AXON_WARMTH",
-    "GCP_PROJECT_ID",
-    "GCP_REGION",
-    "AXON_SOURCE",
+export const RESERVED_ENV: ReadonlySet<string> = new Set([
     "AGENT_ROOT",
     "AXON_API_BASE",
-    "AXON_JWT_PUBLIC_KEY",
     "PORT",
 ])
 
@@ -95,7 +84,7 @@ export function resolveEnv(opts: EnvOpts): ResolvedEnv {
 
     // The agent's own file first.
     for (const [key, value] of Object.entries(opts.agentEnv)) {
-        if (RESERVED.has(key)) {
+        if (RESERVED_ENV.has(key)) {
             throw err("AGENT_ENV_RESERVED", {
                 detail: `.env cannot set framework-owned variable "${key}"`,
                 context: { key },

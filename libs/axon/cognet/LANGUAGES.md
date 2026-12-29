@@ -284,8 +284,8 @@ declarations and run records, which are the same whatever served the job.
   thousands of tiny components every tick.
 - Replay determinism weakens where a GPU model runs: replays are scored
   within tolerances, not demanded identical.
-- Deploys that carry a Python environment (and CUDA) are heavier; the cheap
-  `axon deploy` path stays for TypeScript-only cognets.
+- Images that carry a Python environment (and CUDA) are heavier; the light
+  `axon bundle --image` path stays for TypeScript-only cognets.
 - Each language's library must keep up with the protocol. A mismatch fails
   at the first job, loudly.
 

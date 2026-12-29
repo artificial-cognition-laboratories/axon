@@ -1,5 +1,6 @@
 import { err } from "@arcforge/err"
 import type { AgentsT } from "../agents/index"
+import type { ConversationsT } from "../conversations/index"
 import type { DictationT } from "../dictation/index"
 import type { LabsT } from "../labs/index"
 import type { MachineT } from "../machine/index"
@@ -26,6 +27,7 @@ type ServiceOpts = {
     controls: ControlsT
     models: ModelsT
     dictation: DictationT
+    conversations: ConversationsT
     agents: AgentsT
     labs: LabsT
 }
@@ -143,6 +145,7 @@ export function Service(opts: ServiceOpts) {
 
     /** Stop listening and release the pidfile. Idempotent. */
     async function shutdown(): Promise<void> {
+        opts.conversations.dispose()
         await opts.agents.dispose()
         // After agents, so leases are released by agents leaving rather
         // than by bodies being pulled out from under them.

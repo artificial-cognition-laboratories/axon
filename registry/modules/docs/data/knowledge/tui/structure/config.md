@@ -1,5 +1,6 @@
 ---
 title: profile.config.ts
+description: "profile.config.ts declares which extensions the Axon terminal loads, plus your settings."
 icon: vscode-icons:file-type-typescript
 ---
 
@@ -57,6 +58,33 @@ settings: {
 `theme` is the same value `"` writes when you pick one, so switching in the TUI edits this
 file. `paths` adds scan roots beyond `agents/` — see
 [agents/](/docs/v2/tui/structure/agents).
+
+Eight keys in total, and the set is closed — see
+**[Settings](/docs/v2/tui/settings)** for every one of them.
+
+## policy
+
+A ceiling over every agent this profile runs. Top level, beside `extensions` and
+`settings` — never inside them.
+
+```ts
+policy: {
+    shell: {
+        allow: ["*"],                    // any program, but...
+        args:  { "*": "escalate" },      // ...every invocation asks
+        raw:   false,                    // and never through sh -c
+        spawn: false,                    // long-lived children: off entirely
+    },
+    env: { allow: [] },                  // no host variables reach any agent
+}
+```
+
+An agent narrows within it and can never widen it, so this is where "nothing on my machine
+touches `~/.ssh`" belongs — it holds even for an agent you installed and never read.
+
+See **[Policy](/docs/v2/tui/policy)** for how the ceiling resolves against an agent's own
+rules, and [policy](/docs/v2/agent/policy) for what each capability accepts — the same
+shape an agent declares, read as a ceiling.
 
 ## Edited by hand or by command
 

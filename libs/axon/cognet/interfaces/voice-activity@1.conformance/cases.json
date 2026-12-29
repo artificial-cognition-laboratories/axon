@@ -1,0 +1,14 @@
+[
+    {
+        "name": "hears a voice in speech, at a rate other than its model's",
+        "call": "detect",
+        "given": { "heard": { "sound": { "$sound": { "file": "hello-world.24k.f32", "rate": 24000 } } } },
+        "expect": { "p": { "length": { "min": 1 }, "loudest": { "min": 0.5 } }, "frameMs": { "min": 1 }, "memory": { "type": "string" } }
+    },
+    {
+        "name": "hears no voice in a quiet second",
+        "call": "detect",
+        "given": { "heard": { "sound": { "$sound": { "seconds": 1, "rate": 16000 } } } },
+        "expect": { "p": { "length": { "min": 1 }, "loudest": { "max": 0.5 } }, "memory": { "type": "string" } }
+    }
+]

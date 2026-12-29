@@ -9,7 +9,7 @@ import type { AxonIngest } from "./supervisor"
  * ── Why one type for three transports ───────────────────────────────────────
  *
  * An agent may be a process this daemon supervises, a process on another
- * machine's daemon, or a deployment reached over HTTPS. Those differ in how
+ * machine's daemon, or an agent attached by URL. Those differ in how
  * bytes move and in nothing else that a consumer should have to know.
  *
  * Before this, they differed in TYPE: a local agent returned an object graph
@@ -119,7 +119,7 @@ export type AxonAgentHandle = {
 /**
  * The read surface of an agent's log.
  *
- * Modelled on `MirroredSession`, which already solved this for deployments —
+ * Modelled on `MirroredSession`, which already solved this for attached agents —
  * the accumulated view plus a subscription that replays from a cursor and
  * survives reconnection. A flatter "subscribe(handler)" was the obvious first
  * shape and would have thrown away the two facts a consumer actually needs:
@@ -167,7 +167,7 @@ export type AxonSessionHandlers = {
  * The authoring verbs, available only where the agent's project is.
  *
  * Deliberately NOT on `AxonAgentHandle`. `prompts` and `run` read and execute
- * source that lives beside the agent on disk — a deployment has no project to
+ * source that lives beside the agent on disk — an attached agent has no project to
  * read, and a daemon on another machine has one this caller cannot see. A
  * transport that cannot do them says so by not implementing this, rather than
  * by throwing at a verb the type promised.

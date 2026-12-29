@@ -1,5 +1,6 @@
 ---
 title: Scripts
+description: "Scripts are TypeScript files in src/scripts/ that orchestrate work — load context, call the agent, process results, write files."
 ---
 
 # Scripts
@@ -56,29 +57,15 @@ const { file, verbose } = defineArgs<{ file: string; verbose?: boolean }>()
 ```
 
 ```bash
-axon run review --file src/index.ts --verbose
+axon . -s review --file src/index.ts --verbose
 ```
-
-## Scripts that need more than one agent
-
-A script in `src/scripts/` belongs to its agent, and `axon` is that agent. When work
-needs a second one — a reviewer to check the reviewer, a specialist for one step — it
-belongs in a [global script](/docs/v2/fleet/code) instead: an ordinary `*.axon.ts`
-file that boots the agents it needs and composes them.
-
-```ts
-// review.axon.ts
-const { barry, checker } = await Fleet({ barry: "../barry", checker: "../checker" })
-```
-
-See [Working with Agents](/docs/v2/fleet).
 
 ## One script, four doors
 
 The same script runs identically from everywhere. Write it once:
 
 ```bash
-axon run review --file src/index.ts     # headless, from the terminal
+axon . -s review --file src/index.ts    # headless, from the terminal
 ```
 
 - **TUI** — not currently exposed; run scripts from the CLI.
@@ -87,7 +74,3 @@ axon run review --file src/index.ts     # headless, from the terminal
 
 Headless runs are the fast feedback loop: the agent boots, the script runs, the agent
 exits. No session to set up, no interface in the way.
-
----
-
-Next: [Fleet](/docs/v2/fleet) — composing work across several agents.

@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync } from "node:fs"
+import { closeSync, openSync, readSync, statSync } from "node:fs"
 import { ENTRY_EVENT_PREFIXES } from "@arcforge/types"
 
 /** One resumable session on disk — the durable record of a past (or current) conversation. */
@@ -114,6 +114,19 @@ const ENTRY_TYPE_MARKERS = ENTRY_EVENT_PREFIXES.map(prefix => `"type":"${prefix}
 
 /** Session files are compact JSONL authored by core; stop scanning as soon as the first entry appears. */
 export function sessionHasEntries(file: string): boolean {
+    // Asked of every session on every listing. A log only grows, so one that
+    // has an entry always will, and one that has not changed still has none.
+    const { size } = statSync(file)
+    const known = answered.get(file)
+    if (known && size >= known.size && (known.entries || size === known.size)) return known.entries
+    const entries = findsEntry(file)
+    answered.set(file, { size: size, entries: entries })
+    return entries
+}
+
+const answered = new Map<string, { size: number; entries: boolean }>()
+
+function findsEntry(file: string): boolean {
     const fd = openSync(file, "r")
     const buffer = Buffer.allocUnsafe(64 * 1024)
     const overlap = Math.max(...ENTRY_TYPE_MARKERS.map(marker => marker.length)) - 1

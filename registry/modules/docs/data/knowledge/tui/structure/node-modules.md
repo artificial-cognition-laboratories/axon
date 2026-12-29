@@ -1,5 +1,6 @@
 ---
 title: node_modules/
+description: "Dependencies for your Axon profile config — installed by bun, regenerable, never committed."
 icon: vscode-icons:folder-type-node
 ---
 

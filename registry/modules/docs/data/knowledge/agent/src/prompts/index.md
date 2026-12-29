@@ -1,5 +1,6 @@
 ---
 title: prompts/
+description: "Prompts are reusable context loaded at invocation time, rendered to markdown and passed into the agent's context for that call."
 icon: vscode-icons:default-folder
 ---
 

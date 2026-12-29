@@ -74,10 +74,22 @@ export function Conformance(opts: { use: CognetUse; provider: ServiceProvider; d
         if (value === null || typeof value !== "object") return value
         const record = value as Record<string, unknown>
         if ("$picture" in record) return picture(record.$picture as Picture)
+        if ("$sound" in record) return sound(record.$sound as Sound)
         if ("$u8" in record) return Uint8Array.from(record.$u8 as number[])
         if ("$f32" in record) return Float32Array.from(record.$f32 as number[])
         if ("$call" in record) return opts.provider.call(record.$call as string, await inputs(record.given ?? {}))
         return Object.fromEntries(await Promise.all(Object.entries(record).map(async ([key, item]) => [key, await input(item)])))
+    }
+
+    /** Sound written in a case: `seconds` of silence, or the raw float32 samples of a file beside the cases. */
+    function sound(spec: Sound): { rate: number; samples: Float32Array } {
+        if (spec.file) {
+            const bytes = readFileSync(join(opts.dir, spec.file))
+            if (bytes.length % 4 !== 0) throw err("SERVICE_INVALID", { detail: `${spec.file} is not whole float32 samples (${bytes.length} bytes)` })
+            return { rate: spec.rate, samples: new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) }
+        }
+        if (spec.seconds === undefined) throw err("SERVICE_INVALID", { detail: "a $sound is { rate, seconds } of silence or { rate, file }" })
+        return { rate: spec.rate, samples: new Float32Array(Math.round(spec.seconds * spec.rate)) }
     }
 
     /** A picture written in a case: one colour all over, or the raw RGB bytes of a file beside the cases. */
@@ -91,6 +103,7 @@ export function Conformance(opts: { use: CognetUse; provider: ServiceProvider; d
 }
 
 type Picture = { width: number; height: number; fill?: [number, number, number]; file?: string }
+type Sound = { rate: number; seconds?: number; file?: string }
 
 /** The cases beside an interface. */
 function cases(dir: string): Case[] {
@@ -104,20 +117,28 @@ function cases(dir: string): Case[] {
 /**
  * Whether `value` is what `expected` says, every way it is not added to
  * `problems`. An object of fields checks each; `{ min, max }`, `{ oneOf }`,
- * `{ type }`, `{ length }` and `{ each }` check what they name; anything else
- * must be equal — a number within its field's tolerance.
+ * `{ type }`, `{ length }`, `{ each }`, `{ contains }` (text, ignoring case)
+ * and `{ loudest }` (the largest magnitude in a list of numbers) check what
+ * they name; anything else must be equal — a number within its field's
+ * tolerance.
  */
 function check(value: unknown, expected: unknown, path: string, within: Record<string, number>, answer: unknown, problems: string[]): void {
     const at = path || "the answer"
     if (expected !== null && typeof expected === "object" && !Array.isArray(expected)) {
         const rule = expected as Record<string, unknown>
         const keys = Object.keys(rule)
-        const rules = ["min", "max", "oneOf", "type", "length", "each"]
+        const rules = ["min", "max", "oneOf", "type", "length", "each", "contains", "loudest"]
         if (keys.length > 0 && keys.every(key => rules.includes(key))) {
             if (rule.type !== undefined && typeof value !== rule.type) problems.push(`${at} is ${typeof value}, not ${rule.type}`)
             if (rule.min !== undefined && !(typeof value === "number" && value >= (rule.min as number))) problems.push(`${at} is ${JSON.stringify(value)}, below ${rule.min}`)
             if (rule.max !== undefined && !(typeof value === "number" && value <= (rule.max as number))) problems.push(`${at} is ${JSON.stringify(value)}, above ${rule.max}`)
             if (rule.oneOf !== undefined && !(rule.oneOf as unknown[]).includes(value)) problems.push(`${at} is ${JSON.stringify(value)}, not one of ${JSON.stringify(rule.oneOf)}`)
+            if (rule.contains !== undefined && !(typeof value === "string" && value.toLowerCase().includes(String(rule.contains).toLowerCase()))) problems.push(`${at} is ${JSON.stringify(value)}, which does not contain "${rule.contains}"`)
+            if (rule.loudest !== undefined) {
+                const items = listed(value)
+                if (items === null || items.some(item => typeof item !== "number")) problems.push(`${at} is not a list of numbers`)
+                else check(items.reduce((peak: number, item) => Math.max(peak, Math.abs(item as number)), 0), rule.loudest, `${at}'s loudest`, within, answer, problems)
+            }
             if (rule.length !== undefined) {
                 const length = lengthOf(value)
                 if (length === null) problems.push(`${at} has no length`)

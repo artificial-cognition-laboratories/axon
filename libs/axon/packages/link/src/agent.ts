@@ -40,6 +40,8 @@ export type AgentServices = {
     interrupt(reason: "user" | "shutdown"): void
     /** Drain and exit. */
     shutdown(): Promise<void>
+    /** Resolve once the supervisor has applied every commit made so far — `AgentToSupervisor.settle`. */
+    settle(): Promise<void>
 }
 
 /**
@@ -51,16 +53,34 @@ export type AgentServices = {
  * `wake` verb would overrule that decision from outside the mind it belongs to.
  */
 export function agentHandlers(services: AgentServices) {
+    /**
+     * A reply that means "the work is done" goes out only after the work's
+     * commits have landed — on failure too, so the error's own events arrive
+     * before the error does. `axon <agent> -p` prints off the commit stream
+     * and stops the agent when `request` resolves; unsettled, it stopped it
+     * with the answer still queued.
+     *
+     * `shutdown` is not settled here: the process exits right after its
+     * reply, so the runtime settles before scheduling that exit itself.
+     */
+    async function settled<T>(work: Promise<T>): Promise<T> {
+        try {
+            return await work
+        } finally {
+            await services.settle()
+        }
+    }
+
     return {
         control: {
             async call(verb: string, arg: unknown): Promise<unknown> {
                 switch (verb) {
                     case VERB.stimulus: return services.stimulus(arg as AxonStimulusEntry)
                     case VERB.ingest: return services.ingest(arg as AxonIngest)
-                    case VERB.update: return services.update(arg as AxonBlueprint)
+                    case VERB.update: return settled(services.update(arg as AxonBlueprint))
                     case VERB.shutdown: return services.shutdown()
-                    case VERB.request: return services.request(arg as Parameters<AgentServices["request"]>[0])
-                    case VERB.run: return services.run(arg as string)
+                    case VERB.request: return settled(services.request(arg as Parameters<AgentServices["request"]>[0]))
+                    case VERB.run: return settled(services.run(arg as string))
                     case VERB.prompts: return services.prompts(arg as { action: string })
                     case VERB.serve: return services.serve(serveInput(arg))
                     default: throw err("LINK_NO_HANDLER", { detail: verb, context: { verb } })
@@ -187,6 +207,12 @@ export function supervisorProxy(channels: LinkChannels): AgentToSupervisor {
                 scheduled = true
                 setImmediate(flush)
             }
+        },
+        async settle() {
+            // The batch goes first, then a round trip behind it on the same
+            // channel: the supervisor answers only after applying the batch.
+            flush()
+            await channels.data.call(VERB.settle, null)
         },
         escalate(call) {
             return channels.control.call<{ allow: boolean }>(VERB.escalate, call)

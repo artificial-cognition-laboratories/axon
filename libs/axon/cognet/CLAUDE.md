@@ -42,7 +42,11 @@ tick of its own). With no loop, a wake is exactly one tick.
 files declare its types, components and frames; `axon prepare` generates
 them into the agent frame's `cognet/schema/` — `#schema/x` (the `component()` /
 `frame()` handles) and `#schema/x.types` (types, plain data) — which discovery
-names from the path they mirror, like any hand-written file. The options a schema can use are `proto/cognet/cognet.proto`. A
+names from the path they mirror, like any hand-written file. The options a schema can use are `proto/cognet/cognet.proto`.
+A component's value type is a global in cognet source (`Voice`, `Floor`): the
+globals declare every type a component file declares, except a name two files
+share. Systems name components — `ecs.query`, `ecs.get`, `ecs.set`,
+`run.since` — so they import no handle. A
 hand-written `component<T>()` still works — that is how a cognet migrates —
 but the schema is the source of truth: it is what Rust and Python systems
 will be generated from. See `LANGUAGES.md`.
@@ -153,7 +157,8 @@ on a worker. Big state a worker system mutates in place and keeps (map
 tiles) should sit on a `SharedArrayBuffer`: it crosses as a reference.
 
 **Streams: every value, not the latest.** `streams: [c]` hands a run every
-value written to `c` since IT last ran — `run.since(c)`, in write order, a
+value written to `c` since IT last ran — `run.since("c")`, by the name `streams`
+gives it (a handle works too), in write order, a
 reaffirming write included — where `reads` gives only the latest. For what is
 written more often than its reader runs: readings integrated one by one, by a
 system on a beat or lagged. `ecs/history.ts` keeps every write of a streamed
@@ -371,7 +376,7 @@ component<T>(opts) / query(shape, opts) / frame(descriptor) // handles; named by
 Schedule({ ecs, systems, emit, trace, threads }) // derived order, checks, enforcement, one tick at a time
 Ticks()                         // the cognet-lifetime tick counter
 Clock({ emit, signal, ticks })  // runTick / runPhase / runSystem + the phase counter
-Ecs({ emit, stamp })            // entity / component / query / one / watch / observe — all by handle
+Ecs({ emit, stamp })            // query / get / set by component name, typed by the generated map; entity / component by handle (runtime and tests)
 ```
 
 The ABI itself (`KernelAbi`, `CognetConfig`, `CognetDefinition`) lives in

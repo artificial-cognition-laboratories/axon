@@ -1,5 +1,6 @@
 ---
 title: tests/
+description: "Agent tests are standard Bun test files in tests/, with the Axon() harness booting the real runtime against your actual axon.config.ts."
 icon: vscode-icons:folder-type-test
 ---
 
@@ -28,7 +29,7 @@ import { Mock } from "@arcforge/engines/mock"
 describe("my agent", () => {
     it("responds to a request", async () => {
         const runtime = await Axon({
-            blueprint: { config: { engine: Mock({ hello: "hi there" }) } },
+            blueprint: { config: { providers: [Mock({ hello: "hi there" })] } },
         })
 
         const result = await runtime.axon.request("hello")
@@ -53,7 +54,7 @@ just without a model.
 wiring without caring about content:
 
 ```ts
-providers: [Mock()], model: "mock:mock"
+providers: [Mock()]
 ```
 
 **Map** — patterns matched as case-insensitive substrings against the last user
@@ -62,13 +63,13 @@ message. A reply is spoken text, or a sequence of steps consumed one per loop ti
 ```ts
 import { Mock, run } from "@arcforge/engines/mock"
 
-engine: Mock({
+providers: [Mock({
     "sprint status": "Two issues remain in review.",
     "review the file": [
         run(`fs.read("src/index.ts")`),   // tick 1: the "model" acts
         "The file looks correct.",         // tick 2: it sees the result, then speaks
     ],
-})
+})]
 ```
 
 `run()` executes real code in the real capsule, under your real policy — the result
@@ -77,13 +78,13 @@ lands in the session log and the next tick sees it, exactly as in production.
 **Function** — full control. Receives the engine request, returns the next step:
 
 ```ts
-engine: Mock(async (req) => {
+providers: [Mock(async (req) => {
     const last = req.messages.at(-1)?.content ?? ""
     return `You said: ${last}`
-})
+})]
 ```
 
-See [Mock()](/docs/v2/agent/engines/mock) for the full reference.
+See [Mock()](/docs/v2/providers/mock) for the full reference.
 
 ## Asserting on results
 

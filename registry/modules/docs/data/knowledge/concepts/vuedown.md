@@ -1,5 +1,6 @@
 ---
 title: Vuedown
+description: "Axon reuses the .vue file format as a template language for generating prompt text. No browser, no DOM, no hydration — just templating."
 ---
 
 # Vuedown

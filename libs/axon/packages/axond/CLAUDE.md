@@ -155,7 +155,11 @@ on a long dictation. The arithmetic was already against it (~900ms a pass
 against a cadence wanting ~400ms); what only showed up in use is that the cost
 of being over budget lands on the parts that were WORKING, not on the feature
 that is late. It needs an out-of-process or much faster runtime, and has
-neither.
+neither. Speech models now have one: Kokoro and transformers.js recognisers
+each run in their own process (`src/models/hosted/`), because a recogniser
+queued behind a synthesis on the daemon thread took 3.4–5.1 s instead of
+~0.4 s. Two onnxruntime instances in one Bun process crash it, so these are
+processes, not workers.
 
 **Text is typed phrase by phrase, while you are still speaking.** That is only
 correct because `Segments` closes a segment after observing the pause that

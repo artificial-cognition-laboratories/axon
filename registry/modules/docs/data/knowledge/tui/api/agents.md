@@ -1,5 +1,6 @@
 ---
 title: agents
+description: "The agents API controls running instances: start by name, then address by instance, because one agent can have many live instances."
 ---
 
 # agents
@@ -35,7 +36,6 @@ type AgentInstance = {
 
 type AgentTarget = {
     readonly name: string
-    readonly kind: "local" | "deployed"
     readonly instances: readonly AgentInstance[]   // most recently focused first
 }
 ```

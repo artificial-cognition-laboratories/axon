@@ -110,7 +110,7 @@ describe("env.set: writing a key", () => {
     })
 })
 
-describe("env.set: refusing at the keystroke, not at deploy", () => {
+describe("env.set: refusing at the keystroke, not at boot", () => {
     test("rejects a malformed variable name", async () => {
         await withRoot(async root => {
             await expect(Manifest({ root }).env.set("not-a-name", "x"))
@@ -119,12 +119,12 @@ describe("env.set: refusing at the keystroke, not at deploy", () => {
     })
 
     test("rejects a framework-owned variable", async () => {
-        // These are set by the runtime. Caught here rather than at deploy,
+        // These are set by the runtime. Caught here rather than at boot,
         // which is the worst moment to learn a key set days ago was never
         // going to work.
         await withRoot(async root => {
             await expect(Manifest({ root }).env.set("PORT", "9999"))
-                .rejects.toMatchObject({ code: "AX-PROJECT-043" })
+                .rejects.toMatchObject({ code: "AX-CAPSULE-012" })
         })
     })
 

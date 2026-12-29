@@ -135,7 +135,7 @@ export function login(r: RendererHandle, opts: LoginOpts): string {
     }
 
     if (opts.result) {
-        // The identity block, shaped like publish's and deploy's: the outcome,
+        // The identity block, shaped like publish's: the outcome,
         // then the facts it produced. The email is IN the block rather than in
         // the ✓ line so the three facts read as one group — the ✓ says what
         // happened, the block says what you now have.

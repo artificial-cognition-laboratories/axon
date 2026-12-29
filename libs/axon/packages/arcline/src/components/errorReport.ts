@@ -18,7 +18,6 @@
  */
 
 import { icons, width, wrap } from "../core/index.ts"
-import { logs, type LogLine } from "./logs.ts"
 import type { RendererHandle } from "../core/index.ts"
 import type { AxonErrorLike } from "@arcforge/err"
 import type { AxonStackFrame } from "@arcforge/types"
@@ -41,15 +40,6 @@ export type ErrorReportOpts = {
      * different commands. Never invented from the error itself.
      */
     hint?: string
-    /**
-     * Output from the thing that failed — a container's own log tail.
-     *
-     * Not part of AxonErrorLike because it is not a property of the error, it
-     * is evidence gathered ABOUT it: `DeploymentFailedError` fetches a tail
-     * best-effort when a deployment enters `error`. Rendered last before the
-     * hint, where it reads as the explanation for everything above it.
-     */
-    output?: LogLine[]
 }
 
 export function errorReport(r: RendererHandle, error: AxonErrorLike, opts: ErrorReportOpts = {}): string[] {
@@ -93,12 +83,6 @@ export function errorReport(r: RendererHandle, error: AxonErrorLike, opts: Error
         lines.push("")
         lines.push(c.bold("Caused by"))
         lines.push(`${c.dim(icons.elbow)} ${c.error(causeMessage(error.cause))}`)
-    }
-
-    if (opts.output?.length) {
-        lines.push("")
-        lines.push(c.bold("Container output"))
-        lines.push(...logs(r, opts.output))
     }
 
     if (opts.hint) {

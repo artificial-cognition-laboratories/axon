@@ -1,5 +1,6 @@
 ---
 title: package.json
+description: "package.json is the agent's Bun project manifest, recording every Axon module and npm package installed into it."
 ---
 
 # package.json
