@@ -5,7 +5,7 @@ import type {
     AxonEngineRequest,
     EngineEffort,
 } from "@arcforge/types"
-import { Collect, failure } from "../shared"
+import { Collect, failure, sent } from "../shared"
 import type { SdkFinishReason, SdkLanguageModel, SdkMessage, SdkStreamPart, SdkUsage } from "./types"
 
 /** The spec version this adapter reads. See ./types.ts. */
@@ -66,12 +66,13 @@ export function AiSdk(options: AiSdkOptions): AxonEngineDriver {
             let usage: SdkUsage | undefined
             let requestId: string | undefined
 
+            const effort = req.effort ?? options.effort
             const result = await model.doStream({
                 prompt: toPrompt(req.messages),
                 ...(req.maxTokens !== undefined ? { maxOutputTokens: req.maxTokens } : {}),
                 ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
                 ...(req.signal ? { abortSignal: req.signal } : {}),
-                ...((req.effort ?? options.effort) ? { reasoning: req.effort ?? options.effort } : {}),
+                ...(effort !== undefined ? { reasoning: sent(effort) } : {}),
                 ...(options.body ? { providerOptions: { [provider]: options.body } } : {}),
             })
 

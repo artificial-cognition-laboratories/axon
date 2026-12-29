@@ -1,9 +1,18 @@
-import { describe, expect, test } from "bun:test"
-import { mkdtemp, mkdir, readdir, symlink, writeFile } from "node:fs/promises"
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtemp, mkdir, readdir, symlink, writeFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Assets } from "@arcforge/platform/build/project"
 import { Stage } from "@arcforge/platform/build/project/bundle/stage"
+
+const made: string[] = []
+/** A folder of this test's own, gone after it: `/tmp` is memory on some machines. */
+async function scratch(prefix: string): Promise<string> {
+    const root = await mkdtemp(join(tmpdir(), prefix))
+    made.push(root)
+    return root
+}
+afterEach(async () => { await Promise.all(made.splice(0).map(root => rm(root, { recursive: true, force: true }))) })
 
 /**
  * README assets — what `axon publish` will ship, and what it refuses.
@@ -23,7 +32,7 @@ const PNG_1X1 = Buffer.from(
 )
 
 async function project(files: Record<string, Buffer | string> = {}): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), "axon-assets-"))
+    const root = await scratch("axon-assets-")
     for (const [path, content] of Object.entries(files)) {
         const target = join(root, path)
         await mkdir(join(target, ".."), { recursive: true })
@@ -33,7 +42,7 @@ async function project(files: Record<string, Buffer | string> = {}): Promise<str
 }
 
 async function bundleDir(): Promise<string> {
-    return mkdtemp(join(tmpdir(), "axon-assets-bundle-"))
+    return scratch("axon-assets-bundle-")
 }
 
 describe("assets: what ships", () => {

@@ -29,6 +29,8 @@ type BlueprintOpts = {
     root: string
     /** Invocation directory used to discover the nearest .agents workspace. */
     cwd?: string
+    /** The folder the agent's work is done in. Its root when not said. */
+    workspace?: string
 }
 
 export type BlueprintResult = {
@@ -306,6 +308,7 @@ export function Blueprint(opts: BlueprintOpts) {
                     // Runtime output lives in the frame — see the note on
                     // paths.data in core's AxonBlueprint().
                     data: Frame({ root: root, kind: "agent" }).path("data"),
+                    workspace: opts.workspace ?? root,
                 },
             }
 

@@ -46,8 +46,9 @@ export function Services(opts: ServicesOpts) {
         async call(use: string, method: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal) {
             const provider = serving(use, method, "call")
             const run = opts.active()
-            return traced({ use: use, method: method, kind: "call", provider: provider, run: run }, async () => {
-                const answer = await provider.call(method, taken(use, provider, args), signal ? AbortSignal.any([signal, run.signal]) : run.signal)
+            const stop = signal ? AbortSignal.any([signal, run.signal]) : run.signal
+            return traced({ use: use, method: method, kind: "call", provider: provider, run: run, stop: stop }, async () => {
+                const answer = await provider.call(method, taken(use, provider, args), stop)
                 return handles.given(use, provider, answer)
             })
         },
@@ -55,7 +56,8 @@ export function Services(opts: ServicesOpts) {
         stream(use: string, method: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal) {
             const provider = serving(use, method, "stream")
             const run = opts.active()
-            return streamed({ use: use, method: method, provider: provider, run: run }, provider.stream(method, taken(use, provider, args), signal ? AbortSignal.any([signal, run.signal]) : run.signal))
+            const stop = signal ? AbortSignal.any([signal, run.signal]) : run.signal
+            return streamed({ use: use, method: method, provider: provider, run: run, stop: stop }, provider.stream(method, taken(use, provider, args), stop))
         },
 
         async open(use, method) {
@@ -99,7 +101,22 @@ export function Services(opts: ServicesOpts) {
         release(id) {
             return handles.release(id, granted)
         },
-    } satisfies KernelServices
+
+        /** A person stopped the agent: so does whatever a provider has going of its own. */
+        async interrupt(): Promise<void> {
+            await Promise.all(providers().map(provider => provider.interrupt?.()))
+        },
+
+        /** The agent is stopping. */
+        async shutdown(): Promise<void> {
+            await Promise.all(providers().map(provider => provider.close?.()))
+        },
+    } satisfies KernelServices & { interrupt(): Promise<void>; shutdown(): Promise<void> }
+
+    /** Every provider granted now, once each. */
+    function providers(): ServiceProvider[] {
+        return [...new Set(Object.keys(opts.uses()).flatMap(use => granted(use) ?? []))]
+    }
 
     /** The provider granted to `use` now, after checking the call is one its interface makes. */
     function serving(use: string, method: string, kind: "call" | "stream" | "session"): ServiceProvider {
@@ -123,7 +140,7 @@ export function Services(opts: ServicesOpts) {
         return open
     }
 
-    async function traced<T>(call: { use: string; method: string; kind: "call"; provider: ServiceProvider; run: { runId: string } }, answer: () => Promise<T>): Promise<T> {
+    async function traced<T>(call: { use: string; method: string; kind: "call"; provider: ServiceProvider; run: { runId: string }; stop: AbortSignal }, answer: () => Promise<T>): Promise<T> {
         const span = { runId: call.run.runId, spanId: Bun.randomUUIDv7() }
         await opts.record("kernel:service:start", { use: call.use, method: call.method, kind: call.kind, provider: call.provider.name }, span)
         const began = performance.now()
@@ -132,6 +149,11 @@ export function Services(opts: ServicesOpts) {
             await opts.record("kernel:service:complete", { use: call.use, method: call.method, durationMs: since(began) }, span)
             return value
         } catch (cause) {
+            // Whoever asked stopped waiting: a settled outcome, and nothing went wrong.
+            if (call.stop.aborted) {
+                await opts.record("kernel:service:interrupted", { use: call.use, method: call.method, durationMs: since(began) }, span)
+                throw cause
+            }
             const failure = refused(cause, call.use, call.method)
             await opts.record("kernel:service:failed", { use: call.use, method: call.method, error: failure, durationMs: since(began) }, span)
             throw failure
@@ -139,7 +161,7 @@ export function Services(opts: ServicesOpts) {
     }
 
     /** A stream's answers, its span open to its end — interrupted when its reader leaves before it. */
-    async function* streamed(call: { use: string; method: string; provider: ServiceProvider; run: { runId: string } }, answers: AsyncIterable<unknown>): AsyncIterable<unknown> {
+    async function* streamed(call: { use: string; method: string; provider: ServiceProvider; run: { runId: string }; stop: AbortSignal }, answers: AsyncIterable<unknown>): AsyncIterable<unknown> {
         const span = { runId: call.run.runId, spanId: Bun.randomUUIDv7() }
         await opts.record("kernel:service:start", { use: call.use, method: call.method, kind: "stream", provider: call.provider.name }, span)
         const began = performance.now()
@@ -156,6 +178,7 @@ export function Services(opts: ServicesOpts) {
             ended = true
             await opts.record("kernel:service:complete", answered(), span)
         } catch (cause) {
+            if (call.stop.aborted) throw cause
             ended = true
             const failure = refused(cause, call.use, call.method)
             await opts.record("kernel:service:failed", { use: call.use, method: call.method, error: failure, durationMs: since(began) }, span)

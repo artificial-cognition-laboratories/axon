@@ -1218,6 +1218,31 @@ export const errorMap = {
         expected: true,
     },
 
+    MODEL_TURN_FAILED: {
+        code: "AX-PROVIDER-007",
+        title: "The Model Could Not Go On",
+        description: "The model holding this conversation ended its turn without finishing. The detail is its own account of why; the conversation is kept, and can be gone on with once that is put right.",
+        source: "provider",
+        severity: "degraded",
+        expected: true,
+    },
+    CONVERSATION_LOST: {
+        code: "AX-SERVICE-008",
+        title: "Earlier Conversation Lost",
+        description: "The model no longer has the conversation this session was having with it — it was deleted, or had with another account or on another machine. The model begins again and knows nothing of what was said before; the chat still shows it.",
+        source: "kernel",
+        severity: "degraded",
+        expected: true,
+    },
+    CONVERSATION_GONE: {
+        code: "AX-SERVICE-007",
+        title: "Conversation Gone",
+        description: "A conversation was spoken to that is not open here — the agent started over since, or the model now chosen cannot go on with it. Open it again with `resume`, or begin another.",
+        source: "kernel",
+        severity: "degraded",
+        expected: true,
+    },
+
     // ── Kernel (engine.ts / executor.ts) ─────────────────────────────────────
     ENGINE_NO_DONE: {
         code: "AX-KERNEL-001",

@@ -129,3 +129,19 @@ describe("Services", () => {
         expect(recorded.at(-1)![1]).toMatchObject({ use: "main", method: "stream", events: 1, firstMs: expect.any(Number), durationMs: expect.any(Number) })
     })
 })
+
+describe("a call its caller stopped", () => {
+    it("is recorded as interrupted, and is no failure", async () => {
+        const waiting: ServiceProvider = {
+            ...Provider("a").provider,
+            call: (_method, _args, signal) => new Promise((_resolve, reject) => { signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))) }),
+        }
+        const made = services({ main: waiting })
+        const stop = new AbortController()
+        const asked = made.services.call("main", "request", { conversation: {} }, stop.signal)
+        await Bun.sleep(1)
+        stop.abort()
+        await expect(asked).rejects.toThrow("aborted")
+        expect(made.recorded.map(([type]) => type)).toEqual(["kernel:service:start", "kernel:service:interrupted"])
+    })
+})

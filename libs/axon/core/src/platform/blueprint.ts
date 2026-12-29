@@ -100,6 +100,7 @@ export function AxonBlueprint(input?: AxonPartialBlueprint): AxonBlueprintT {
             // IS authored and gets committed. After this split, everything
             // under .agent/ is disposable and everything outside it is source.
             data: partial.paths?.data ?? ".agent/data",
+            workspace: partial.paths?.workspace ?? partial.paths?.root ?? process.cwd(),
         },
     }
 

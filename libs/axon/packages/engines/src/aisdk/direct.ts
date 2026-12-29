@@ -1,6 +1,6 @@
 import type { EngineCloud, EngineEffort, KeyConnectionProvider } from "@arcforge/types"
 import { HostedProvider, type AxonProvider } from "../catalogue"
-import { UsageDriver, failure } from "../shared"
+import { SENT_EFFORTS, UsageDriver, failure } from "../shared"
 import { AiSdk } from "./driver"
 import type { SdkLanguageModel } from "./types"
 import { Credentials } from "./credentials"
@@ -81,7 +81,7 @@ export function DirectProvider(opts: DirectOpts): AxonProvider {
 
     const hosted = HostedProvider({
         name: definition.name,
-        effort: true,
+        efforts: SENT_EFFORTS,
         cloud: opts.cloud,
         driver: model => {
             const driver = {

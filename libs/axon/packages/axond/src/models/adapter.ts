@@ -1,5 +1,5 @@
 import { err } from "@arcforge/err"
-import type { AxonEngineRequest, AxonEngineRawEvent, EngineType } from "@arcforge/types"
+import type { AxonEngineRequest, AxonEngineRawEvent, WeightEngineType } from "@arcforge/types"
 import type { ModelRuntime } from "./types"
 
 /**
@@ -24,7 +24,7 @@ export type LoadedWeight = {
      * giving the daemon its own vocabulary for it would mean translating
      * between two closed sets that describe one fact.
      */
-    engine: EngineType
+    engine: WeightEngineType
 
     /**
      * Where it runs, when the adapter chose. Absent for runtimes that do not

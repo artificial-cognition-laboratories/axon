@@ -6,6 +6,7 @@ function call(id: string, seq: number, opts: { comment?: string; result?: boolea
         kind: "tool-call",
         id: id,
         call: {
+            type: "cognet:action:typescript",
             time: { seq },
             data: { id, content: `${opts.comment ? `// ${opts.comment}\n` : ""}await tool()` },
         } as ToolCallItem["call"],
@@ -29,9 +30,8 @@ describe("foldWork", () => {
     })
 
     it("uses only a leading comment as narration", () => {
-        const laterComment = call("one", 10)
-        laterComment.call.data.content = `await first()\n// this is implementation detail\nawait second()`
-        const out = foldWork([laterComment])
+        const later = call("one", 10)
+        const out = foldWork([{ ...later, call: { ...later.call, data: { id: "one", content: `await first()\n// this is implementation detail\nawait second()` } } as ToolCallItem["call"] }])
         expect((out[0] as Extract<TimelineItem, { kind: "work" }>).narration).toBeNull()
     })
 

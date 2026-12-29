@@ -62,6 +62,7 @@ describe("link verbs — supervisor ↔ agent", () => {
         const supervisorSide: SupervisorServices = {
             async *infer() {},
             transform: async () => { throw new Error("transform is not wired in this test") },
+            converse: async () => { throw new Error("converse is not wired in this test") },
             commit: () => {},
             settle: async () => {},
             ...services,

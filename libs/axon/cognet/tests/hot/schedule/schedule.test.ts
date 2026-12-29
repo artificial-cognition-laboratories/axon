@@ -649,12 +649,12 @@ describe("Schedule: async systems", () => {
 
     const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
-    it("says what it is working on beside the ticks: when a run starts, and when the last one settles", async () => {
+    it("says what it is working on beside the ticks: when a run starts, and once the last one has landed", async () => {
         const answer = named<number>("answer")
         const slow = gate()
         const stage = world()
         const { schedule: mind } = continuous([
-            sys("think", { writes: [answer], async run() { await slow.shut; stage.ecs.component.set("self", answer, 42) } }),
+            sys("think", { once: true, writes: [answer], async run() { await slow.shut; stage.ecs.component.set("self", answer, 42) } }),
         ], stage)
 
         await mind.run(at(0))
@@ -662,7 +662,18 @@ describe("Schedule: async systems", () => {
 
         slow.open()
         await flush()
+        await mind.run(at(1))
         expect(stage.of("cognet:activity").map(one => one.working)).toEqual([["think"], []])
+    })
+
+    it("does not call a system that starts again the tick it lands in at rest between", async () => {
+        const stage = world()
+        const { schedule: mind } = continuous([sys("listen", { on: [clock], async run() {} })], stage)
+        for (let tick = 0; tick < 4; tick++) {
+            await mind.run(at(tick))
+            await flush()
+        }
+        expect(stage.of("cognet:activity").map(one => one.working)).toEqual([["listen"]])
     })
 
     it("settles a stimulus only once every reader is done with it — an async reader when its run lands", async () => {
@@ -682,6 +693,22 @@ describe("Schedule: async systems", () => {
         await flush()
         await mind.run(at(1))
         expect(settled()).toEqual([101])
+    })
+
+    it("leaves a stimulus to the mind when a system that reads it answers for it", async () => {
+        const stage = world()
+        const { schedule: mind } = continuous([
+            sys("glance", { reads: [stimuli], run: () => {} }),
+            sys("heard", { reads: [stimuli], holds: true, run: () => {} }),
+        ], stage)
+        await mind.run(at(0, [stimulus(1)]))
+        await mind.run(at(1))
+        expect(stage.of("cognet:settled")).toEqual([])
+    })
+
+    it("refuses a system that answers for stimuli it does not read", () => {
+        const { schedule: mind } = continuous([sys("heard", { on: [clock], holds: true, run: () => {} })])
+        expect(() => mind.lineage.check()).toThrow(/heard.*holds/)
     })
 
     it("settles what no system reads on arrival — nothing will ever take it", async () => {

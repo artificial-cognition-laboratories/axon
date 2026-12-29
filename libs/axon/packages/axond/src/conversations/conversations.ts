@@ -17,7 +17,12 @@ export type Conversation = { session: string; booting: boolean }
 /** A picture shown with a message, whole, as a data address. */
 export type Picture = { uri: string; mime: string; bytes: number }
 
-type Session = { agent: string; session: string }
+type Session = {
+    agent: string
+    session: string
+    /** The folder the agent's work is done in, when this is what brings it up. Its own when not said. */
+    workspace?: string
+}
 
 type Verdict = { allow: boolean; always: boolean }
 
@@ -32,6 +37,8 @@ type Held = {
     asked: Map<string, (verdict: Verdict) => void>
     /** Wakes under way. */
     runs: Set<string>
+    /** A mind on its own clock is waiting on something it began: a model at a long step says nothing for as long as it takes. */
+    working: boolean
     /** When it last did or was told anything. */
     touched: number
     unwatch: (() => void) | null
@@ -78,7 +85,7 @@ export function Conversations(opts: ConversationsOpts) {
     }
 
     async function start(input: Session): Promise<Up> {
-        const agent = await opts.launcher.launch(input.agent, { session: input.session })
+        const agent = await opts.launcher.launch(input.agent, { session: input.session, ...(input.workspace !== undefined ? { workspace: input.workspace } : {}) })
         const mind = agent.engines ? Mind({ engines: agent.engines, record: agent.record }) : null
         await mind?.restore()
         return { agent: agent, mind: mind }
@@ -90,6 +97,7 @@ export function Conversations(opts: ConversationsOpts) {
             booting: true,
             asked: new Map(),
             runs: new Set(),
+            working: false,
             touched: Date.now(),
             unwatch: null,
         }
@@ -115,6 +123,7 @@ export function Conversations(opts: ConversationsOpts) {
         // Sampled on a timer whether or not it does anything.
         if (type === "axon:usage") return
         conversation.touched = Date.now()
+        if (type === "cognet:activity") conversation.working = (event as { data: { working: string[] } }).data.working.length > 0
         if (!type.startsWith("kernel:run:")) return
         const run = (event as { context?: { runId?: string } }).context?.runId ?? ""
         if (type === "kernel:run:start") conversation.runs.add(run)
@@ -131,7 +140,7 @@ export function Conversations(opts: ConversationsOpts) {
     function sweep(): void {
         for (const [session, conversation] of held) {
             if (conversation.booting) continue
-            const busy = conversation.runs.size > 0 || conversation.asked.size > 0
+            const busy = conversation.runs.size > 0 || conversation.working || conversation.asked.size > 0
             const gone = !opts.running(session)
             if (!gone && (busy || Date.now() - conversation.touched < idleMs)) continue
             release(session).catch(cause => console.error(`[axond] conversation ${session} did not close: ${cause instanceof Error ? cause.message : String(cause)}`))

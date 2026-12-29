@@ -1,0 +1,310 @@
+{
+  "version": 1,
+  "messages": {
+    "component/message": {
+      "seq": {
+        "number": 1,
+        "signature": "uint32|false|false|"
+      },
+      "text": {
+        "number": 2,
+        "signature": "string|false|false|"
+      }
+    },
+    "component/brief": {
+      "instructions": {
+        "number": 1,
+        "signature": "string|false|false|"
+      }
+    },
+    "component/utterance": {
+      "ref": {
+        "number": 1,
+        "signature": "string|false|false|"
+      },
+      "text": {
+        "number": 2,
+        "signature": "string|false|false|"
+      },
+      "seqs": {
+        "number": 3,
+        "signature": "repeated uint32|false|false|"
+      }
+    },
+    "component/waiting": {
+      "messages": {
+        "number": 1,
+        "signature": "repeated Message|false|false|"
+      }
+    },
+    "component/delivery": {
+      "ref": {
+        "number": 1,
+        "signature": "string|false|false|"
+      },
+      "seqs": {
+        "number": 2,
+        "signature": "repeated uint32|false|false|"
+      },
+      "id": {
+        "number": 3,
+        "signature": "string|false|false|"
+      },
+      "opened": {
+        "number": 4,
+        "signature": "bool|false|false|"
+      },
+      "lost": {
+        "number": 5,
+        "signature": "bool|false|false|",
+        "removed": true
+      },
+      "outcome": {
+        "number": 6,
+        "signature": "string|false|false|"
+      },
+      "error": {
+        "number": 7,
+        "signature": "string|false|false|",
+        "removed": true
+      }
+    },
+    "talk.ts-components.proto/Cost": {
+      "input": {
+        "number": 1,
+        "signature": "uint32|false|false|"
+      },
+      "output": {
+        "number": 2,
+        "signature": "uint32|false|false|"
+      },
+      "held": {
+        "number": 3,
+        "signature": "uint32|false|false|"
+      },
+      "window": {
+        "number": 4,
+        "signature": "uint32|false|false|"
+      }
+    },
+    "talk.ts-components.proto/Happening": {
+      "kind": {
+        "number": 1,
+        "signature": "string|false|false|"
+      },
+      "text": {
+        "number": 2,
+        "signature": "string|true|false|"
+      },
+      "mark": {
+        "number": 3,
+        "signature": "string|true|false|"
+      },
+      "ref": {
+        "number": 4,
+        "signature": "string|true|false|"
+      },
+      "step": {
+        "number": 5,
+        "signature": "string|true|false|"
+      },
+      "within": {
+        "number": 6,
+        "signature": "string|true|false|"
+      },
+      "tool": {
+        "number": 7,
+        "signature": "string|true|false|"
+      },
+      "activity": {
+        "number": 8,
+        "signature": "string|true|false|"
+      },
+      "data": {
+        "number": 9,
+        "signature": "string|true|false|"
+      },
+      "ok": {
+        "number": 10,
+        "signature": "bool|true|false|"
+      },
+      "usage": {
+        "number": 11,
+        "signature": "Cost|true|false|"
+      },
+      "why": {
+        "number": 12,
+        "signature": "string|true|false|"
+      }
+    },
+    "component/batch": {
+      "round": {
+        "number": 1,
+        "signature": "uint32|false|false|"
+      },
+      "heard": {
+        "number": 2,
+        "signature": "uint32|false|false|"
+      },
+      "happened": {
+        "number": 3,
+        "signature": "repeated Happening|false|false|"
+      },
+      "error": {
+        "number": 4,
+        "signature": "string|false|false|",
+        "removed": true
+      },
+      "gone": {
+        "number": 5,
+        "signature": "bool|false|false|"
+      }
+    },
+    "talk.ts-components.proto/Owed": {
+      "ref": {
+        "number": 1,
+        "signature": "string|false|false|"
+      },
+      "seqs": {
+        "number": 2,
+        "signature": "repeated uint32|false|false|"
+      }
+    },
+    "component/conversation": {
+      "id": {
+        "number": 1,
+        "signature": "string|false|false|"
+      },
+      "working": {
+        "number": 2,
+        "signature": "bool|false|false|"
+      },
+      "heard": {
+        "number": 3,
+        "signature": "uint32|false|false|"
+      },
+      "round": {
+        "number": 4,
+        "signature": "uint32|false|false|"
+      },
+      "owed": {
+        "number": 5,
+        "signature": "repeated Owed|false|false|"
+      },
+      "taken": {
+        "number": 6,
+        "signature": "repeated string|false|false|"
+      },
+      "over": {
+        "number": 7,
+        "signature": "repeated string|false|false|"
+      },
+      "settled": {
+        "number": 8,
+        "signature": "repeated uint32|false|false|"
+      },
+      "held": {
+        "number": 9,
+        "signature": "uint32|false|false|"
+      },
+      "window": {
+        "number": 10,
+        "signature": "uint32|false|false|"
+      }
+    },
+    "component/step": {
+      "id": {
+        "number": 1,
+        "signature": "string|false|false|"
+      },
+      "activity": {
+        "number": 2,
+        "signature": "string|false|false|"
+      },
+      "state": {
+        "number": 3,
+        "signature": "string|false|false|"
+      }
+    },
+    "component/work": {
+      "steps": {
+        "number": 1,
+        "signature": "repeated Step|false|false|"
+      },
+      "stopped": {
+        "number": 2,
+        "signature": "repeated string|false|false|"
+      },
+      "over": {
+        "number": 3,
+        "signature": "bool|false|false|"
+      },
+      "changed": {
+        "number": 4,
+        "signature": "repeated string|false|false|"
+      }
+    },
+    "component/request": {
+      "step": {
+        "number": 1,
+        "signature": "string|false|false|"
+      },
+      "code": {
+        "number": 2,
+        "signature": "string|false|false|"
+      }
+    },
+    "component/reply": {
+      "of": {
+        "number": 1,
+        "signature": "string|false|false|"
+      }
+    },
+    "talk.ts-components.proto/Components": {
+      "message": {
+        "number": 1,
+        "signature": "Message|false|false|"
+      },
+      "brief": {
+        "number": 2,
+        "signature": "Brief|false|false|"
+      },
+      "utterance": {
+        "number": 3,
+        "signature": "Utterance|false|false|"
+      },
+      "waiting": {
+        "number": 4,
+        "signature": "Waiting|false|false|"
+      },
+      "delivery": {
+        "number": 5,
+        "signature": "Delivery|false|false|"
+      },
+      "batch": {
+        "number": 6,
+        "signature": "Batch|false|false|"
+      },
+      "conversation": {
+        "number": 7,
+        "signature": "Conversation|false|false|"
+      },
+      "step": {
+        "number": 8,
+        "signature": "Step|false|false|"
+      },
+      "work": {
+        "number": 9,
+        "signature": "Work|false|false|"
+      },
+      "request": {
+        "number": 10,
+        "signature": "Request|false|false|"
+      },
+      "reply": {
+        "number": 11,
+        "signature": "Reply|false|false|"
+      }
+    }
+  }
+}

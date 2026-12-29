@@ -22,8 +22,8 @@ export type ModelChoice = {
     context?: number
     /** It can be shown pictures. */
     images: boolean
-    /** It can be asked to think harder or less. */
-    effort: boolean
+    /** The efforts it can be asked for, least first. Empty when asking changes nothing. */
+    efforts: readonly EngineEffort[]
     /** It runs on this machine. */
     local: boolean
 }
@@ -54,16 +54,26 @@ export function Mind(opts: MindOpts) {
                     throw err("MODEL_UNAVAILABLE", { detail: `${change.model} is not among the models this agent can use`, context: { model: change.model } })
                 }
             }
-            if (change.effort !== undefined) engines.think(change.effort)
+            // One effort may be asked of a model that has no such thing: that is then left to the model.
+            const wanted = change.effort !== undefined ? change.effort : engines.effort
+            const effort = wanted !== null && offered().includes(wanted) ? wanted : null
+            const told = change.effort !== undefined || effort !== engines.effort
+            engines.think(effort)
             await record.commit("axon:model:complete", {
                 name: name, durationMs: Date.now() - started, changed: now() !== before, dropped: [],
-                ...(change.effort !== undefined ? { effort: change.effort } : {}),
+                ...(told ? { effort: effort } : {}),
             })
         } catch (cause) {
             const failure = err(cause)
             await record.commit("axon:model:failed", { name: name, durationMs: Date.now() - started, error: failure })
             throw failure
         }
+    }
+
+    /** The efforts the model in use can be asked for. */
+    function offered(): readonly EngineEffort[] {
+        const role = engines.primary
+        return role && engines.has(role) ? engines.get(role).binding.capability.efforts ?? [] : []
     }
 
     /** The pin of the model in use, or null for an agent that has none. */
@@ -110,7 +120,7 @@ function described(capability: EngineCapability): ModelChoice {
         name: capability.name,
         ...(capability.context !== undefined ? { context: capability.context } : {}),
         images: capability.in.includes("image"),
-        effort: capability.effort === true,
+        efforts: capability.efforts ?? [],
         local: capability.local === true,
     }
 }

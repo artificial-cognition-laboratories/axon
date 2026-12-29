@@ -683,6 +683,13 @@ function timelineItem(entry: AxonEntry): TimelineItem | null {
         case "cognet:output:vector":
             return { role: "system", type: "system", systemType: "field", lang: "txt", content: `${entry.data.channel}: ${renderVector(entry.data)}` }
 
+        // Taken by a model that held the conversation itself. One reading it now had no part in them, and is told as a fact.
+        case "cognet:output:step":
+            return { role: "system", type: "system", systemType: "step", lang: "json", content: JSON.stringify({ tool: entry.data.tool, ...entry.data.data }) }
+
+        case "cognet:output:step:result":
+            return entry.data.content ? { role: "system", type: "system", systemType: "step-result", lang: "txt", content: entry.data.content } : null
+
         case "axon:agent:done":
             return { role: "agent", type: "done" }
 

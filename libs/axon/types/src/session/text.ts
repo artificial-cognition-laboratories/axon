@@ -29,6 +29,7 @@ export function entryText(entry: { type: string; data: unknown }): string | null
         case "cognet:output:text":
         case "cognet:action:typescript":
         case "cognet:action:result":
+        case "cognet:output:step:result":
             return (entry.data as { content: string }).content
         default:
             return null

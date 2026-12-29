@@ -12,6 +12,10 @@
 // dependency on the layer above it.
 export { Kernel, type AxonKernelT } from "./kernel"
 export type { KernelBus, KernelCognet } from "./contracts"
+// The policy gate, for the supervisor's side: a model that works outside the
+// agent's box is judged by the same rules, asked about the same way, and
+// recorded with the same events as the agent's own tools.
+export { Mediation, type MediationT } from "./mediation"
 
 // The capsule's executable surface — the kernel reports executable reality,
 // callers decide how it enters model context. How that surface is SPELLED

@@ -1,7 +1,7 @@
 import type { EngineCloud, ProviderEntry } from "@arcforge/types"
 import { HostedProvider, OllamaProvider, type AxonProvider, type LocalRuntime } from "../catalogue"
-import { EngineFailure } from "../shared"
-import { AxonDriver, CodexDriver, OllamaDriver, MockDriver } from "../drivers"
+import { EngineFailure, SENT_EFFORTS } from "../shared"
+import { AxonDriver, CodexDriver, OllamaDriver, MockDriver, MockConverseDriver } from "../drivers"
 import { DIRECT_PROVIDERS } from "../aisdk/catalogue"
 import { DirectProvider } from "../aisdk"
 import type { MockInput, MockReply } from "../mock"
@@ -81,6 +81,17 @@ export function Codex(options?: ProviderOptions): ProviderEntry {
     return entry("codex", options)
 }
 
+/**
+ * Claude, as it is installed and signed in on this machine.
+ *
+ * Implicit wherever it is installed, so declaring it is only for saying where
+ * it comes in the order of preference. Takes no options: the account, and what
+ * it may spend, are settled in Claude itself.
+ */
+export function Claude(): ProviderEntry {
+    return entry("claude")
+}
+
 /** The user's own OpenRouter key — vaulted, or passed directly. `only` pins the upstreams it routes to. */
 export function OpenRouter(options?: RoutingOptions): ProviderEntry {
     return entry("openrouter", options)
@@ -147,6 +158,17 @@ export function Mock(script?: MockInput | MockReply | ProviderOptions): Provider
 
     if (script === undefined || isOptions) return entry("mock", script as ProviderOptions | undefined)
     return { ...entry("mock"), script } as ProviderEntry & { script: unknown }
+}
+
+/**
+ * A scripted model that holds its own conversation, for tests of `converse@1`.
+ *
+ * Apart from `Mock()`, and only ever declared: Mock is in every pool, and a
+ * mind that converses must not end up quietly talking to a stand-in because
+ * the real one was missing.
+ */
+export function MockConverse(): ProviderEntry {
+    return entry("mock-converse")
 }
 
 /**
@@ -236,6 +258,8 @@ type BuildOpts = {
     env: Record<string, string | undefined>
     /** The machine-local inference bridge, supplied by the host when available. */
     local?: LocalRuntime
+    /** Sources the host found installed on this machine. Built by it, because what they need must not come with this package. */
+    installed?: readonly AxonProvider[]
 }
 
 const OLLAMA_DEFAULT_HOST = "http://localhost:11434"
@@ -249,7 +273,7 @@ const OLLAMA_DEFAULT_HOST = "http://localhost:11434"
  * scripted; `ollama` runs on this machine and costs nothing. A supplied driver
  * never reaches the switch at all.
  */
-const OFFLINE_PROVIDERS = new Set(["mock", "ollama", "local"])
+const OFFLINE_PROVIDERS = new Set(["mock", "mock-converse", "ollama", "local"])
 
 /**
  * Turn one user declaration into a live provider.
@@ -300,6 +324,9 @@ export function buildProvider(declared: ProviderEntry, opts: BuildOpts): AxonPro
         )
     }
 
+    const installed = opts.installed?.find(one => one.name === declared.provider)
+    if (installed) return installed
+
     switch (declared.provider) {
         case "axon":
             return HostedProvider({
@@ -314,12 +341,16 @@ export function buildProvider(declared: ProviderEntry, opts: BuildOpts): AxonPro
                 name: "codex",
                 cloud: opts.cloud,
                 driver: model => CodexDriver({ model }).create({ env: opts.env, cloud: opts.cloud }),
-                effort: true,
+                efforts: SENT_EFFORTS,
                 ...(slots !== undefined ? { slots } : {}),
             })
 
         case "local":
             return LocalProvider(opts.local, slots)
+
+        // Reached when the host brought none: an agent run without the daemon.
+        case "claude":
+            return Unreachable("claude", "Claude is reached through the Axon daemon, and this agent is running without it")
 
         case "ollama":
             return OllamaProvider({
@@ -330,6 +361,9 @@ export function buildProvider(declared: ProviderEntry, opts: BuildOpts): AxonPro
 
         case "mock":
             return MockProvider((declared as ProviderEntry & { script?: unknown }).script)
+
+        case "mock-converse":
+            return ConverseMockProvider()
 
         default: {
             // Direct BYOK routes, reached through the AI SDK. A table lookup
@@ -349,7 +383,7 @@ export function buildProvider(declared: ProviderEntry, opts: BuildOpts): AxonPro
                     ...(slots !== undefined ? { slots } : {}),
                 })
             }
-            const known = ["axon", "local", "codex", "openrouter", "ollama", "mock", ...Object.keys(DIRECT_PROVIDERS)]
+            const known = ["axon", "local", "codex", "openrouter", "ollama", "claude", "mock", "mock-converse", ...Object.keys(DIRECT_PROVIDERS)]
             throw new EngineFailure({
                 code: "INVALID_REQUEST",
                 message: `PROVIDER_UNKNOWN: "${declared.provider}" — known providers: ${known.join(", ")}`,
@@ -531,4 +565,22 @@ function MockProvider(script?: unknown): AxonProvider {
             return MockDriver(chosen as never).create({ env: {}, cloud: undefined as never })
         },
     }
+}
+
+/** The one model that converses by script. Its driver is kept: conversations are gone on with across drivers, and this holds them. */
+function ConverseMockProvider(): AxonProvider {
+    const capability = { id: "converse", provider: "mock-converse", name: "Mock (converse)", type: "converse" as const, in: ["text" as const], out: ["text" as const], steers: true }
+    const driver = MockConverseDriver()
+    return {
+        name: "mock-converse",
+        catalogue: async () => [capability],
+        resolve: async ref => ref === capability.id ? capability : null,
+        create: () => driver,
+    }
+}
+
+/** A source that is known and cannot be reached from here: it offers nothing, and says why. */
+function Unreachable(name: string, why: string): AxonProvider {
+    const refuse = () => { throw new EngineFailure({ code: "INVALID_REQUEST", message: why, retryable: false, provider: name }) }
+    return { name: name, catalogue: async () => refuse(), resolve: async () => refuse(), create: refuse }
 }

@@ -23,6 +23,14 @@ export type ServiceProvider = {
     open(method: string): Promise<ProviderSession>
     /** Lets go of a handle it keeps, by its own id. */
     release(handle: string): Promise<void>
+    /**
+     * A person stopped the agent. For a provider with work of its own going
+     * that no call in progress stands for — a call's signal ends the call,
+     * and says nothing about what the provider does between calls.
+     */
+    interrupt?(): Promise<void>
+    /** The agent is stopping: let go of what outlives a call. */
+    close?(): Promise<void>
 }
 
 /** One open session of a provider's. */

@@ -82,7 +82,7 @@ describe("cognet.config.ts, read statically", () => {
         await expect(uses(`small: { interface: "chat@1", model: [] }`)).rejects.toThrow(/`uses\.small\.model` must be a model id, or a list/)
         await expect(uses(`small: { interface: "chat@1", model: ["a/b", "a/b"] }`)).rejects.toThrow(/`uses\.small\.model\[1\]` must be named once/)
         await expect(uses(`small: { interface: "chat@1", parallel: 2.5 }`)).rejects.toThrow(/`uses\.small\.parallel` must be a whole number above 0/)
-        await expect(uses(`small: { interface: "chat@1", effort: "fast" }`)).rejects.toThrow(/`uses\.small\.effort` must be one of low, medium, high, xhigh/)
+        await expect(uses(`small: { interface: "chat@1", effort: "fast" }`)).rejects.toThrow(/`uses\.small\.effort` must be one of low, medium, high, xhigh, max/)
         expect((await uses(`small: { interface: "chat@1", effort: "low" }`))?.uses?.small).toEqual({ interface: "chat@1", effort: "low" })
         await expect(read(`export default defineCognet({ mode: { kind: "invocation" }, engines: { main: { type: "generate", in: "text", out: "text", primary: true } }, uses: { voice: { interface: "chat@1", primary: true } } })`)).rejects.toThrow(/`uses\.voice` must be the only primary — engines\.main already is/)
     })

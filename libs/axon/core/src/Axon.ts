@@ -8,6 +8,7 @@ import { AxonSession, home } from "@arcforge/session"
 import { AxonHandle } from "./runtime"
 import { AxonRuntime } from "./runtime/runtime"
 import { Inference } from "./runtime/inference"
+import { Oversight } from "./runtime/converse"
 import { Grants } from "./runtime/grants"
 import { Cognet } from "./cognet"
 import { Modules } from "./modules"
@@ -172,7 +173,8 @@ export async function Axon(opts?: AxonOpts) {
 
             // What fills each use the cognet declares — after resolution, which bound the engine roles uses may
             // be served by. A required use nothing fills stops the boot here.
-            const grants = await Grants({ blueprint: blueprint, ...(engines ? { engines: engines } : {}), ...(opts?.remote ? { remote: opts.remote } : {}) })
+            const oversight = opts?.remote ? null : Oversight({ blueprint: blueprint, session: session, effort: () => null, ...(opts?.escalate ? { escalate: opts.escalate } : {}) })
+            const grants = await Grants({ blueprint: blueprint, ...(oversight ? { oversight: oversight } : {}), ...(engines ? { engines: engines } : {}), ...(opts?.remote ? { remote: opts.remote } : {}) })
 
             const kernel = await session.span("axon:kernel", {}, () => Kernel({
                 blueprint: blueprint,

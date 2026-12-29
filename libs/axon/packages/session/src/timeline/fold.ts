@@ -11,8 +11,9 @@ import { foldChunks, isSpanEnd, isSpanStart, spanStem } from "@arcforge/types"
 export type ToolCallItem = {
     kind: "tool-call"
     id: string
-    call: AxonEntryOf<"cognet:action:typescript">
-    result: AxonEntryOf<"cognet:action:result"> | null
+    /** A script the agent ran, or a step a model took with a tool of its own — whose one activity says all of it. */
+    call: AxonEntryOf<"cognet:action:typescript"> | AxonEntryOf<"cognet:output:step">
+    result: AxonEntryOf<"cognet:action:result"> | AxonEntryOf<"cognet:output:step:result"> | null
     /** Render-only state: an interrupt ended this call before its result arrived. */
     interrupted: boolean
     /**
@@ -235,11 +236,20 @@ export function foldTimeline(sessionEvents: AxonSessionEvent[], entries: AxonEnt
             continue
         }
 
-        if (entry.type === "cognet:action:result") {
-            const result = entry as AxonEntryOf<"cognet:action:result">
+        if (entry.type === "cognet:output:step") {
+            const step = entry as AxonEntryOf<"cognet:output:step">
+            const row: ActivityRow = { id: step.data.id, activity: step.data.activity, phase: "declared", data: { ...step.data.data }, seq: step.time.seq }
+            const item: ToolCallItem = { kind: "tool-call", id: step.data.id, call: step, result: null, interrupted: false, activities: [row], denials: [] }
+            callsById.set(step.data.id, item)
+            items.push(item)
+            continue
+        }
+
+        if (entry.type === "cognet:action:result" || entry.type === "cognet:output:step:result") {
+            const result = entry as NonNullable<ToolCallItem["result"]>
             const call = callsById.get(result.data.for)
             if (call) {
-                call.result = result
+                answered(call, result)
                 continue // stays at the call's position — no separate timeline row
             }
             // Orphaned result (no matching call in this batch) — never silently drop it.
@@ -251,6 +261,17 @@ export function foldTimeline(sessionEvents: AxonSessionEvent[], entries: AxonEnt
     }
 
     return items.sort((a, b) => seqOf(a) - seqOf(b))
+}
+
+/**
+ * What came of a call, put on its row. A step's one activity is settled by it;
+ * a script's settle themselves. Replaced rather than mutated: a row is a prop.
+ */
+export function answered(call: ToolCallItem, result: NonNullable<ToolCallItem["result"]>): void {
+    call.result = result
+    if (result.type !== "cognet:output:step:result") return
+    const { ok, error } = result.data
+    call.activities = call.activities.map(row => ({ ...row, phase: ok ? "done" : "failed", ...(error ? { error: error.message } : {}) }))
 }
 
 /**
@@ -490,7 +511,7 @@ export function foldWork(items: TimelineItem[]): TimelineItem[] {
             activities: activities,
             activityCount: allActivities.length,
             hasPendingActivity: openActivities.length > 0,
-            narration: narrationOf(calls[0]!.call.data.content),
+            narration: calls[0]!.call.type === "cognet:action:typescript" ? narrationOf(calls[0]!.call.data.content) : null,
             seq: calls[0]!.call.time.seq,
         })
         calls = []

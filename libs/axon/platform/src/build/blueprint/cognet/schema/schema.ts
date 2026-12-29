@@ -5,6 +5,7 @@ import { err } from "@arcforge/err"
 import type { ServiceUse } from "@arcforge/types"
 import { fsx } from "../../../../utils/fs"
 import { writeIfChanged } from "../../../project/typegen/write"
+import { Runtime } from "../runtime"
 import { compile, type Source } from "./compile"
 import { Authored } from "./authored"
 import { Components } from "./components"
@@ -194,12 +195,7 @@ function describe(compiled: { name: string; written: string; named: string; conf
 /** The standard library's file for `chat@1`, from the agent's installed runtime; null when it has none. */
 function standard(name: string, agentRoot: string): string | null {
     if (!/^[a-z][a-z0-9-]*@\d+$/.test(name)) return null
-    try {
-        return Bun.resolveSync(`@arcforge/cognet/interfaces/${name}`, agentRoot)
-    } catch {
-        // Resolution failing is the answer: the installed runtime has no such interface.
-        return null
-    }
+    return Runtime({ root: agentRoot }).find(`interfaces/${name}`)
 }
 
 /**

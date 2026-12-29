@@ -1281,6 +1281,10 @@ export async function Kernel(opts: KernelOpts) {
         /** Abort the active wake, if any. Safe to call when idle. */
         interrupt(reason: "user" | "shutdown" = "user") {
             scheduler.interrupt(reason)
+            // Cancelling a wake ends the calls it made. Work a provider goes on
+            // with between calls — a model holding its own conversation — is
+            // stopped here, so no cognet can forget to.
+            void services.interrupt().catch(cause => { err(cause) })
         },
 
         /**
@@ -1366,6 +1370,7 @@ export async function Kernel(opts: KernelOpts) {
             // accumulates one dead listener per shutdown.
             scheduler.dispose()
 
+            await services.shutdown()
             await capsule.shutdown()
             if (failure) throw failure
         },

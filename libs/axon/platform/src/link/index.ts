@@ -32,6 +32,7 @@ export {
     supervisorProxy,
     RemoteDriver,
     RemoteTransform,
+    RemoteConverse,
     type AgentServices,
     AgentRuntime,
     type RuntimeForAgent,

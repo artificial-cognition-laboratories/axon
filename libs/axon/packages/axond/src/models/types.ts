@@ -1,4 +1,4 @@
-import type { EngineType, Modality } from "@arcforge/types"
+import type { WeightEngineType, Modality } from "@arcforge/types"
 import type { Download } from "./downloads"
 
 /**
@@ -82,7 +82,7 @@ export type ModelRecord = {
      */
     runtime: ModelRuntime | null
     /** What the model is FOR, in the kernel's own vocabulary. */
-    type: EngineType
+    type: WeightEngineType
     /** What the model is for, in a browsing vocabulary. See ModelCapability. */
     capability: ModelCapability
     in: Modality[]

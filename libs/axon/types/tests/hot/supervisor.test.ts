@@ -108,6 +108,7 @@ describe("wire — agent → supervisor", () => {
         return {
             async *infer() {},
             transform: async () => { throw new Error("transform is not wired in this test") },
+            converse: async () => { throw new Error("converse is not wired in this test") },
             commit: () => {},
             settle: async () => {},
             escalate: async () => ({ allow: false }),

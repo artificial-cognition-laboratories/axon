@@ -20,6 +20,8 @@ type AgentOpts = {
     project: ProjectT
     /** Platform invocation directory inherited by every capsule incarnation. */
     cwd: string
+    /** The folder the work asked of it is done in. Its own code still runs in its root. */
+    workspace: string
     /** The platform's authenticated cloud client — the agent runs AS the logged-in user. */
     cloud: AxonCloudClient
     /** Registers this process in ~/.axon/running for the duration of the instance — see Store().running. */
@@ -132,7 +134,7 @@ type AgentOpts = {
  */
 export async function Agent(opts: AgentOpts) {
     const { project } = opts
-    const blueprint = Blueprint({ root: project.root, cwd: opts.cwd })
+    const blueprint = Blueprint({ root: project.root, cwd: opts.cwd, workspace: opts.workspace })
 
     /**
      * The active profile's policy ceiling, re-read on every load.

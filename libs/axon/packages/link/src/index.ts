@@ -36,7 +36,7 @@ export { Channel, type ChannelT, type ChannelHandlers, type ChannelSocket } from
 export { FrameReader, encodeFrame, encodeMessage, decodeMessage, MAX_FRAME_BYTES } from "./frame"
 export { serve, connect, type LinkChannels, type SocketPaths } from "./socket"
 export { SupervisorLink, supervisorHandlers, VERB, type SupervisorServices } from "./supervisor"
-export { agentHandlers, supervisorProxy, RemoteDriver, RemoteTransform, type AgentServices } from "./agent"
+export { agentHandlers, supervisorProxy, RemoteDriver, RemoteTransform, RemoteConverse, INTERRUPT_ALL, type AgentServices } from "./agent"
 export { AgentRuntime, type RuntimeForAgent } from "./runtime"
 export { RESERVED_ENV } from "./confine/env"
 export { readLinkEnv, writeLinkEnv, AGENT_LINK_ENV, AGENT_BLUEPRINT_ENV, type AgentEntryEnv } from "./entry"

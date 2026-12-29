@@ -33,8 +33,14 @@ import type { EngineEffort } from "./engine"
  * - "stream"    — stateful sequential feed, order significant. VAD,
  *                 streaming ASR, trackers. Needs a session handle because
  *                 hidden state lives across calls.
+ * - "converse"  — a whole agent, which keeps its own history and calls its
+ *                 own tools. Sent only what is new. See converse.ts. Reached
+ *                 through `converse@1`, never as a role in `engines:`.
  */
-export type EngineType = "generate" | "transform" | "stream"
+export type EngineType = "generate" | "transform" | "stream" | "converse"
+
+/** The kinds a model's weights can be run as on this machine. A conversation is held by a program, never by weights. */
+export type WeightEngineType = Exclude<EngineType, "converse">
 
 /**
  * What crosses the boundary, in and out.
@@ -309,6 +315,9 @@ export type EngineCapability = {
     in: Modality[]
     out: Modality[]
 
+    /** Converse only: whether something said mid-turn reaches the turn it is in. */
+    steers?: boolean
+
     /** Context window in tokens. Absent when the source does not report one. */
     context?: number
 
@@ -333,8 +342,8 @@ export type EngineCapability = {
     /** Weights footprint in bytes — what a local admission check measures against. */
     bytes?: number
 
-    /** The route passes a reasoning effort on. Absent means asking for one changes nothing. */
-    effort?: boolean
+    /** The efforts it can be asked for, least first. Absent means asking for one changes nothing. */
+    efforts?: readonly EngineEffort[]
 }
 
 /**
@@ -357,6 +366,8 @@ export type ResolvedEngineFacts = {
     context?: number
     modalities: { in: Modality[]; out: Modality[] }
     slots: number
+    /** Converse only: whether something said mid-turn reaches the turn. */
+    steers?: boolean
     /** The effort the use asks of it, carried to every call it makes. */
     effort?: EngineEffort
 }
@@ -411,7 +422,7 @@ export type EngineResolution = {
 
 /** What a model takes in, gives back, and how it is called — read off its task. */
 export type ModelShape = {
-    type: EngineType
+    type: WeightEngineType
     in: Modality[]
     out: Modality[]
 }

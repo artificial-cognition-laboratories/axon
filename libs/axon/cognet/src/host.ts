@@ -257,6 +257,7 @@ const localKernel = {
     // discipline as every other syscall (never captured before load())
     store: {
         session: {
+            get id() { return kernelOrThrow().store.session.id },
             get: (opts?: { after?: number }) => kernelOrThrow().store.session.get(opts),
         },
         get: (key: never) => kernelOrThrow().store.get(key),
@@ -317,7 +318,10 @@ globals.kernel = {
     emit: (type: never, data: never) => ambientOrThrow().kernel.emit(type, data),
     fault: (input: Parameters<KernelAbi["fault"]>[0]) => ambientOrThrow().kernel.fault(input),
     store: {
-        session: { get: (opts?: { after?: number }) => ambientOrThrow().kernel.store.session.get(opts) },
+        session: {
+            get id() { return ambientOrThrow().kernel.store.session.id },
+            get: (opts?: { after?: number }) => ambientOrThrow().kernel.store.session.get(opts),
+        },
         get: (key: never) => ambientOrThrow().kernel.store.get(key),
         set: (key: never, value: never) => ambientOrThrow().kernel.store.set(key, value),
     },

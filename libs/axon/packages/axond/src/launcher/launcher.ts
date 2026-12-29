@@ -82,10 +82,12 @@ export function Launcher(opts: { agents: AgentsT; version?: string }) {
             await project.model.set(model)
         },
         /** `session`: the id to run under, taken up where it left off if it has a log. `connect`: a world address (`world://…`) the agent embodies in, as `-c` gives one. */
-        async launch(ref: string, input: { job?: string; connect?: string; session?: string } = {}): Promise<Launched> {
+        async launch(ref: string, input: { job?: string; connect?: string; session?: string; workspace?: string } = {}): Promise<Launched> {
             const host = await current()
             const project = await host.agents.resolve(ref)
             const instance = await host.agents.spawn(project, {
+                // Never where the daemon happens to have been started, which is nobody's choice.
+                workspace: input.workspace ?? project.root,
                 ...(input.session ? { session: input.session } : {}),
                 ...(input.job ? { job: input.job } : {}),
                 ...(input.connect ? { env: { AXON_CONNECT: input.connect } } : {}),

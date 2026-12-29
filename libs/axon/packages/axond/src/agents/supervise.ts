@@ -5,6 +5,7 @@ import type { UsageT } from "./usage"
 import { isEntryEvent, Policy, type AxonBlueprint, type EngineCapability, type EscalationCall } from "@arcforge/types"
 import type { AxonEngineRequest, AxonEngineRawEvent } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
+import { ClaudeProvider } from "@arcforge/claude"
 import { err } from "@arcforge/err"
 
 /** How often a running agent's cost is sampled into its session. */
@@ -73,6 +74,8 @@ type SpawnInput = {
  * supervising. That is the whole reason this moved.
  */
 export function Supervise(opts: SuperviseOpts) {
+    const claude = ClaudeProvider()
+
     return {
         /**
          * Boot one agent behind the link, and return the live handle.
@@ -88,6 +91,8 @@ export function Supervise(opts: SuperviseOpts) {
                 blueprint: input.blueprint,
                 cloud: opts.cloud(),
                 sessionId: input.sessionId,
+                ...(opts.decide ? { escalate: (call: EscalationCall) => opts.decide!({ agent: input.agent, sessionId: input.sessionId }, call) } : {}),
+                installed: [claude],
                 ...(opts.local ? {
                     local: {
                         catalogue: () => opts.local!().catalogue(),
@@ -144,6 +149,8 @@ export function Supervise(opts: SuperviseOpts) {
                     infer: (call, signal) => services.infer(call, signal),
                     // Features, masks, speech — the same boundary, one result back.
                     transform: (call, signal) => services.transform(call, signal),
+                    // A model that holds its own conversation works out here, overseen.
+                    converse: (call, signal) => services.converse(call, signal),
                     /**
                      * Routed by CLASSIFICATION, not by one verb.
                      *
@@ -188,6 +195,8 @@ export function Supervise(opts: SuperviseOpts) {
              * fails says so in the session and stops; it never takes the
              * daemon down with it.
              */
+            // However the agent ends — stopped, crashed, killed — nothing it was talking to outlives it.
+            void spawned.process.exited.then(() => services.hangup()).catch(cause => { err(cause) })
             const sampler = opts.usage?.of(spawned.process.pid) ?? null
             let sampling: ReturnType<typeof setInterval> | null = null
             const quiet = () => {

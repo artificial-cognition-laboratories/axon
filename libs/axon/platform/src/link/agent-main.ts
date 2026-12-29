@@ -30,6 +30,7 @@ import {
     AgentRuntime,
     RemoteDriver,
     RemoteTransform,
+    RemoteConverse,
     agentHandlers,
     connect,
     readLinkEnv,
@@ -215,6 +216,7 @@ export async function main(): Promise<void> {
             remote: {
                 generate: role => RemoteDriver({ role: role, supervisor: supervisor }),
                 transform: role => RemoteTransform({ role: role, supervisor: supervisor }),
+                converse: role => RemoteConverse({ role: role, supervisor: supervisor }),
             },
             /*
              * Ask the supervisor, which asks the person.

@@ -1,11 +1,20 @@
-import { describe, expect, test } from "bun:test"
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises"
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 // Deep imports, matching how publish-verify.test.ts reaches its subject: these
 // are build internals with no reason to widen `build/project`'s public index.
 import { Bundle } from "@arcforge/platform/build/project/bundle/bundle"
 import { Manifest } from "@arcforge/platform/build/project/manifest/index"
+
+const made: string[] = []
+/** A folder of this test's own, gone after it: `/tmp` is memory on some machines. */
+async function scratch(prefix: string): Promise<string> {
+    const root = await mkdtemp(join(tmpdir(), prefix))
+    made.push(root)
+    return root
+}
+afterEach(async () => { await Promise.all(made.splice(0).map(root => rm(root, { recursive: true, force: true }))) })
 
 /**
  * Bundle prepares the project before packaging it. These tests build from a
@@ -41,7 +50,7 @@ const PNG = Buffer.from(
 
 /** A minimal publishable extension project. */
 async function extensionProject(files: Record<string, Buffer | string>): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), "axon-tarball-"))
+    const root = await scratch("axon-tarball-")
     const all: Record<string, Buffer | string> = {
         "package.json": JSON.stringify({ name: "@test/ext", version: "1.0.0" }),
         "extension.config.ts": "export default defineExtension({})\n",

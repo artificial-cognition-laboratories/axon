@@ -1,5 +1,5 @@
 import { err } from "@arcforge/err"
-import { MODALITIES, type EngineCapability, type EngineType, type Modality } from "@arcforge/types"
+import { MODALITIES, type EngineCapability, type WeightEngineType, type Modality } from "@arcforge/types"
 import type { ModelStoreT } from "@arcforge/platform/build/project"
 import type { AdaptersT } from "../adapter"
 import type { ModelCapability, ModelRecord } from "../types"
@@ -79,7 +79,7 @@ function offered(model: ModelRecord): boolean {
     return model.in.length > 0 && model.out.length > 0
 }
 
-function type(value: string | undefined): EngineType {
+function type(value: string | undefined): WeightEngineType {
     if (value === undefined) return "transform"
     if (value === "generate" || value === "transform" || value === "stream") return value
     throw err("MODEL_INPUT_INVALID", { detail: `invalid stored engine type: ${value}` })

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { COGNET_GLOBALS, generateCognetDts } from "../../src/build/project/typegen/cognet-dts"
@@ -21,6 +21,14 @@ afterEach(async () => {
 })
 
 describe("generateCognetDts: components", () => {
+    it("never enters installed packages, which can link round to themselves", async () => {
+        const installed = join(dir, "cognet", "node_modules", "@arcforge")
+        await mkdir(installed, { recursive: true })
+        for (const name of ["a", "b", "c", "d"]) await symlink(join(dir, "cognet"), join(installed, name))
+        generateCognetDts(dir, "agent")
+        expect(await readFile(join(dir, ".agent", "types", COGNET_GLOBALS), "utf8")).toContain(`"velocity": `)
+    }, 2_000)
+
     it("types components and queries by full name, with unambiguous short names", async () => {
         generateCognetDts(dir, "agent")
         const written = await readFile(join(dir, ".agent", "types", COGNET_GLOBALS), "utf8")

@@ -1,4 +1,4 @@
-import type { AxonEngineDriver, EngineCapability, EngineCloud } from "@arcforge/types"
+import type { AxonEngineDriver, EngineCapability, EngineCloud, EngineEffort } from "@arcforge/types"
 import { fromModalityString } from "./modalities"
 import type { AxonProvider } from "./provider"
 
@@ -10,8 +10,8 @@ type HostedOpts = {
     driver(model: string): AxonEngineDriver
     /** Concurrency ceiling the user put on this provider, if any. */
     slots?: number
-    /** Its driver passes a call's reasoning effort on. */
-    effort?: boolean
+    /** The reasoning efforts its driver passes on, if it does. */
+    efforts?: readonly EngineEffort[]
 }
 
 /**
@@ -53,7 +53,7 @@ export function HostedProvider(opts: HostedOpts): AxonProvider {
                 structured: true,
                 local: false,
                 ...(opts.slots !== undefined ? { slots: opts.slots } : {}),
-                ...(opts.effort ? { effort: true } : {}),
+                ...(opts.efforts ? { efforts: opts.efforts } : {}),
             })
         }
 

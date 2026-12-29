@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { Frame, type ProjectKind } from "../../frame"
 import type { EngineType } from "@arcforge/types"
 import { writeIfChanged } from "./write"
-import { CognetConfigFile, contractOf, SCHEMA_DIR } from "../../blueprint/cognet"
+import { CognetConfigFile, contractOf, Runtime, SCHEMA_DIR } from "../../blueprint/cognet"
 
 /**
  * The ambient authoring surface for cognet source — what the compile step's
@@ -259,7 +259,7 @@ function readCognetServices(root: string, types: string): string[] {
     const uses = CognetConfigFile({ sourceDir: dir }).read()?.uses ?? {}
     return Object.entries(uses).map(([name, use]) => {
         const own = use.interface.startsWith("./")
-        const file = own ? join(dir, `${use.interface.slice(2)}.interface.ts`) : Bun.resolveSync(`@arcforge/cognet/interfaces/${use.interface}`, dir)
+        const file = own ? join(dir, `${use.interface.slice(2)}.interface.ts`) : Runtime({ root: dir }).file(`interfaces/${use.interface}`)
         const near = relative(types, file).split(sep).join("/").replace(/\.ts$/, "")
         const from = own ? (near.startsWith(".") ? near : `./${near}`) : `@arcforge/cognet/interfaces/${use.interface}`
         return `        ${JSON.stringify(name)}: import(${JSON.stringify(from)}).${contractOf(file)}`
@@ -319,11 +319,9 @@ const components = {
         if (!source) return []
         const nested = existsSync(join(source, "src"))
         const found: FoundComponent[] = []
-        for (const entry of readdirSync(source, { recursive: true, encoding: "utf8" })) {
-            const path = entry.split(sep).join("/")
+        for (const path of this.files(source)) {
             if (!path.endsWith(".ts") || path.endsWith(".d.ts") || path.endsWith(".test.ts")) continue
-            if (path.split("/").some(part => SKIPPED.includes(part))) continue
-            const file = join(source, entry)
+            const file = join(source, path)
             const named = nested && path.startsWith("src/") ? path.slice("src/".length) : path
             const folder = named.includes("/") ? named.slice(0, named.lastIndexOf("/")) : ""
             for (const match of readFileSync(file, "utf8").matchAll(pattern)) {
@@ -331,6 +329,19 @@ const components = {
             }
         }
         return found.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    },
+
+    /**
+     * Every file of the cognet's own, by its path under `source`. What is
+     * skipped is never entered: a cognet's installed packages can be links
+     * into a workspace whose packages link to each other, a tree with no end.
+     */
+    files(source: string, under = ""): string[] {
+        return readdirSync(join(source, under), { withFileTypes: true }).flatMap(entry => {
+            const path = under ? `${under}/${entry.name}` : entry.name
+            if (entry.isDirectory()) return SKIPPED.includes(entry.name) ? [] : this.files(source, path)
+            return entry.isFile() ? [path] : []
+        })
     },
 
     /**

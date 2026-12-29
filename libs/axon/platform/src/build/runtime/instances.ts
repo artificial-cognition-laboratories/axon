@@ -130,6 +130,8 @@ export type InstanceT = {
     parentSessionId: string | null
     rootSessionId: string
     depth: number
+    /** The folder its work is done in. Null for one running elsewhere: its folders are not ours. */
+    workspace: string | null
     source: InstanceSource
 }
 
@@ -151,6 +153,8 @@ export type SpawnOpts = {
     job?: string
     /** What this invocation says, over the agent's own `.env` — see AgentOpts.env. */
     env?: Readonly<Record<string, string>>
+    /** The folder its work is done in — see AgentOpts.workspace. A child's is its parent's; otherwise where this platform was started. */
+    workspace?: string
     /** A local control channel the caller is listening on, published on the running record — see AgentOpts.control. */
     control?: { port: number; token: string }
     parentSessionId?: string
@@ -305,6 +309,7 @@ export function Instances(opts: InstancesOpts) {
                 : null
 
         const project = await resolve(target)
+        const workspace = spawnOpts.workspace ?? local?.workspace ?? opts.cwd
         // Read at spawn time, not at construction: the TUI starts serving after
         // Platform() exists, so an instance booted later must still get the port.
         const control = opts.control?.() ?? null
@@ -444,6 +449,7 @@ export function Instances(opts: InstancesOpts) {
             cloud: opts.cloud,
             store: opts.store,
             cwd: opts.cwd,
+            workspace: workspace,
             host: opts.host,
             parentSessionId: lineage?.parentSessionId ?? null,
             ...(lineage ? { rootSessionId: lineage.rootSessionId } : {}),
@@ -460,6 +466,7 @@ export function Instances(opts: InstancesOpts) {
             parentSessionId: lineage?.parentSessionId ?? null,
             rootSessionId: lineage?.rootSessionId ?? sessionId,
             depth: lineage?.depth ?? 0,
+            workspace: workspace,
             // Every spawn takes the confined path — `Agent()` calls
             // bootLinked unconditionally — so there is one kind. The "local"
             // branch was for an embedder building Agent() without a `confined`
@@ -506,6 +513,7 @@ export function Instances(opts: InstancesOpts) {
             parentSessionId: null,
             rootSessionId: sessionId,
             depth: 0,
+            workspace: null,
             source: {
                 kind: "remote",
                 // The handshake is the only thing that knows what a bare URL is

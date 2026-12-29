@@ -84,11 +84,11 @@ ${TUI_CONTRACT}
      */
     function Axon(options?: ProviderOptions): ProviderEntry
     function Local(options?: ProviderOptions): ProviderEntry
-    function Local(options?: ProviderOptions): ProviderEntry
     function Codex(options?: ProviderOptions): ProviderEntry
     function OpenRouter(options?: ProviderOptions): ProviderEntry
     function Ollama(options?: ProviderOptions): ProviderEntry
     function HuggingFace(options?: ProviderOptions): ProviderEntry
+    function Claude(): ProviderEntry
     function Mock(script?: unknown): ProviderEntry
 
     type ProviderOptions = {

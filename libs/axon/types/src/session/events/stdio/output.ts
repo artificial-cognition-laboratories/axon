@@ -1,3 +1,4 @@
+import type { ActivityPayloads, ActivityType } from "../activity"
 import type { AxonChannel, AxonChunk, AxonTextFormat, StimulusRef } from "./shared"
 
 /**
@@ -125,6 +126,37 @@ export type AxonOutputEvent = {
          * command (body contract: Command.basis).
          */
         basis?: number
+    }
+
+    /**
+     * A step a model took with a tool of its own, outside the agent — one that
+     * holds its own conversation (`converse@1`), reported by the mind that
+     * speaks to it. Not an action: nothing was asked of the kernel here. What
+     * was allowed, and by which rule, is the supervisor's own record.
+     *
+     * Told in the vocabulary of activities, so whatever draws an agent's work
+     * draws this the same way, whichever model took the step.
+     */
+    "cognet:output:step": { [T in ActivityType]: {
+        channel: AxonChannel
+        id: string
+        /** The tool, by the model's own name for it. */
+        tool: string
+        activity: T
+        data: Partial<ActivityPayloads[T]>
+        /** The step it was taken inside, when a helper of the model's took it. */
+        within?: string
+    } }[ActivityType]
+
+    /** What came of one. */
+    "cognet:output:step:result": {
+        channel: AxonChannel
+        /** The step this answers, by its `id`. */
+        for: string
+        ok: boolean
+        /** What it printed or answered, where that is worth reading back. */
+        content: string
+        error?: { kind: "interrupt" | "exception"; message: string }
     }
 }
 

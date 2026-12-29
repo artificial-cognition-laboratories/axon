@@ -1,0 +1,3 @@
+{
+  "extends": "./.cognet/types/tsconfig.json"
+}

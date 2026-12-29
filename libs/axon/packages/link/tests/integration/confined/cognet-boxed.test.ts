@@ -102,6 +102,7 @@ process.exit(0)
             services: {
                 async *infer() {},
                 transform: async () => { throw new Error("transform is not wired in this test") },
+                converse: async () => { throw new Error("converse is not wired in this test") },
                 settle: async () => {},
                 commit: (_type, data) => {
                     const message = (data as { message?: string })?.message

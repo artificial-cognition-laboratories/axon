@@ -1,5 +1,6 @@
 import type { AxonEntry, AxonKernelEvent, AxonSessionEvent } from "@arcforge/types"
 import {
+    answered,
     applyActivities,
     emptyActivityIndex,
     syncActivityIndex,
@@ -13,6 +14,7 @@ import {
     foldScripts,
     foldWork,
     type TimelineItem,
+    type ToolCallItem,
 } from "./fold"
 import { isEntryVisible, isKernelVisible, isVisible, type ResolvedVerbosity } from "./visibility"
 
@@ -175,10 +177,10 @@ export function IncrementalTimeline() {
      */
     function absorbEntry(entry: AxonEntry): void {
         // A result belongs on its call's row, not on one of its own.
-        if (entry.type === "cognet:action:result") {
+        if (entry.type === "cognet:action:result" || entry.type === "cognet:output:step:result") {
             const call = openCalls.get((entry.data as { for: string }).for)
             if (call) {
-                call.result = entry as (TimelineItem & { kind: "tool-call" })["result"]
+                answered(call, entry as NonNullable<ToolCallItem["result"]>)
                 openCalls.delete((entry.data as { for: string }).for)
                 return
             }

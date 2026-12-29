@@ -336,6 +336,17 @@ export const CONFIG_DTS = HEADER + SHARED_BODY + `
     const HuggingFace: typeof import("@arcforge/engines").HuggingFace
 
     /**
+     * Claude, as it is installed and signed in on this machine — for a cognet
+     * that uses \`converse@1\`. Found without being declared; declare it to say
+     * where it comes in the order of preference.
+     *
+     * \`\`\`ts
+     * export default defineAgent({ providers: [Claude()] })
+     * \`\`\`
+     */
+    const Claude: typeof import("@arcforge/engines").Claude
+
+    /**
      * Mock inference — answers from a fixed or handler-driven script, no
      * network and no API key. A provider like any other, so an agent that
      * declares it resolves every role against it.

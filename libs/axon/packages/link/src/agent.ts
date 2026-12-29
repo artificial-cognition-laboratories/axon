@@ -10,6 +10,7 @@ import type {
     AxonIngest,
     AxonStimulusEntry,
     AxonStimulusInput,
+    ConverseCalls,
     ServeInput,
     SupervisorToAgent,
 } from "@arcforge/types"
@@ -167,6 +168,26 @@ export function RemoteTransform(opts: { role: string; supervisor: AgentToSupervi
 }
 
 /**
+ * RemoteConverse — conversations held where the engines are.
+ *
+ * Plain calls, each naming the conversation it is about: the model, its tools
+ * and the policy over them are all on the other side, and nothing of a
+ * conversation lives here to be lost. An interrupt of the agent reaches them
+ * the same way.
+ */
+export function RemoteConverse(opts: { role: string; supervisor: AgentToSupervisor }): ConverseCalls {
+    const call = (method: string, args: Readonly<Record<string, unknown>>, signal?: AbortSignal) =>
+        opts.supervisor.converse({ role: opts.role, method: method, args: args }, signal ?? new AbortController().signal)
+    return {
+        call: call,
+        interrupt: async () => { await call(INTERRUPT_ALL, {}) },
+    }
+}
+
+/** Not one of `converse@1`'s methods: every conversation of the role, at once. */
+export const INTERRUPT_ALL = "interrupt:all"
+
+/**
  * The most commits one batch carries before it is sent without waiting for
  * the turn to end — a burst never builds an unbounded message.
  */
@@ -199,6 +220,9 @@ export function supervisorProxy(channels: LinkChannels): AgentToSupervisor {
         },
         transform(call, signal) {
             return channels.data.call(VERB.transform, call, signal)
+        },
+        converse(call, signal) {
+            return channels.data.call(VERB.converse, call, signal)
         },
         commit(type, data, ctx) {
             pending.push({ type: type as string, data: data, ...(ctx ? { ctx } : {}) })

@@ -227,7 +227,7 @@ export function isKernelVisible(_entry: AxonKernelEvent, verbosity: ResolvedVerb
 const RENDERED_ENTRIES = new Set<string>([
     "cognet:stimulus:text", "cognet:stimulus:audio", "cognet:stimulus:visual", "cognet:stimulus:vector",
     "cognet:output:text", "cognet:output:audio", "cognet:output:visual", "cognet:output:vector",
-    "cognet:action:typescript", "cognet:action:result",
+    "cognet:action:typescript", "cognet:action:result", "cognet:output:step", "cognet:output:step:result",
     "axon:interrupt", "axon:system:message",
     "subagent:start", "subagent:end",
 ])

@@ -129,6 +129,7 @@ function installAuthoringGlobals(): void {
     g.Codex ??= providers.Codex
     g.OpenRouter ??= providers.OpenRouter
     g.HuggingFace ??= providers.HuggingFace
+    g.Claude ??= providers.Claude
     g.Mock ??= providers.Mock
 }
 

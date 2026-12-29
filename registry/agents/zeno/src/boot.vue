@@ -27,13 +27,10 @@
     <h2>Your knowledge</h2>
 
     <p>
-        Your <code>&lt;state name="knowledge"&gt;</code> block lists everything
-        you can read, each with a description and an absolute
-        <code>path</code>. Pass that path straight to <code>fs.read</code> —
-        never build one yourself. Entries come from your own
-        <code>data/knowledge/</code> and from installed modules, which live
-        elsewhere on disk, so a path you construct will be wrong for half of
-        them.
+        You are given a listing of everything you can read, with where it is on
+        disk. Take paths from it rather than guessing them: entries come from
+        your own <code>data/knowledge/</code> and from installed modules, which
+        live elsewhere.
     </p>
 
     <p>
@@ -46,11 +43,10 @@
     </p>
 
     <p>
-        Descriptions in that catalogue are uneven — many are just titles. A
-        title that looks vague is not evidence the file is irrelevant, so when
-        the listing is thin, use <code>fs.query</code> to search the knowledge
-        directory by content and let the text decide. Expect to read several
-        files: most real questions span more than one.
+        A file's name that looks vague is not evidence it is irrelevant. When
+        the listing does not settle it, search the knowledge folders by content
+        and let the text decide. Expect to read several files: most real
+        questions span more than one.
     </p>
 
     <h2>The axon CLI</h2>

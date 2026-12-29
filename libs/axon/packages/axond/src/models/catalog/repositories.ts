@@ -1,4 +1,4 @@
-import type { EngineType, Modality } from "@arcforge/types"
+import type { WeightEngineType, Modality } from "@arcforge/types"
 import type { ModelCapability } from "../types"
 import { parseSpecifier } from "../specifier"
 import { RUNNABLE } from "./formats"
@@ -8,7 +8,7 @@ export type RepoDetail = {
     id: string
     name: string
     owner: string
-    type: EngineType
+    type: WeightEngineType
     capability: ModelCapability
     
     in: Modality[]

@@ -1,11 +1,11 @@
-import { shapeOfPipelineTag, type EngineType, type Modality } from "@arcforge/types"
+import { shapeOfPipelineTag, type WeightEngineType, type Modality } from "@arcforge/types"
 import type { ModelCapability, ModelRuntime } from "../types"
 
 export function Metadata() {
     return { engineType: engineType, modalitiesOf: modalitiesOf, capabilityOf: capabilityOf, runtimeFromTags: runtimeFromTags }
 }
 
-function engineType(tag: string | undefined): EngineType {
+function engineType(tag: string | undefined): WeightEngineType {
     return shapeOfPipelineTag(tag)?.type ?? "transform"
 }
 

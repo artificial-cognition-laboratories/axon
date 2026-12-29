@@ -1,0 +1,43 @@
+{
+    "name": "@arcforge/claude",
+    "version": "2.0.255",
+    "license": "Apache-2.0",
+    "type": "module",
+    "exports": {
+        ".": {
+            "types": "./src/index.ts",
+            "default": "./src/index.ts"
+        }
+    },
+    "files": [
+        "src/**/*.ts"
+    ],
+    "scripts": {
+        "test": "bun run test:full",
+        "test:hot": "bun test tests/hot",
+        "test:full": "bun test tests/hot tests/full",
+        "typecheck": "tsc --noEmit",
+        "deploy": "echo \"This package is published ONLY by apps/tui/scripts/release.ts, which pins workspace:* deps to concrete versions first. Publishing it directly ships an unresolvable dependency.\" && exit 1"
+    },
+    "dependencies": {
+        "@anthropic-ai/claude-agent-sdk": "0.3.358",
+        "@anthropic-ai/sdk": ">=0.93.0",
+        "@arcforge/engines": "workspace:*",
+        "@arcforge/types": "workspace:*",
+        "@modelcontextprotocol/sdk": "^1.29.0",
+        "zod": "^4.0.0"
+    },
+    "devDependencies": {
+        "@types/bun": "latest"
+    },
+    "peerDependencies": {
+        "typescript": "^5"
+    },
+    "description": "Claude, as the person who owns the machine has it installed and signed in, for the Axon agent runtime.",
+    "homepage": "https://axon.arclabs.it/docs/v2/providers",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/artificial-cognition-laboratories/axon.git",
+        "directory": "libs/axon/packages/claude"
+    }
+}

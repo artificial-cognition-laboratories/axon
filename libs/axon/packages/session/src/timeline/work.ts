@@ -16,7 +16,7 @@ export type WorkView = {
 export function axonWork(item: WorkGroupItem): WorkView {
     const calls = item.calls.map(call => ({
         id: call.id,
-        source: call.call.data.content,
+        source: call.call.type === "cognet:action:typescript" ? call.call.data.content : call.call.data.tool,
         activities: call.activities,
         pending: call.result === null && !call.interrupted,
         interrupted: call.interrupted || call.result?.data.error?.kind === "interrupt",

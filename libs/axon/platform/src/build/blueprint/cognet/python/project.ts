@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { dirname, join, relative, sep } from "node:path"
 import { err } from "@arcforge/err"
+import { Runtime } from "../runtime"
 import type { PythonSystem } from "@arcforge/cognet"
 import { fsx } from "../../../../utils/fs"
 import { writeIfChanged } from "../../../project/typegen/write"
@@ -18,7 +19,7 @@ export function PythonProject(opts: { sourceDir: string; agentRoot: string; out:
         /** Prepared systems and the interpreter relative to the agent's generated frame. */
         async prepare(sources: readonly string[]): Promise<{ systems: PythonSystem[]; executable: string }> {
             if (sources.length === 0) throw err("COGNET_PYTHON_FAILED", { detail: "PythonProject.prepare needs Python systems" })
-            const sdk = Bun.resolveSync("@arcforge/cognet/python/declare.py", opts.agentRoot)
+            const sdk = Runtime({ root: opts.agentRoot }).file("python/declare.py")
             let declared: ReturnType<typeof Bun.spawnSync>
             try {
                 declared = Bun.spawnSync(["python3", sdk, opts.sourceDir, ...sources], { windowsHide: true, stdout: "pipe", stderr: "pipe" })

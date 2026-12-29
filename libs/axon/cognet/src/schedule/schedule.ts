@@ -93,6 +93,8 @@ export function Schedule(opts: ScheduleOpts) {
     const later = Later({ ecs: ecs, emit: emit, trace: trace })
     /** What each system took from the inbox and has not yet finished with — its run, or what that run started, still going. */
     const holding = new Map<string, readonly AxonStimulusEntry[]>()
+    /** Whether the mind itself says when a stimulus is done with — see `holds`. */
+    const heldByMind = opts.systems.some(entry => entry.system.holds === true)
     /** Systems that have run at least once. */
     const done = new Set<string>()
     /** `once` systems that have had their run: they stream nothing more. */
@@ -362,6 +364,7 @@ export function Schedule(opts: ScheduleOpts) {
         cursors.trim(spent)
         input.trim()
         release()
+        later.report()
         const held = [...overran, ...[...waited].map(([system, ms]) => ({ system: system, ms: ms }))].filter(one => one.ms > 0)
         if (held.length > 0) note({ held: held })
     }
@@ -379,7 +382,8 @@ export function Schedule(opts: ScheduleOpts) {
             holding.delete(system)
             settled.push(...input.release(held))
         }
-        announce(settled)
+        // Every reader takes every stimulus, so one that answers for its own answers for them all.
+        if (!heldByMind) announce(settled)
     }
 
     /** Say which stimuli the mind is done with. */

@@ -1,0 +1,36 @@
+{
+  "name": "@axon/default-mk2",
+  "version": "0.1.0",
+  "description": "A continuous mind around a model that holds its own conversation — Claude, or any other. The next default.",
+  "type": "module",
+  "private": false,
+  "scripts": {
+    "test:hot": "bun test tests/hot",
+    "test:full": "bun test tests",
+    "test": "bun run test:full"
+  },
+  "files": [
+    "cognet.config.ts",
+    "src",
+    "types"
+  ],
+  "peerDependencies": {
+    "@arcforge/cognet": "*",
+    "@arcforge/air": "*"
+  },
+  "dependencies": {
+    "@arcforge/types": "file:/home/cody/git/arclabs/libs/axon/types",
+    "@arcforge/engines": "file:/home/cody/git/arclabs/libs/axon/packages/engines",
+    "@arcforge/cognet": "file:/home/cody/git/arclabs/libs/axon/cognet",
+    "@arcforge/air": "file:/home/cody/git/arclabs/libs/axon/packages/air",
+    "@arcforge/err": "file:/home/cody/git/arclabs/libs/axon/packages/err",
+    "h3": "^1.13.0"
+  },
+  "overrides": {
+    "@arcforge/types": "file:/home/cody/git/arclabs/libs/axon/types",
+    "@arcforge/engines": "file:/home/cody/git/arclabs/libs/axon/packages/engines",
+    "@arcforge/cognet": "file:/home/cody/git/arclabs/libs/axon/cognet",
+    "@arcforge/air": "file:/home/cody/git/arclabs/libs/axon/packages/air",
+    "@arcforge/err": "file:/home/cody/git/arclabs/libs/axon/packages/err"
+  }
+}

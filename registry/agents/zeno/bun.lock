@@ -13,7 +13,6 @@
         "@axon/docs": "^1.0.1",
         "@axon/fs": "^0.1.7",
         "@axon/subagent": "^0.1.5",
-        "@axon/zero": "1.0.54",
         "h3": "^1.13.0",
       },
     },
@@ -26,31 +25,31 @@
     "@arcforge/types": "file:/home/cody/git/arclabs/libs/axon/types",
   },
   "packages": {
-    "@ai-sdk/anthropic": ["@ai-sdk/anthropic@4.0.71", "", { "dependencies": { "@ai-sdk/provider": "4.0.21", "@ai-sdk/provider-utils": "5.0.53" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-wiv3jhUH0RrvGzSolJMZfZ2cI9As45LhwYmcAoWvNivXjC7wzJ4W/Udq9/u7EGnGsT8lpmFKEKBrMXVeUO97Dg=="],
+    "@ai-sdk/anthropic": ["@ai-sdk/anthropic@4.0.129", "", { "dependencies": { "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-Bixti1snxuuFjZ9gEl9kfBqj70usLhn4eWxopEdHGQR/KHD3fXjZ6/+F/FJVQ6FO3QScyhIKX1XqpbVHFKdosg=="],
 
-    "@ai-sdk/cerebras": ["@ai-sdk/cerebras@3.0.62", "", { "dependencies": { "@ai-sdk/openai-compatible": "3.0.62", "@ai-sdk/provider": "4.0.21", "@ai-sdk/provider-utils": "5.0.53" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-fh5T5I2pL5lk+uxt8H5aQbHhk8J3ofqyGZqJxiKgmj9UrNk/+IjhqPSB/zY8QyEi8UJarrh5FEtwaF+gvQlUbg=="],
+    "@ai-sdk/cerebras": ["@ai-sdk/cerebras@3.0.113", "", { "dependencies": { "@ai-sdk/openai-compatible": "3.0.112", "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-OArsfazKiM1j4matq+dpJFkzN/mjtQbK1XsBk7xQyWWtOplmlTvLpQXLeoXX1EipwFvsVt7Y+qNx5YuKgwvJwg=="],
 
-    "@ai-sdk/deepseek": ["@ai-sdk/deepseek@3.0.58", "", { "dependencies": { "@ai-sdk/provider": "4.0.21", "@ai-sdk/provider-utils": "5.0.53" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-tOafL69mHQGJH3g/mu4k0evkP/cRLSHCWe7L9rcVV4b0S1zI2rpWDZbToZO7D4X/uox9baVmgRQ5AoUTeaDs0A=="],
+    "@ai-sdk/deepseek": ["@ai-sdk/deepseek@3.0.105", "", { "dependencies": { "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-xkqUChmDMM8yDflWNA07ZE88lzCTMPGhHJYP4glVBohuhg5Vhq8vgcqrRZECTBHaUu/1C9riUCGErM8cNEV0Xw=="],
 
-    "@ai-sdk/google": ["@ai-sdk/google@4.0.87", "", { "dependencies": { "@ai-sdk/provider": "4.0.21", "@ai-sdk/provider-utils": "5.0.53" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-s0tWc+QeSce7O2ZLm+VWSRQy16dGfqEcMIUxEWh+LFvXX3h0TLH8jxCQ2H1qhiBgTta+6A97eHPhBlRFu1xy+g=="],
+    "@ai-sdk/google": ["@ai-sdk/google@4.0.149", "", { "dependencies": { "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-3Ojtf8AR4fAy7beuJQAt143oUWCEByVDyEEjWGQlOvaDrXKGYDnXCPUbDhjba7NvNgnmcab1wyjPbNqk1vobBA=="],
 
-    "@ai-sdk/groq": ["@ai-sdk/groq@4.0.54", "", { "dependencies": { "@ai-sdk/provider": "4.0.21", "@ai-sdk/provider-utils": "5.0.53" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-hAcGQqvThh52tEbhCwOaaSMcxHtJrA7SENLSRBxeteEzdFT/tjRhqes6S8MobR4O53nLZYz7HsSoRejH/D1bWA=="],
+    "@ai-sdk/groq": ["@ai-sdk/groq@4.0.102", "", { "dependencies": { "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-Ix/cbHuQB3ug5igZDsjSIMWVu2vRzV8c820TLT1u+kVgIRPvePIhzgdk20qVqCwS94pXDN6xcNKMrXyu/tgReg=="],
 
-    "@ai-sdk/mistral": ["@ai-sdk/mistral@4.0.56", "", { "dependencies": { "@ai-sdk/provider": "4.0.21", "@ai-sdk/provider-utils": "5.0.53" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-Kppa/gmT0/W9eYwm3ihbrsXR8R8D/OCnTnKTQS/+L4Ssd3AYOdwRbRUnYcEL/HzoWNwd/pfVD5dof1a5c8hKnQ=="],
+    "@ai-sdk/mistral": ["@ai-sdk/mistral@4.0.107", "", { "dependencies": { "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99" }, "peerDependencies": { "livekit-client": "^2.23.0", "zod": "^3.25.76 || ^4.1.8" }, "optionalPeers": ["livekit-client"] }, "sha512-PhC7E2H+mKiJw3ETIPpmFDahsSUK0QTTgeQIspaEJQb+pRTIrTVr1/i+JivBJwQctmmtWBnTA72PS2iP74HT1A=="],
 
-    "@ai-sdk/openai": ["@ai-sdk/openai@4.0.83", "", { "dependencies": { "@ai-sdk/provider": "4.0.21", "@ai-sdk/provider-utils": "5.0.53" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-NgqZVWoya7hfmtLkWyIjX9THbyYMLfxFqpShdAmvMnkoT+R9AZbdULGan8+4BiBWIZ1aHiAsc90l3SL8QU/0+Q=="],
+    "@ai-sdk/openai": ["@ai-sdk/openai@4.0.145", "", { "dependencies": { "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-NpNdxt0+71Uo/AvRG0rjmybTO73aj6G8Lo1RQDqjq6sRKSECsxIfqExPNifAuqTNFMwBWqU67kI4hBiBSOSofA=="],
 
-    "@ai-sdk/openai-compatible": ["@ai-sdk/openai-compatible@3.0.62", "", { "dependencies": { "@ai-sdk/provider": "4.0.21", "@ai-sdk/provider-utils": "5.0.53" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-IAz1xv8zot4KLGa8kN7UfAA6H5+ARzAgAKLsoKxHPBzZuOc2E3ohaELg0x/JR9HVTbMbiftb0dPyCb8cT2KBRg=="],
+    "@ai-sdk/openai-compatible": ["@ai-sdk/openai-compatible@3.0.112", "", { "dependencies": { "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-w64DK7qDJYzKd0blOmN3kYW1V0nN39yULNsyC2Cn7FAx4lMlIAZoP27QaME441hQbEP3m6RGPsrWJ4OepGWU1Q=="],
 
     "@ai-sdk/perplexity": ["@ai-sdk/perplexity@4.0.52", "", { "dependencies": { "@ai-sdk/provider": "4.0.18", "@ai-sdk/provider-utils": "5.0.49" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-JLKkSDnDH9jVKs6OfXFSXwx192qJHCWzZrjjomfXjdrV4o4inHX/NHwxJ+L/G3aZX99zJfQlSL0tmw3F4qUAMg=="],
 
-    "@ai-sdk/provider": ["@ai-sdk/provider@4.0.21", "", { "dependencies": { "json-schema": "^0.4.0" } }, "sha512-UpbC9C1oht8dhfKPbVXSLRZS3DI8uk8n5v2uMjBPNIYGsC2kL045ywq7D8Hh9KgnH9rP5W/GxQdYtWScRouqlA=="],
+    "@ai-sdk/provider": ["@ai-sdk/provider@4.0.43", "", { "dependencies": { "json-schema": "^0.4.0" } }, "sha512-DjOYOdZ3dzi5aexmgNpea2TXVOCFqgnfpMmOovSzo8QOXwVLHI4PiG6Xm6YPL283bcPzJ/lfv1QTtdD0HnzTmg=="],
 
-    "@ai-sdk/provider-utils": ["@ai-sdk/provider-utils@5.0.53", "", { "dependencies": { "@ai-sdk/provider": "4.0.21", "@standard-schema/spec": "^1.1.0", "@workflow/serde": "4.1.0", "eventsource-parser": "^3.0.8", "undici": "^7.29.0" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-VVe6UDd0y0/B4TfauuKKzcppqvhTmSluwwUVT4WG2/8h7gFbyFm7PM4UGM+ZXe3/RI6bv+Vl1cw/7aiBoQqdxg=="],
+    "@ai-sdk/provider-utils": ["@ai-sdk/provider-utils@5.0.99", "", { "dependencies": { "@ai-sdk/provider": "4.0.43", "@standard-schema/spec": "^1.1.0", "@workflow/serde": "4.1.0", "eventsource-parser": "^3.1.1" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-ipq+05Rc8X9CrtCHGBi/t9HUs6BQpW7rlAKp9ddCuJufNufdcbO7adsywg/FUswF0mzap+sGDrdls1K0PoYMlg=="],
 
     "@ai-sdk/xai": ["@ai-sdk/xai@4.0.59", "", { "dependencies": { "@ai-sdk/provider": "4.0.15", "@ai-sdk/provider-utils": "5.0.41" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-cVaiF6bI6ZeqNIMybTrO3Edk4V8LNevDKJ3Ntd4oKwydUbnsGXyIYN0opab89FdaBfMzCYd7KxqsjExiVBOUNA=="],
 
-    "@ai-sdk/zai": ["@ai-sdk/zai@3.0.24", "", { "dependencies": { "@ai-sdk/openai-compatible": "3.0.62", "@ai-sdk/provider": "4.0.21", "@ai-sdk/provider-utils": "5.0.53" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-YCE0naz8AvsYo/FZ7YSGERwoEjgs2Ps1qJ9StK3J3qjuAccZOFpelBT17YBAGBt/GQPhRD0NqkWN5V9TYjhG+A=="],
+    "@ai-sdk/zai": ["@ai-sdk/zai@3.0.76", "", { "dependencies": { "@ai-sdk/openai-compatible": "3.0.112", "@ai-sdk/provider": "4.0.43", "@ai-sdk/provider-utils": "5.0.99" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-lx9P+2Qef58nyTUwZjs+Y17ON7XYyLZ8DIPXms3Fd2uv6+TNhewJmlnPGWo4JehH3dIB/dydUds1fxO+eD5BlA=="],
 
     "@arcforge/air": ["@arcforge/air@file:../../home/cody/git/arclabs/libs/axon/packages/air", { "dependencies": { "@arcforge/err": "workspace:*", "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "markdown-it": "^14.3.0", "typescript": "^5" } }],
 
@@ -68,19 +67,17 @@
 
     "@axon/subagent": ["@axon/subagent@0.1.5", "http://127.0.0.1:3099/api/registry/npm/@axon/subagent/-/subagent-0.1.5.tgz", { "dependencies": { "@arcforge/air": "2.0.181", "@arcforge/cognet": "2.0.181", "@arcforge/engines": "2.0.181", "@arcforge/types": "2.0.181", "h3": "^1.13.0" } }, "sha512-1lRjKqZ9g8HNDKmdKmVpdodJXvrqfaJ18/28UURqOPp2oma8klQc1rHSgQLVHnOFy/F1S5nV+gji95fbXIDCiw=="],
 
-    "@axon/zero": ["@axon/zero@1.0.54", "http://127.0.0.1:3099/api/registry/npm/@axon/zero/-/zero-1.0.54.tgz", { "dependencies": { "@arcforge/air": "2.0.215", "@arcforge/cognet": "2.0.215", "@arcforge/engines": "2.0.215", "@arcforge/types": "2.0.215", "h3": "^1.13.0" } }, "sha512-+iQWaGUK9hWXQNhyEGmIrAfOvEQPe1gvrAPa5Qh3kMWEAIBb2wg0Slr83WUMHLykqNe4rJX44YPtEjA689SOiA=="],
-
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
-    "@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
+    "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
-    "@types/node": ["@types/node@26.4.1", "", { "dependencies": { "undici-types": "~8.3.0" } }, "sha512-k97ENvZWtvA6yqz5/FS6a7duDgOPEeOQOc2iKS/nY6mX6qJUKtLnWzQS+Xj6tXweyj6ZcTAK2Qecetnvi9nCLA=="],
+    "@types/node": ["@types/node@26.6.12", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
 
     "@workflow/serde": ["@workflow/serde@4.1.0", "", {}, "sha512-pav4F2BoirECWR7Nf1TKt+2eETcBj7jj4cBefQ8VXQCA6NPkaKeLfj/zMgi+3zYV5ZIBT4GuUiphsj0/b9hPQQ=="],
 
     "argparse": ["argparse@2.0.1", "", {}, "sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q=="],
 
-    "bun-types": ["bun-types@1.4.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-bxV1FgK7yBIzjRe5zBozIM4Bem11ZJcCXSrjWRG3YWLt8yFDePu4cLjpebO8OvPeIE9trbyPF4fuj3Cia4Fj3w=="],
+    "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
     "cookie-es": ["cookie-es@1.2.3", "", {}, "sha512-lXVyvUvrNXblMqzIRrxHb57UUVmqsSWlxqt3XIjCkUP0wDAf6uicO6KMbEgYrMNtEvWgWHwe42CKxPu9MYAnWw=="],
 
@@ -92,19 +89,19 @@
 
     "entities": ["entities@4.5.0", "", {}, "sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw=="],
 
-    "eventsource-parser": ["eventsource-parser@3.1.1", "", {}, "sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ=="],
+    "eventsource-parser": ["eventsource-parser@3.1.2", "", {}, "sha512-/5t4SYyW9BKNYLq0xUpyZlEILwcKHo60oz4fQWIUuLiWuP1rCOfEj+yKX2Yby2dgwFW+Uz3mGPN+VUKIXq+FYA=="],
 
     "h3": ["h3@1.15.11", "", { "dependencies": { "cookie-es": "^1.2.3", "crossws": "^0.3.5", "defu": "^6.1.6", "destr": "^2.0.5", "iron-webcrypto": "^1.2.1", "node-mock-http": "^1.0.4", "radix3": "^1.1.2", "ufo": "^1.6.3", "uncrypto": "^0.1.3" } }, "sha512-L3THSe2MPeBwgIZVSH5zLdBBU90TOxarvhK9d04IDY2AmVS8j2Jz2LIWtwsGOU3lu2I5jCN7FNvVfY2+XyF+mg=="],
 
     "hookable": ["hookable@5.5.3", "", {}, "sha512-Yc+BQe8SvoXH1643Qez1zqLRmbA5rCL+sSmk6TVos0LWVfNIB7PGncdlId77WzLGSIB5KaWgTaNTs2lNVEI6VQ=="],
 
-    "iron-webcrypto": ["iron-webcrypto@1.2.1", "", {}, "sha512-feOM6FaSr6rEABp/eDfVseKyTMDt+KGpeB35SkVn9Tyn0CqvVsY3EwI0v5i8nMHyJnzCIQf7nsy3p41TPkJZhg=="],
+    "iron-webcrypto": ["iron-webcrypto@1.2.2", "", {}, "sha512-vZ/7btuGd6tR4dqG3jofweqKdhv6MdTStoLGYlBDosMAOXjYYEMQnbqIcwWsE2ToWh2kZ9yTf8NpR/JWuaTqwA=="],
 
     "json-schema": ["json-schema@0.4.0", "", {}, "sha512-es94M3nTIfsEPisRafak+HDLfHXnKBhV3vU5eqPcS3flIWqcxJWgXHXiey3YrpaNsanY5ei1VoYEbOzijuq9BA=="],
 
-    "linkify-it": ["linkify-it@5.0.2", "", { "dependencies": { "uc.micro": "^2.0.0" } }, "sha512-ONTm2jCMAVZjgQa/Fy1kScXsuOoF5NPTsoFBdE1KVIZ2vAh/r9+Bqo+0jINCBYnavTPQZz38QzFTme79ENoN3Q=="],
+    "linkify-it": ["linkify-it@5.0.5", "", { "dependencies": { "uc.micro": "^2.0.0" } }, "sha512-cZMwSM3dmTyx4LasHii3h0FVzDpdTNPnFSGMzYzi9NQYyl3uIUUb/WbqlJsRqILv7YYX7YrgwzxcRY/VIXTCkQ=="],
 
-    "markdown-it": ["markdown-it@14.3.2", "", { "dependencies": { "argparse": "^2.0.1", "entities": "^4.5.0", "linkify-it": "^5.0.2", "mdurl": "^2.0.0", "punycode.js": "^2.3.1", "uc.micro": "^2.1.0" }, "bin": { "markdown-it": "bin/markdown-it.mjs" } }, "sha512-sHHjZ5fJKlgrG4qns2YwVcdNep35h5fERrfkD2YNsb9UFk0UIHarbiTaHKVMlPuWAoiilyK8Fv/jAm11slsY7Q=="],
+    "markdown-it": ["markdown-it@14.4.1", "", { "dependencies": { "argparse": "^2.0.1", "entities": "^4.5.0", "linkify-it": "^5.0.4", "mdurl": "^2.0.0", "punycode.js": "^2.3.1", "uc.micro": "^2.1.0" }, "bin": { "markdown-it": "bin/markdown-it.mjs" } }, "sha512-KFqjOFGluW/tQMBPHE5zlbnroHGUZ0Rfy/tClt+V6o9/j/vxGfFs3pSaNb7RlLeinYRtSeFYBqjSN43G7fsclQ=="],
 
     "mdurl": ["mdurl@2.1.0", "", {}, "sha512-1+HBaOx0zi/dQWht8rNv9MYf9qqpqL/kxI0hXImU6Y547zM6Sni8BQibt7ifgMcYtQg41ao3Ivd6cnSM86inpg=="],
 
@@ -122,11 +119,11 @@
 
     "uncrypto": ["uncrypto@0.1.3", "", {}, "sha512-Ql87qFHB3s/De2ClA9e0gsnS6zXG27SkTiSJwjCc9MebbfapQfuPzumMIUMi38ezPZVNFcHI9sUIepeQfw8J8Q=="],
 
-    "undici": ["undici@7.30.0", "", {}, "sha512-dkrQXeHSaoamnItlYbmzG0wFYrM0ZwDxCIg0A7aKjTyyhh9svRzCNFEzV+Vm05/yehjCzjDZ31KXfGEjYSztDQ=="],
+    "undici": ["undici@7.30.5", "", {}, "sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA=="],
 
-    "undici-types": ["undici-types@8.3.0", "", {}, "sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ=="],
+    "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
-    "zod": ["zod@4.6.5", "", {}, "sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q=="],
+    "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "@ai-sdk/perplexity/@ai-sdk/provider": ["@ai-sdk/provider@4.0.18", "", { "dependencies": { "json-schema": "^0.4.0" } }, "sha512-+GZJIgz1jk86pwEbb3f1BD2bdoSKyWE4Jg4YUc7NMnMozbWemSKYZcw2F4nMaO5qwsL5A8RmioAKW81YktRpIQ=="],
 
@@ -136,48 +133,86 @@
 
     "@ai-sdk/xai/@ai-sdk/provider-utils": ["@ai-sdk/provider-utils@5.0.41", "", { "dependencies": { "@ai-sdk/provider": "4.0.15", "@standard-schema/spec": "^1.1.0", "@workflow/serde": "4.1.0", "eventsource-parser": "^3.0.8", "undici": "^7.29.0" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-hSosMII5k33z0buaZ6dugH/g8yIJjPQBILuQvr4ThdiMJxrkiZxFWTgIkvKsT6Dk493JbsnGz5W/q88Y5bR7WA=="],
 
-    "@arcforge/air/@arcforge/err": ["@arcforge/err@file:/home/cody/git/arclabs/libs/axon/packages/err", {}],
+    "@arcforge/air/@arcforge/err": ["@arcforge/err@file:../../home/cody/git/arclabs/libs/axon/packages/err", { "dependencies": { "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
 
-    "@arcforge/air/@arcforge/types": ["@arcforge/types@file:/home/cody/git/arclabs/libs/axon/types", {}],
+    "@arcforge/air/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
 
-    "@arcforge/cognet/@arcforge/err": ["@arcforge/err@file:/home/cody/git/arclabs/libs/axon/packages/err", {}],
+    "@arcforge/cognet/@arcforge/err": ["@arcforge/err@file:../../home/cody/git/arclabs/libs/axon/packages/err", { "dependencies": { "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
 
-    "@arcforge/cognet/@arcforge/types": ["@arcforge/types@file:/home/cody/git/arclabs/libs/axon/types", {}],
+    "@arcforge/cognet/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
 
-    "@arcforge/engines/@arcforge/types": ["@arcforge/types@file:/home/cody/git/arclabs/libs/axon/types", {}],
+    "@arcforge/engines/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
 
-    "@arcforge/err/@arcforge/types": ["@arcforge/types@file:/home/cody/git/arclabs/libs/axon/types", {}],
+    "@arcforge/err/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
 
-    "@axon/docs/@arcforge/air": ["@arcforge/air@file:/home/cody/git/arclabs/libs/axon/packages/air", {}],
+    "@axon/docs/@arcforge/air": ["@arcforge/air@file:../../home/cody/git/arclabs/libs/axon/packages/air", { "dependencies": { "@arcforge/err": "workspace:*", "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "markdown-it": "^14.3.0", "typescript": "^5" } }],
 
-    "@axon/docs/@arcforge/cognet": ["@arcforge/cognet@file:/home/cody/git/arclabs/libs/axon/cognet", {}],
+    "@axon/docs/@arcforge/cognet": ["@arcforge/cognet@file:../../home/cody/git/arclabs/libs/axon/cognet", { "dependencies": { "@arcforge/err": "workspace:*", "@arcforge/types": "workspace:*", "hookable": "^5.5.3" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
 
-    "@axon/docs/@arcforge/engines": ["@arcforge/engines@file:/home/cody/git/arclabs/libs/axon/packages/engines", {}],
+    "@axon/docs/@arcforge/engines": ["@arcforge/engines@file:../../home/cody/git/arclabs/libs/axon/packages/engines", { "dependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/cerebras": "^3.0.0", "@ai-sdk/deepseek": "^3.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/groq": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/perplexity": "^4.0.0", "@ai-sdk/xai": "^4.0.0", "@ai-sdk/zai": "^3.0.0", "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
 
-    "@axon/docs/@arcforge/types": ["@arcforge/types@file:/home/cody/git/arclabs/libs/axon/types", {}],
+    "@axon/docs/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
 
-    "@axon/fs/@arcforge/air": ["@arcforge/air@file:/home/cody/git/arclabs/libs/axon/packages/air", {}],
+    "@axon/fs/@arcforge/air": ["@arcforge/air@file:../../home/cody/git/arclabs/libs/axon/packages/air", { "dependencies": { "@arcforge/err": "workspace:*", "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "markdown-it": "^14.3.0", "typescript": "^5" } }],
 
-    "@axon/fs/@arcforge/cognet": ["@arcforge/cognet@file:/home/cody/git/arclabs/libs/axon/cognet", {}],
+    "@axon/fs/@arcforge/cognet": ["@arcforge/cognet@file:../../home/cody/git/arclabs/libs/axon/cognet", { "dependencies": { "@arcforge/err": "workspace:*", "@arcforge/types": "workspace:*", "hookable": "^5.5.3" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
 
-    "@axon/fs/@arcforge/engines": ["@arcforge/engines@file:/home/cody/git/arclabs/libs/axon/packages/engines", {}],
+    "@axon/fs/@arcforge/engines": ["@arcforge/engines@file:../../home/cody/git/arclabs/libs/axon/packages/engines", { "dependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/cerebras": "^3.0.0", "@ai-sdk/deepseek": "^3.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/groq": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/perplexity": "^4.0.0", "@ai-sdk/xai": "^4.0.0", "@ai-sdk/zai": "^3.0.0", "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
 
-    "@axon/fs/@arcforge/types": ["@arcforge/types@file:/home/cody/git/arclabs/libs/axon/types", {}],
+    "@axon/fs/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
 
-    "@axon/subagent/@arcforge/air": ["@arcforge/air@file:/home/cody/git/arclabs/libs/axon/packages/air", {}],
+    "@axon/subagent/@arcforge/air": ["@arcforge/air@file:../../home/cody/git/arclabs/libs/axon/packages/air", { "dependencies": { "@arcforge/err": "workspace:*", "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "markdown-it": "^14.3.0", "typescript": "^5" } }],
 
-    "@axon/subagent/@arcforge/cognet": ["@arcforge/cognet@file:/home/cody/git/arclabs/libs/axon/cognet", {}],
+    "@axon/subagent/@arcforge/cognet": ["@arcforge/cognet@file:../../home/cody/git/arclabs/libs/axon/cognet", { "dependencies": { "@arcforge/err": "workspace:*", "@arcforge/types": "workspace:*", "hookable": "^5.5.3" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
 
-    "@axon/subagent/@arcforge/engines": ["@arcforge/engines@file:/home/cody/git/arclabs/libs/axon/packages/engines", {}],
+    "@axon/subagent/@arcforge/engines": ["@arcforge/engines@file:../../home/cody/git/arclabs/libs/axon/packages/engines", { "dependencies": { "@ai-sdk/anthropic": "^4.0.0", "@ai-sdk/cerebras": "^3.0.0", "@ai-sdk/deepseek": "^3.0.0", "@ai-sdk/google": "^4.0.0", "@ai-sdk/groq": "^4.0.0", "@ai-sdk/mistral": "^4.0.0", "@ai-sdk/openai": "^4.0.0", "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/perplexity": "^4.0.0", "@ai-sdk/xai": "^4.0.0", "@ai-sdk/zai": "^3.0.0", "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
 
-    "@axon/subagent/@arcforge/types": ["@arcforge/types@file:/home/cody/git/arclabs/libs/axon/types", {}],
+    "@axon/subagent/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
 
-    "@axon/zero/@arcforge/air": ["@arcforge/air@file:/home/cody/git/arclabs/libs/axon/packages/air", {}],
+    "@arcforge/air/@arcforge/err/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
 
-    "@axon/zero/@arcforge/cognet": ["@arcforge/cognet@file:/home/cody/git/arclabs/libs/axon/cognet", {}],
+    "@arcforge/cognet/@arcforge/err/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
 
-    "@axon/zero/@arcforge/engines": ["@arcforge/engines@file:/home/cody/git/arclabs/libs/axon/packages/engines", {}],
+    "@axon/docs/@arcforge/air/@arcforge/err": ["@arcforge/err@file:../../home/cody/git/arclabs/libs/axon/packages/err", { "dependencies": { "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
 
-    "@axon/zero/@arcforge/types": ["@arcforge/types@file:/home/cody/git/arclabs/libs/axon/types", {}],
+    "@axon/docs/@arcforge/air/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/docs/@arcforge/cognet/@arcforge/err": ["@arcforge/err@file:../../home/cody/git/arclabs/libs/axon/packages/err", { "dependencies": { "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
+
+    "@axon/docs/@arcforge/cognet/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/docs/@arcforge/engines/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/fs/@arcforge/air/@arcforge/err": ["@arcforge/err@file:../../home/cody/git/arclabs/libs/axon/packages/err", { "dependencies": { "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
+
+    "@axon/fs/@arcforge/air/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/fs/@arcforge/cognet/@arcforge/err": ["@arcforge/err@file:../../home/cody/git/arclabs/libs/axon/packages/err", { "dependencies": { "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
+
+    "@axon/fs/@arcforge/cognet/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/fs/@arcforge/engines/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/subagent/@arcforge/air/@arcforge/err": ["@arcforge/err@file:../../home/cody/git/arclabs/libs/axon/packages/err", { "dependencies": { "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
+
+    "@axon/subagent/@arcforge/air/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/subagent/@arcforge/cognet/@arcforge/err": ["@arcforge/err@file:../../home/cody/git/arclabs/libs/axon/packages/err", { "dependencies": { "@arcforge/types": "workspace:*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5" } }],
+
+    "@axon/subagent/@arcforge/cognet/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/subagent/@arcforge/engines/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/docs/@arcforge/air/@arcforge/err/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/docs/@arcforge/cognet/@arcforge/err/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/fs/@arcforge/air/@arcforge/err/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/fs/@arcforge/cognet/@arcforge/err/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/subagent/@arcforge/air/@arcforge/err/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
+
+    "@axon/subagent/@arcforge/cognet/@arcforge/err/@arcforge/types": ["@arcforge/types@file:../../home/cody/git/arclabs/libs/axon/types", { "dependencies": { "@types/bun": "^1.2.0", "h3": "^1.13.0" }, "devDependencies": { "typescript": "^5" } }],
   }
 }

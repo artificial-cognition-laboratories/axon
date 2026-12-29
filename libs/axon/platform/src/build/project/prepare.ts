@@ -5,6 +5,7 @@ import type { ProviderEntry } from "@arcforge/types"
 import { resolveDefaultBaseUrl } from "@arcforge/cloud"
 import { KERNEL_ABI_VERSION } from "@arcforge/types"
 import { Blueprint, Config, cognetAbi, cognetName, cognetSourceOf, CognetConfigFile, flatten, DEFAULT_COGNET, type CognetSource, type ScanWarning } from "../blueprint"
+import { Declared } from "../blueprint/cognet"
 import { reconcile } from "./reconcile"
 import { describeFaults } from "./verify"
 import { Models } from "./models"
@@ -418,6 +419,8 @@ export function Prepare(opts: PrepareOpts) {
         // cognet, and loads a blueprint, because only an agent has those.
         if (kind !== "agent") {
             if (needsFrameworkInstall) await tree.install({ onPropagationRetry: notePropagation })
+            // Its declarations are typed by what its schemas compile to.
+            if (KINDS[kind].globals === "cognet") await Declared({ root: root }).generate()
             const written = await typegen.write()
             // Kinds whose declarations come from their own config generate
             // them here, on top of the shared frame — a bench's axes and

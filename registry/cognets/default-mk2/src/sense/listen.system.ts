@@ -1,0 +1,26 @@
+/**
+ * Listen — what the model has just done.
+ *
+ * One question at a time, for as long as a turn goes on: each answer lands,
+ * moves the conversation on, and that asks again. Being stopped is not a
+ * failure to hear. It lands as an answer with nothing in it, so the next
+ * question is asked and hears how the turn ended.
+ */
+export default defineSystem({
+    description: "what the model has just done",
+    reads: ["conversation"],
+    writes: ["batch"],
+    uses: ["main"],
+
+    async run({ services, signal }) {
+        const talk = ecs.get("talk", "conversation")
+        if (!talk?.working || talk.id === "") return
+        const land = (heard: number, happened: Batch["happened"], gone: boolean) => ecs.set({ id: "talk", components: { batch: { round: talk.round + 1, heard: heard, happened: happened, gone: gone } } })
+        try {
+            const { heard, happened } = await services.main.next(talk.id, talk.heard)
+            land(heard, happened, false)
+        } catch {
+            land(talk.heard, [], !signal.aborted)
+        }
+    },
+})

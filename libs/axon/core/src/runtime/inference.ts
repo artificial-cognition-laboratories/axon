@@ -8,6 +8,13 @@ import { Accounts } from "./accounts"
 type InferenceOpts = {
     blueprint: AxonBlueprint
     cloud: EngineCloud
+    /**
+     * Sources the host found installed on this machine — a program that holds
+     * its own conversations. In the pool without being declared, after
+     * everything that was, and only for a mind that converses: asking one what
+     * it offers means starting it.
+     */
+    installed?: readonly AxonProvider[]
     /** Machine-local inference, owned by the host/daemon rather than the agent. */
     local?: LocalRuntime
     /**
@@ -124,15 +131,22 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
 
     const accounts = Accounts({ connections: opts.cloud.user.vault.connections, auth: opts.cloud.user.auth, profile: opts.blueprint.profileProviders })
     const account = await accounts.list()
-    const pool = providerPool(opts.blueprint.profileProviders, opts.blueprint.config.providers, account)
+    const pool = [...providerPool(opts.blueprint.profileProviders, opts.blueprint.config.providers, account)]
+
+    const converses = Object.values(requirements).some(requirement => requirement.type === "converse")
+    // Found, not asked for — so a run that must reach no network leaves them out, where one declared is refused.
+    const found = converses && process.env.AXON_NO_NETWORK_INFERENCE !== "true" ? opts.installed ?? [] : []
+    for (const one of found) if (!pool.some(declared => declared.provider === one.name)) pool.push({ provider: one.name })
 
     const providers = new Map<string, AxonProvider>()
 
     for (const declared of pool) {
+        if (declared.provider === "claude" && !converses) continue
         providers.set(declared.provider, buildProvider(declared, {
             cloud: opts.cloud,
             env: opts.blueprint.env,
             ...(opts.local ? { local: opts.local } : {}),
+            ...(opts.installed ? { installed: opts.installed } : {}),
         }))
     }
 

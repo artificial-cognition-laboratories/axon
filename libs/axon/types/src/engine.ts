@@ -1,3 +1,4 @@
+import type { AxonConverseDriver, ConverseCalls } from "./converse"
 import { AxonEngineEvent } from "./session/events/engine"
 
 /**
@@ -23,7 +24,7 @@ export type EngineConfig = AxonEngineDef | EngineRef
  * the product contract promises: swap the reference, zero code changes.
  */
 /** Requested reasoning effort. Unsupported engines accept and ignore it. */
-export const ENGINE_EFFORTS = ["low", "medium", "high", "xhigh"] as const
+export const ENGINE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const
 export type EngineEffort = (typeof ENGINE_EFFORTS)[number]
 
 export type EngineRef =
@@ -247,7 +248,7 @@ export type AxonEngineDriver = {
  * a grammar, touch the bus, or commit anything — the runtime's Engine()
  * manager owns all of that, so the AIR protocol is implemented exactly once.
  */
-export type AxonDriver = AxonEngineDriver | AxonTransformDriver | AxonStreamDriver
+export type AxonDriver = AxonEngineDriver | AxonTransformDriver | AxonStreamDriver | AxonConverseDriver
 
 /**
  * Inference performed OUTSIDE this process — a confined agent's engines,
@@ -262,6 +263,7 @@ export type AxonDriver = AxonEngineDriver | AxonTransformDriver | AxonStreamDriv
 export type RemoteEngines = {
     generate(role: string): AxonEngineDriver
     transform(role: string): AxonTransformDriver
+    converse(role: string): ConverseCalls
 }
 
 /**
@@ -458,6 +460,13 @@ export type AxonEngineMeta = {
         cachedIn?: number
         reasoning?: number
     }
+    /**
+     * What the model's context holds now, of what it can — from a model that
+     * holds the conversation itself. Its `tokens` are everything the turn
+     * read, over however many calls it made, which says nothing of how full
+     * it is.
+     */
+    context?: { held: number; window: number }
     /** USD. Absent means the engine cannot price the call (local inference) — not zero. */
     cost?: { in: number; out: number; total: number }
     durationMs: number

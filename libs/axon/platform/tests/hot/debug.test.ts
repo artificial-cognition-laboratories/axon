@@ -1,9 +1,12 @@
-import { describe, expect, it } from "bun:test"
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs"
+import { afterEach, describe, expect, it } from "bun:test"
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, utimesSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Encoder } from "@arcforge/session"
 import { Debug } from "../../src/debug"
+
+const made: string[] = []
+afterEach(() => { for (const root of made.splice(0)) rmSync(root, { recursive: true, force: true }) })
 
 /**
  * `axon debug` against a session written the way a real one is: a JSON-lines
@@ -35,6 +38,7 @@ function segment(events: Line[]): Uint8Array {
 /** An agent directory holding one session: `log` lines and telemetry `segments`. */
 function agent(log: Line[], segments: Line[][], id = ID): string {
     const root = mkdtempSync(join(tmpdir(), "axon-debug-"))
+    made.push(root)
     const data = join(root, ".agent", "data")
     mkdirSync(join(data, "sessions"), { recursive: true })
     const header = { type: "session:header", version: 2, agentId: "@test/mind", sessionId: id, startedAt: "2026-10-02T06:00:00.000Z" }

@@ -44,8 +44,12 @@ type MediationOpts = {
     commandId?: () => string | null
 }
 
-/** How long an unanswered escalation waits before failing closed. */
-const ESCALATION_TIMEOUT_MS = 30_000
+/**
+ * How long an unanswered escalation waits before failing closed: long enough
+ * for a person who has stepped away. Where there is nobody to ask, whoever
+ * decides says no at once, and nothing waits.
+ */
+const ESCALATION_TIMEOUT_MS = 10 * 60_000
 
 const POLICY_WILDCARD = "*"
 

@@ -160,9 +160,9 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             /** Every agent held, booting or up. */
             list: () => call(["conversations", "list"]) as Promise<Conversation[]>,
             /** Start a session with an agent (a path, a name), or take up a finished one. */
-            open: (input: { agent: string; session: string }) => call(["conversations", "open"], input) as Promise<void>,
+            open: (input: { agent: string; session: string; workspace?: string }) => call(["conversations", "open"], input) as Promise<void>,
             /** Say something: joins the turn under way or starts one, starting the agent first if it has stopped. */
-            say: (input: { agent: string; session: string; text: string; pictures?: Picture[] }) => call(["conversations", "say"], input) as Promise<void>,
+            say: (input: { agent: string; session: string; workspace?: string; text: string; pictures?: Picture[] }) => call(["conversations", "say"], input) as Promise<void>,
             /** Stop what it is doing. It stays up. */
             interrupt: (session: string) => call(["conversations", "interrupt"], session) as Promise<void>,
             /** Answer an approval, by the id its session log names it with. False when it is no longer asked. */
@@ -170,9 +170,9 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             /** Shut the agent down. */
             close: (session: string) => call(["conversations", "close"], session) as Promise<void>,
             /** What the agent thinks with, and every model it could. Starts it if it is not up. */
-            thinking: (input: { agent: string; session: string }) => call(["conversations", "thinking"], input) as Promise<Thinking>,
+            thinking: (input: { agent: string; session: string; workspace?: string }) => call(["conversations", "thinking"], input) as Promise<Thinking>,
             /** Change that, for this session only. */
-            rethink: (input: { agent: string; session: string } & Change) => call(["conversations", "rethink"], input) as Promise<Thinking>,
+            rethink: (input: { agent: string; session: string; workspace?: string } & Change) => call(["conversations", "rethink"], input) as Promise<Thinking>,
             /** Make a model the one the agent starts with, in its own config. */
             prefer: (input: { agent: string; model: string }) => call(["conversations", "prefer"], input) as Promise<void>,
         },

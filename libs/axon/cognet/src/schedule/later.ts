@@ -40,23 +40,35 @@ export function Later(opts: LaterOpts) {
     const pending = new Map<string, Pending>()
     /** Async runs that have settled, waiting for a tick boundary. */
     const ready: Array<{ outcome: Outcome; owner: AbortSignal }> = []
+    /** What was last said to be in flight. */
+    let said = ""
 
     function hold(entry: NamedSystem, owner: AbortSignal, settled: Promise<Outcome>, due: number | null): void {
         const one: Pending = { entry: entry, owner: owner, settled: settled, done: false, due: due }
         pending.set(entry.name, one)
-        if (due === null) working()
         void settled.then(outcome => {
             one.done = true
             if (due !== null) return
             pending.delete(entry.name)
             ready.push({ outcome: outcome, owner: owner })
-            working()
+            // No tick of a cancelled wake is coming to say it stopped.
+            if (owner.aborted) report()
         })
     }
 
-    /** Say what is in flight beside the ticks — the async runs, not the lagged ones, which land by tick count. */
-    function working(): void {
-        void emit("cognet:activity", { working: [...pending.values()].filter(one => one.due === null).map(one => one.entry.name) })
+    /**
+     * Say what is in flight beside the ticks, when it is not what was last
+     * said — the async runs, not the lagged ones, which land by tick count.
+     * Said once a tick, so a system whose run lands and starts again in it
+     * was never at rest between: a mind that listens in rounds is one that is
+     * listening.
+     */
+    function report(): void {
+        const working = [...pending.values()].filter(one => one.due === null).map(one => one.entry.name)
+        const now = working.toSorted().join("\n")
+        if (now === said) return
+        said = now
+        void emit("cognet:activity", { working: working })
     }
 
     /** The async runs a replay says land now, each settled first; every other settled run stays where it is. */
@@ -73,6 +85,9 @@ export function Later(opts: LaterOpts) {
     }
 
     return {
+        /** Called as each tick ends. */
+        report: report,
+
         /** Whether a run of `name` is still to land. */
         busy(name: string): boolean {
             return pending.has(name)

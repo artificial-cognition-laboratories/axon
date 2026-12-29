@@ -34,6 +34,7 @@ export function Store(opts: StoreOpts): KernelStore {
 
     return {
         session: {
+            get id() { return opts.session.id },
             get(getOpts?: { after?: number }) {
                 const entries = opts.session.entries
                 if (getOpts?.after === undefined) return entries

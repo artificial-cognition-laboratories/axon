@@ -182,6 +182,12 @@ export type AxonBlueprint = {
         /** agent root — still needed for capsule fs-tool sandboxing, not for discovery */
         root: string
         data: string
+        /**
+         * The folder the person started it from: where work they ask for is
+         * done. The agent's own code still runs in its root, wherever it was
+         * started. The root itself when nobody said.
+         */
+        workspace: string
     }
 }
 

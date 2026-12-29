@@ -69,7 +69,7 @@ declare global {
  * - the kv — the cognet's private consolidated state. One flat namespace
  *   per cognet (keyed by cognet name on disk); the kernel imposes NO
  *   lifetime taxonomy — a cognet that wants session-scoped keys prefixes
- *   with the sessionId it already has from every entry's envelope.
+ *   with `session.id`.
  *   Doctrine: this is a CACHE over the log. Atomic per key,
  *   last-write-wins (it's the one writable surface concurrent instances
  *   of the same agent share), unreadable/stale state is discarded and
@@ -77,6 +77,8 @@ declare global {
  */
 export type KernelStore = {
     session: {
+        /** Which session this is. The same one when it is resumed: what a cognet keeps per session, it keeps under this. */
+        readonly id: string
         /**
          * The session's entries so far, in seq order — the same envelopes
          * stimuli arrive as. `after` is a seq cursor: boot reads all and

@@ -46,8 +46,8 @@ function setup(idleMs = 10_000) {
 }
 /** An agent with two models to its name: one that can be asked to think harder, one that cannot. */
 function engines(): EngineSelection {
-    const model = (id: string, effort: boolean): EngineCapability => ({ id: id, provider: "p", name: id.toUpperCase(), type: "generate", in: ["text"], out: ["text"], ...(effort ? { effort: true } : {}) })
-    const all = [model("a", false), model("b", true)]
+    const model = (id: string, efforts?: EngineEffort[]): EngineCapability => ({ id: id, provider: "p", name: id.toUpperCase(), type: "generate", in: ["text"], out: ["text"], ...(efforts ? { efforts: efforts } : {}) })
+    const all = [model("a"), model("b", ["low", "high"])]
     let current = all[0]!
     let effort: EngineEffort | null = null
     return {
@@ -147,6 +147,16 @@ describe("conversations", () => {
         expect(preferred).toEqual([])
         await conversations.prefer({ agent: "/a", model: "p:b" })
         expect(preferred).toEqual(["/a p:b"])
+    })
+
+    test("an effort the model has no such thing as is left to the model, and recorded so", async () => {
+        const { conversations, logs } = setup()
+        await conversations.rethink({ ...A, model: "p:b", effort: "high" })
+        expect((await conversations.rethink({ ...A, effort: "max" })).effort).toBeNull()
+        await conversations.rethink({ ...A, effort: "low" })
+        const moved = await conversations.rethink({ ...A, model: "p:a" })
+        expect([moved.model?.pin, moved.effort]).toEqual(["p:a", null])
+        expect(logs.get("one")!.filter(event => event.type === "axon:model:complete").at(-1)!.data).toMatchObject({ name: "p:a", effort: null })
     })
 
     test("a model that is not to be had is refused, and one that has gone does not keep the agent down", async () => {

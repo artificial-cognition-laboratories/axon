@@ -50,6 +50,7 @@ export const systems = {
             ...(system.recalls !== undefined ? { recalls: system.recalls.map(definition) } : {}),
             ...(system.streams !== undefined ? { streams: system.streams.map(component) } : {}),
             ...(system.writes !== undefined ? { writes: system.writes.map(component) } : {}),
+            ...(system.holds !== undefined ? { holds: system.holds } : {}),
             ...(system.uses !== undefined ? { uses: system.uses } : {}),
             ...(system.thread !== undefined ? { thread: system.thread } : {}),
             ...(system.lag !== undefined ? { lag: system.lag } : {}),

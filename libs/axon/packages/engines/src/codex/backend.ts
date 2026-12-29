@@ -1,6 +1,6 @@
-import type { AxonEngineRequest, EngineCloud } from "@arcforge/types"
+import type { AxonEngineRequest, EngineCloud, EngineEffort } from "@arcforge/types"
 import { HttpError } from "@arcforge/types"
-import { failure, readSse } from "../shared"
+import { failure, readSse, sent } from "../shared"
 import type { EngineDelta } from "../shared"
 
 // Codex uses the ChatGPT backend, not api.openai.com
@@ -10,7 +10,7 @@ const CODEX_RESPONSES_PATH = "/codex/responses"
 type CodexBackendOpts = {
     cloud: EngineCloud
     model: string
-    effort: string
+    effort: EngineEffort
 }
 
 /**
@@ -143,7 +143,7 @@ async function fetchResponses(
         input,
         store: false,
         stream: true,
-        reasoning: { effort: req.effort ?? opts.effort, summary: "auto" },
+        reasoning: { effort: sent(req.effort ?? opts.effort), summary: "auto" },
         text: { verbosity: "medium" },
         include: ["reasoning.encrypted_content"],
     }

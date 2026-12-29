@@ -1,4 +1,4 @@
-import type { EngineType, Modality } from "@arcforge/types"
+import type { WeightEngineType, Modality } from "@arcforge/types"
 import type { ModelRuntime } from "../types"
 import { parseSpecifier } from "../specifier"
 import { estimateBytes } from "../fit"
@@ -157,7 +157,7 @@ async function searchOllama(
                     owner: "ollama",
                     source: "ollama" as const,
                     runtime: "ollama" as ModelRuntime,
-                    type: "generate" as EngineType,
+                    type: "generate" as WeightEngineType,
                     capability: "chat" as ModelCapability,
                     in: ["text"] as Modality[],
                     out: ["text"] as Modality[],

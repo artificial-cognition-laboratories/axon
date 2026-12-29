@@ -32,6 +32,7 @@
     "dependencies": {
         "@arcforge/arcline": "workspace:*",
         "@arcforge/body": "workspace:*",
+        "@arcforge/claude": "workspace:*",
         "@arcforge/cloud": "workspace:*",
         "@arcforge/err": "workspace:*",
         "@arcforge/link": "workspace:*",

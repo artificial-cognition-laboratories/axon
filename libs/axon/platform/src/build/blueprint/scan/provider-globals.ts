@@ -32,6 +32,7 @@ export function ProviderGlobals() {
     const codex = provider("codex")
     const openRouter = provider("openrouter")
     const huggingFace = provider("huggingface")
+    const claude = () => entry("claude")
     return {
         Axon: axon,
         Local: local,
@@ -39,6 +40,7 @@ export function ProviderGlobals() {
         Codex: codex,
         OpenRouter: openRouter,
         HuggingFace: huggingFace,
+        Claude: claude,
         Mock: mock,
     }
 }

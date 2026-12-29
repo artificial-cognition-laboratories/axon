@@ -256,7 +256,7 @@ function resolveCognetMain(sourceDir: string): string | null {
  * `-brain` distinguishes the two in a flame graph and in the manifest, where
  * seeing the agent's bare name would be confusing.
  */
-async function cognetIdentity(opts: { sourceDir: string; agentRoot: string; inline?: boolean }): Promise<{ name: string; version: string }> {
+export async function cognetIdentity(opts: { sourceDir: string; agentRoot: string; inline?: boolean }): Promise<{ name: string; version: string }> {
     if (opts.inline) {
         const agent = await fsx.readJson<{ name?: string; version?: string }>(join(opts.agentRoot, "package.json"))
         const bare = (agent?.name ?? "agent").split("/").at(-1) ?? "agent"

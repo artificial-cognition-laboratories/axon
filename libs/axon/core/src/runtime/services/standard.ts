@@ -1,6 +1,7 @@
 import type {
     AxonDriver,
     AxonEngineDriver,
+    ConverseCalls,
     AxonEngineMessage,
     AxonEngineResponse,
     AxonTransformDriver,
@@ -27,7 +28,7 @@ type Adapter = {
      * `name` is the route that serves it; `facts` what resolution learned of
      * it — the same facts a confined agent is sent, so one adapter serves both.
      */
-    provider(driver: AxonDriver, name: string, facts: ResolvedEngineFacts): ServiceProvider
+    provider(driver: AxonDriver | ConverseCalls, name: string, facts: ResolvedEngineFacts): ServiceProvider
 }
 
 /**
@@ -203,6 +204,25 @@ export const STANDARD: Readonly<Record<string, Adapter>> = {
         },
     },
 
+    // The one row whose engine is not driven here: its conversations are held
+    // where the model is, and every method but `describe` is one of theirs.
+    "converse@1": {
+        requirement: () => ({ type: "converse", in: "text", out: "text" }),
+        provider: (held, name, facts) => {
+            if (!("call" in held)) throw err("SERVICE_FAILED", { detail: `${name} was bound as an engine to drive, where conversations were resolved` })
+            return {
+                name: name,
+                describe: () => ({ steers: facts.steers === true }),
+                call: (method, args, signal) => held.call(method, args, signal),
+                stream: () => { throw unknown(name, "converse@1", "stream") },
+                open: () => Promise.reject(unknown(name, "converse@1", "session")),
+                release: () => Promise.resolve(),
+                interrupt: () => held.interrupt(),
+                ...(held.close ? { close: held.close } : {}),
+            }
+        },
+    },
+
     "text-to-speech@1": {
         requirement: () => ({ type: "transform", in: ["text"], out: ["audio"] }),
         provider: (driver, name) => {
@@ -292,7 +312,8 @@ function bytes(tensor: Tensor): Uint8Array {
     return new Uint8Array(Buffer.from(tensor.data, "base64"))
 }
 
-function kind(driver: AxonDriver, expected: "generate" | "transform", name: string): AxonDriver {
+function kind(driver: AxonDriver | ConverseCalls, expected: "generate" | "transform", name: string): AxonDriver {
+    if ("call" in driver) throw err("SERVICE_FAILED", { detail: `${name} was bound as conversations where a ${expected} engine was resolved` })
     const actual = driver.kind ?? "generate"
     if (actual !== expected) throw err("SERVICE_FAILED", { detail: `${name} was bound as a ${actual} engine where a ${expected} engine was resolved` })
     return driver

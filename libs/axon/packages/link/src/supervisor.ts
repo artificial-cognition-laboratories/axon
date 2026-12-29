@@ -6,6 +6,7 @@ import type {
     AxonEventMap,
     AxonIngest,
     AxonStimulusEntry,
+    ConverseCall,
     EscalationCall,
     InferCall,
     SupervisorToAgent,
@@ -40,6 +41,8 @@ export type SupervisorServices = {
     infer(call: InferCall, signal: AbortSignal): AsyncIterable<AxonEngineRawEvent>
     /** Run one transform with the engine bound to the call's role. Same boundary as `infer`. */
     transform(call: TransformCall, signal: AbortSignal): Promise<unknown>
+    /** One call on a conversation held here. Held open, for `next`, until something happens. */
+    converse(call: ConverseCall, signal: AbortSignal): Promise<unknown>
     /**
      * Append to the session log. The agent may add to the record, never
      * rewrite it.
@@ -82,6 +85,7 @@ export const VERB = {
     serve: "serve",
     infer: "infer",
     transform: "transform",
+    converse: "converse",
     commit: "commit",
     commits: "commits",
     settle: "settle",
@@ -198,6 +202,7 @@ export function supervisorHandlers(services: SupervisorServices) {
                     await services.settle()
                     return null
                 }
+                if (verb === VERB.converse) return services.converse(arg as ConverseCall, signal)
                 if (verb !== VERB.transform) throw err("LINK_NO_HANDLER", { detail: verb, context: { verb } })
                 return services.transform(arg as TransformCall, signal)
             },

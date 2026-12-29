@@ -102,6 +102,17 @@ export type SystemSpec = {
     streams?: readonly Component<any>[]
     writes?: readonly Component<any>[]
     /**
+     * It answers for the stimuli it reads: they are not done with when its
+     * run ends, and the mind says when they are — `kernel.emit("cognet:settled",
+     * { seqs })`, by each stimulus's `time.seq`. A caller waiting on a message
+     * is waiting for exactly that.
+     *
+     * For a system that takes a message in and leaves the work it asks for to
+     * go on across later ticks. Absent, a message is done with once every
+     * system that reads it has run, which is right wherever the run is the work.
+     */
+    holds?: boolean
+    /**
      * The services it calls, by the names the cognet gave them in
      * `cognet.config.ts`. Its run's `services` holds these and no others, so
      * which systems depend on a model is part of the declared data, like

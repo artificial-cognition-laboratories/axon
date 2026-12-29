@@ -41,6 +41,7 @@ describe("link — settle before a completion reply", () => {
         const services: SupervisorServices = {
             async *infer() {},
             transform: async () => { throw new Error("transform is not wired in this test") },
+            converse: async () => { throw new Error("converse is not wired in this test") },
             commit: type => {
                 const applied = new Promise<void>(resolve => setTimeout(resolve, 10)).then(() => {
                     committed.push(type as string)

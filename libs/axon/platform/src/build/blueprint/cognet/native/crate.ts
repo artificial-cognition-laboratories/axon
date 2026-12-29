@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { err } from "@arcforge/err"
+import { Runtime } from "../runtime"
 import { fsx } from "../../../../utils/fs"
 import { writeIfChanged } from "../../../project/typegen/write"
 import { rust } from "../schema"
@@ -70,7 +71,7 @@ export function Crate(opts: CrateOpts) {
          */
         async build(sources: readonly RustSource[]): Promise<string> {
             const own = join(opts.sourceDir, "Cargo.toml")
-            const runtime = join(dirname(Bun.resolveSync("@arcforge/cognet/rust/Cargo.toml", opts.agentRoot)), "cognet")
+            const runtime = join(dirname(Runtime({ root: opts.agentRoot }).file("rust/Cargo.toml")), "cognet")
             if (opts.owned && !existsSync(own)) writeIfChanged(own, manifest.source(opts.sourceDir, opts.agentRoot, opts.out))
             if (opts.owned) {
                 const config = join(opts.sourceDir, ".cargo", "config.toml")

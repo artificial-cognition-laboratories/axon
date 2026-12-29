@@ -1,0 +1,77 @@
+import { err } from "@arcforge/err"
+import type { AxonSessionT } from "@arcforge/session"
+import type { ConverseHappened, ConverseServing, ConverseUsage } from "@arcforge/types"
+
+type TurnsOpts = {
+    session: AxonSessionT
+    /** What answers now. */
+    serving(): ConverseServing
+}
+
+type Turn = { spanId: string; began: number; firstAt: number | null; provider: string; model: string; text: string; thinking: string; usage: ConverseUsage | null; written: Promise<unknown> }
+
+/**
+ * Turns — one conversation's turns, on the record.
+ *
+ * A turn a model takes on its own side is still an engine call this agent
+ * made: it took time, read tokens, and was answered by a model. So it is
+ * recorded as one, and everything that reads engine calls — the trace, the
+ * context meter, `axon debug` — sees it with no knowledge of this kind.
+ */
+export function Turns(opts: TurnsOpts) {
+    let turn: Turn | null = null
+
+    /** One line of a turn's record, after the ones before it. Nobody awaits a record: one that cannot be written is raised. */
+    function write(of: Turn, commit: () => Promise<unknown>): void {
+        of.written = of.written.then(commit).catch(cause => { err("SESSION_WRITE_FAILED", { cause: cause, context: { type: "kernel:engine", spanId: of.spanId } }) })
+    }
+
+    function begin(): void {
+        const { provider, model } = opts.serving()
+        const one: Turn = { spanId: Bun.randomUUIDv7(), began: Date.now(), firstAt: null, provider: provider, model: model, text: "", thinking: "", usage: null, written: Promise.resolve() }
+        turn = one
+        write(one, () => opts.session.commit("kernel:engine:start", { provider: provider, model: model }, { spanId: one.spanId }))
+    }
+
+    function end(of: Turn, happened: ConverseHappened): void {
+        turn = null
+        const durationMs = Date.now() - of.began
+        const { usage } = of
+        if (happened.why === "failed") {
+            const fault = { code: "UNKNOWN" as const, message: happened.text ?? "the turn failed without saying why", retryable: false, provider: of.provider, model: of.model }
+            write(of, () => opts.session.commit("kernel:engine:failed", { attempts: 1, fault: fault, durationMs: durationMs }, { spanId: of.spanId }))
+            // No call is waiting to be refused with it, and the person is: it is raised where it is known.
+            opts.session.reportError(err("MODEL_TURN_FAILED", { detail: fault.message, context: { provider: of.provider, model: of.model } }))
+            return
+        }
+        write(of, () => opts.session.commit("kernel:engine:complete", {
+            attempts: 1,
+            text: of.text,
+            ...(of.thinking ? { thinking: of.thinking } : {}),
+            stopReason: happened.why === "interrupted" ? "abort" : "end",
+            meta: {
+                provider: of.provider,
+                model: of.model,
+                durationMs: durationMs,
+                ...(of.firstAt !== null ? { firstTokenMs: of.firstAt - of.began } : {}),
+                ...(usage ? { tokens: { in: usage.input, out: usage.output, total: usage.input + usage.output }, context: { held: usage.held, window: usage.window } } : {}),
+            },
+            durationMs: durationMs,
+        }, { spanId: of.spanId }))
+    }
+
+    return {
+        watch(happened: ConverseHappened): void {
+            if (happened.kind === "said" && !turn) begin()
+            if (!turn) return
+            if (happened.kind === "text" || happened.kind === "thinking") {
+                turn.firstAt ??= Date.now()
+                turn[happened.kind] += happened.text ?? ""
+            }
+            if (happened.kind === "usage") turn.usage = happened.usage ?? null
+            if (happened.kind === "ended") end(turn, happened)
+        },
+    }
+}
+
+export type TurnsT = ReturnType<typeof Turns>

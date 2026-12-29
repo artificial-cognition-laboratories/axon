@@ -172,9 +172,10 @@ export type CognetEventMap =
     "cognet:system:overrun": { tick: number; system: string; lag: number; waitedMs: number }
     /**
      * What the mind is working on, beside its ticks: the async systems with a
-     * run in flight, by name. Emitted when that set changes — a run starting,
-     * or the last one landing — so a client can show a mind as busy without
-     * asking it anything. Empty: nothing is in flight.
+     * run in flight, by name. Emitted as a tick ends, when that set is not
+     * what it was — so a client can show a mind as busy without asking it
+     * anything, and a system that starts again the tick it lands in is never
+     * a gap. Empty: nothing is in flight.
      */
     "cognet:activity": { working: string[] }
     /**
@@ -323,6 +324,8 @@ export type CognetEventMap =
             on?: string[] | null
             /** Runs on the first tick only. */
             once: boolean
+            /** Keeps what it hears until the mind says it is done with it: the mind takes turns, and says when one is over. Absent: it does not. */
+            holds?: boolean
             /** Runs beside the tick: its writes land at the start of a later one. */
             async: boolean
             /** Runs on a worker thread when the cognet has threads. */

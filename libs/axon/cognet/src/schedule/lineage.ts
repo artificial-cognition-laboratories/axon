@@ -46,6 +46,7 @@ export function Lineage(opts: LineageOpts) {
                 ...rules.threads(systems),
                 ...rules.lag(systems, opts.hz),
                 ...rules.uses(systems, opts.uses ?? []),
+                ...rules.holds(systems),
             ]
             if (problems.length === 0) {
                 // Only meaningful once the edges are known to be legal.
@@ -100,6 +101,7 @@ export function Lineage(opts: LineageOpts) {
                     /** What runs it, when it names it; null: what it reads does. */
                     on: entry.system.on ? entry.system.on.map(definition => definition.name) : null,
                     once: entry.system.once ?? false,
+                    ...(entry.system.holds ? { holds: true } : {}),
                     async: registry.async(entry.system),
                     worker: entry.system.thread === "worker",
                     lag: entry.system.lag ?? 0,
@@ -261,6 +263,12 @@ const rules = {
             if ((entry.system.uses ?? []).length > 0) problems.push(`${entry.name} uses services on a worker thread — the kernel that serves them is on the main thread`)
         }
         return problems
+    },
+
+    /** Only what a system reads can it answer for. */
+    holds(systems: readonly NamedSystem[]): string[] {
+        return systems.filter(entry => entry.system.holds && !(entry.system.reads ?? []).some(read => read.name === "stimuli"))
+            .map(entry => `${entry.name} holds stimuli it does not read — add \`stimuli\` to its \`reads\`, or drop \`holds\``)
     },
 
     /** A system reaches only uses the cognet declares, each named once. */

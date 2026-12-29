@@ -224,6 +224,18 @@ export type TransformCall = {
     input: unknown
 }
 
+/**
+ * One call on a conversation the supervisor holds (see converse.ts): a role,
+ * one of `converse@1`'s methods, and its arguments. What the model does in
+ * the conversation is decided and performed on the supervisor's side; the
+ * agent says things to it, and asks what has happened.
+ */
+export type ConverseCall = {
+    role: string
+    method: string
+    args: Readonly<Record<string, unknown>>
+}
+
 export type AgentToSupervisor = {
     /**
      * Stream inference for one call. THE hot path.
@@ -244,6 +256,9 @@ export type AgentToSupervisor = {
      * a multi-megabyte result must not hold up an interrupt on control.
      */
     transform(call: TransformCall, signal: AbortSignal): Promise<unknown>
+
+    /** One call on a conversation held where the engines are. `next` is held open until something happens. */
+    converse(call: ConverseCall, signal: AbortSignal): Promise<unknown>
 
     /**
      * Append one event to the session log.

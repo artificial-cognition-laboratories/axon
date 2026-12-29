@@ -1,10 +1,11 @@
 import { err } from "@arcforge/err"
 import { AxonSession } from "@arcforge/session"
-import { AxonBus } from "@arcforge/core"
-import type { AxonBlueprint, AxonEngineRawEvent, EngineCapability, EngineEffort, InferCall, ResolvedEngineFacts, TransformCall } from "@arcforge/types"
+import { AxonBus, Conversations, conversing, Oversight, type ConversationsT } from "@arcforge/core"
+import { INTERRUPT_ALL } from "@arcforge/link"
+import type { AxonBlueprint, AxonEngineRawEvent, AxonEscalate, ConverseCall, EngineCapability, EngineEffort, InferCall, ResolvedEngineFacts, TransformCall } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
 import { Inference } from "@arcforge/core"
-import type { LocalRuntime, EnginesT } from "@arcforge/engines/catalogue"
+import type { AxonProvider, LocalRuntime, EnginesT } from "@arcforge/engines/catalogue"
 
 /**
  * What the SUPERVISOR holds on a confined agent's behalf.
@@ -29,6 +30,10 @@ type ServicesOpts = {
     sessionId: string
     /** The daemon-owned local inference bridge for this machine. */
     local?: LocalRuntime
+    /** Sources found installed on this machine — see Inference. */
+    installed?: readonly AxonProvider[]
+    /** Who decides what the policy leaves to a person. Absent: nobody, which refuses. */
+    escalate?: AxonEscalate
 }
 
 export async function SupervisorSideServices(opts: ServicesOpts) {
@@ -69,6 +74,7 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
                 cloud: opts.cloud,
                 session,
                 ...(opts.local ? { local: opts.local } : {}),
+                ...(opts.installed ? { installed: opts.installed } : {}),
             }).then(value => {
                 engines = value
                 return value
@@ -82,6 +88,35 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
 
     /** The effort a person chose for the primary role, over whatever its call asks for. */
     let effort: EngineEffort | null = null
+
+    /** What a model that holds its own conversation may do on this machine. */
+    const oversight = Oversight({
+        blueprint: opts.blueprint,
+        session: session,
+        effort: () => effort,
+        ...(opts.escalate ? { escalate: opts.escalate } : {}),
+    })
+    /** The conversations each role has open. */
+    const conversations = new Map<string, ConversationsT>()
+
+    /** A role's conversations. Its driver is read at each opening: a model picked since is the one that answers. */
+    async function conversationsOf(role: string): Promise<ConversationsT> {
+        const already = conversations.get(role)
+        if (already) return already
+        const current = await resolve()
+        if (!current?.has(role)) throw err("ENGINE_ROLE_UNBOUND_LINK", { detail: `no engine bound to "${role}"`, context: { role: role } })
+        const held = conversations.get(role) ?? Conversations({
+            driver: () => conversing(current.get(role).driver, role),
+            host: oversight.host,
+            lost: oversight.lost,
+            watch: () => oversight.watch(() => {
+                const { capability } = current.get(role).binding
+                return { provider: capability.provider, model: capability.id }
+            }),
+        })
+        conversations.set(role, held)
+        return held
+    }
 
     const selection = {
         get current() { return engines },
@@ -122,6 +157,7 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
                     ...(binding.capability.context !== undefined ? { context: binding.capability.context } : {}),
                     modalities: { in: [...binding.capability.in], out: [...binding.capability.out] },
                     slots: binding.slots,
+                    ...(binding.capability.steers !== undefined ? { steers: binding.capability.steers } : {}),
                 }
             }
             return facts
@@ -173,7 +209,21 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
             return await driver.transform(call.input, { signal: signal })
         },
 
+        /** One call on a conversation held here. */
+        async converse(call: ConverseCall, signal: AbortSignal): Promise<unknown> {
+            const held = await conversationsOf(call.role)
+            if (call.method === INTERRUPT_ALL) return held.interrupt()
+            return held.call(call.method, call.args, signal)
+        },
+
+        /** End every conversation: the agent they were held for has stopped. */
+        async hangup(): Promise<void> {
+            await Promise.all([...conversations.values()].map(held => held.close()))
+            conversations.clear()
+        },
+
         async close() {
+            await this.hangup()
             await session.end()
         },
     }

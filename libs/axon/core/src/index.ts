@@ -7,6 +7,9 @@ export { Inference } from "./runtime/inference"
 export { checked as checkGrants } from "./runtime/services"
 // Every use held to its interface's conformance cases, filled as a boot fills it — what `axon conform` runs.
 export { Conform, type Conformed } from "./runtime/conform"
+// Conversations a model holds its own side of, and what it may do in them —
+// held by the SUPERVISOR, where the model runs and the person can be asked.
+export { Conversations, conversing, Oversight, type ConversationsT } from "./runtime/converse"
 export { AxonBlueprint } from "./platform"
 // The event bus, exported for the SUPERVISOR: a linked agent has no in-heap
 // runtime to announce on, so its commits fan out through one of these instead.

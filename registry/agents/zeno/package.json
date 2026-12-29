@@ -10,7 +10,6 @@
     "h3": "^1.13.0",
     "@arcforge/cognet": "file:/home/cody/git/arclabs/libs/axon/cognet",
     "@arcforge/air": "file:/home/cody/git/arclabs/libs/axon/packages/air",
-    "@axon/zero": "1.0.54",
     "@axon/fs": "^0.1.7",
     "@axon/subagent": "^0.1.5",
     "@axon/docs": "^1.0.1",

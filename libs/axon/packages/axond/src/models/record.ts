@@ -1,6 +1,6 @@
 import { parseSpecifier } from "./specifier"
 import { estimateBytes } from "./fit"
-import type { EngineType, Modality } from "@arcforge/types"
+import type { WeightEngineType, Modality } from "@arcforge/types"
 import type { ModelCapability, ModelRecord, ModelRuntime } from "./types"
 
 export function record(input: {
@@ -11,7 +11,7 @@ export function record(input: {
     resident: boolean
     path?: string | null
     /** What the source reports, when it reports one — see the defaults below. */
-    type?: EngineType
+    type?: WeightEngineType
     capability?: ModelCapability
     in?: Modality[]
     out?: Modality[]
