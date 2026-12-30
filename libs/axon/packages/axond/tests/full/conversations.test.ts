@@ -75,13 +75,13 @@ describe("a conversation held by the daemon", () => {
         await until("build:start")
         await opening
         await conversations.say({ agent, session, text: "hello" })
-        await until("kernel:run:complete")
+        await until("cognet:settled")
         expect(log().some(line => line.type.startsWith("cognet:output:"))).toBe(true)
 
         await conversations.close(session)
         expect(axond.agents.list().some(record => record.sessionId === session)).toBe(false)
         await conversations.say({ agent, session, text: "and again" })
-        await until("kernel:run:complete", 2)
+        await until("cognet:settled", 2)
         expect(log().filter(line => line.type === "cognet:stimulus:text").map(line => line.data.content)).toEqual(["hello", "and again"])
     }, 120_000)
 
@@ -92,7 +92,7 @@ describe("a conversation held by the daemon", () => {
         process.kill(pid, "SIGKILL")
         while (axond.agents.list().some(record => record.sessionId === session)) await Bun.sleep(20)
         await conversations.say({ agent, session, text: "back?" })
-        await until("kernel:run:complete")
+        await until("cognet:settled")
     }, 120_000)
 
     test("a signal to the agent alone ends it in order, which is how an editor stops one it does not hold", async () => {

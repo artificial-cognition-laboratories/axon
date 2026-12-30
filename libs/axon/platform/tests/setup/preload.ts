@@ -95,18 +95,7 @@ process.env.AXON_STORE_ROOT ??= join(
 process.env.AXON_TREE_CACHE_ROOT ??= join(import.meta.dir, "../../../../../.output/cache/axon-test-tree-cache")
 process.env.AXON_TREE_CACHE_MAX ??= "96"
 
-/**
- * Resolve the framework version that PUBLISHED fixtures pin, before any test
- * file evaluates — `user.ts` reads it synchronously at module scope.
- *
- * It cannot be the working tree's version: during a release window that names
- * a version npm does not have yet, and every scaffolded fixture dies in `bun
- * install`. See TEST_PUBLISHED_VERSION in ./user.ts.
- */
 const repo = Repo()
-
-const { PUBLISHED_VERSION_ENV } = await import("./framework-version")
-process.env[PUBLISHED_VERSION_ENV] ??= await repo.framework.published()
 
 const { backendUrl } = await repo.daemon.connect()
 process.env.AXON_API_BASE = backendUrl

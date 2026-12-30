@@ -88,11 +88,12 @@ export function Agent(opts: AgentOpts) {
             // Clears assets ONLY. Unlike the other bundlers this must not clear
             // its own outputs wholesale — `.agent/build` holds the cognet cache
             // that the compile below reuses, and wiping it would recompile the
-            // brain on every publish. These two entries are named because a
+            // brain on every publish. These entries are named because a
             // deleted asset has no other signal that it should be gone.
             const bundleDir = await artifacts.open(frame.path("build"), [
                 "assets.tar.gz",
                 ".assets",
+                "package.json",
             ])
 
             // A publishable agent includes its executable brain. Preserve the
@@ -114,6 +115,8 @@ export function Agent(opts: AgentOpts) {
                 ...(config.connections ? { connections: config.connections } : {}),
             }
             await artifacts.image(bundleDir, image)
+            // Beside the tarball, as every kind has it: what publish declares is what ships, not the project's own.
+            if (target === "publish") await artifacts.package(bundleDir, pkg.raw)
 
             // Groundwork for self-hosting — AxonCloud deploys never build this
             // Dockerfile (source loads onto an already-established shared image),

@@ -90,7 +90,7 @@ describe("cognet.config.ts, read statically", () => {
     })
 
     it("says what to write in place of the engine roles a config used to have", async () => {
-        await expect(read(`export default defineCognet({ mode: { kind: "invocation" }, engines: { main: { type: "generate", in: "text", out: "text" } } })`)).rejects.toThrow(/`engines` must be written as `uses`/)
+        await expect(read(`export default defineCognet({ mode: { kind: "invocation" }, engines: { main: { type: "generate", in: "text", out: "text" } } })`)).rejects.toThrow(/`engines` must be written as `uses` now.*cognet: "@axon\/default-mk2"/)
     })
 
     it("reads the object form of a model, pins included", async () => {

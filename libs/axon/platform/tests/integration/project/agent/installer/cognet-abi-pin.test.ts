@@ -121,7 +121,7 @@ describe("cognet installs are pinned, not ranged", () => {
         try {
             const platform = await authenticatedPlatform(storeDir)
             const agent = await platform.projects.create("agent", { name: disposableName("agent"), dir: agentDir })
-            await declareCognet(agent.root, "@axon/zero")
+            await declareCognet(agent.root, "@axon/default-mk2")
             await agent.prepare()
 
             const pinned = await declaredCognet(agent.root)

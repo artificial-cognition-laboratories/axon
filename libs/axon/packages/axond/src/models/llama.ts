@@ -130,7 +130,7 @@ export function LlamaAdapter(runtimes?: RuntimesT): ModelAdapter {
                     const session = new llamaCpp.LlamaChatSession({ contextSequence: sequence })
                     try {
                         return await session.prompt(request.prompt, {
-                            ...(request.maxTokens !== undefined ? { maxTokens: request.maxTokens } : {}),
+                            maxTokens: request.maxTokens ?? context.contextSize,
                             ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
                         })
                     } finally {
@@ -154,7 +154,8 @@ export function LlamaAdapter(runtimes?: RuntimesT): ModelAdapter {
                             const result = await chat.generateResponse(conversation, {
                                 signal: signal,
                                 onTextChunk: onText,
-                                ...(request.maxTokens !== undefined ? { maxTokens: request.maxTokens } : {}),
+                                // Left alone it drops its oldest words and writes on, so a small model can go on forever.
+                                maxTokens: request.maxTokens ?? context.contextSize,
                                 ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
                             })
                             return result.metadata.stopReason === "maxTokens" ? "length" : "end"
@@ -274,6 +275,8 @@ type LlamaModel = {
 }
 
 type LlamaContext = {
+    /** Tokens it holds: what it was told and what it writes, together. */
+    readonly contextSize: number
     getSequence(): LlamaSequence
     dispose?(): Promise<void>
 }

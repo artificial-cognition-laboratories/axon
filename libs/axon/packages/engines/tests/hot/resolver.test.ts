@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { EngineCapability, EngineRequirements } from "@arcforge/types"
+import { buildProvider, Mock } from "../../src/providers"
 import { parsePin, primaryRole, resolveEngines } from "../../src/resolver"
 
 const frontier: EngineCapability = {
@@ -515,5 +516,24 @@ describe("resolveEngines: a role that names its models", () => {
     test("a grant binds what it names, whatever the list says", () => {
         const result = resolveEngines({ helper: { ...helper, model: ["gemma3:1b"] } }, [frontier, tiny], { granted: { helper: "axon:anthropic/claude-sonnet-4-6" } })
         expect(result.bound[0]!.capability.id).toBe("anthropic/claude-sonnet-4-6")
+    })
+})
+
+describe("the stand-in", () => {
+    const real = { id: "small", provider: "local", type: "generate" as const, in: ["text" as const], out: ["text" as const], local: true }
+
+    test("answers to its provider's name, over a real model beside it", async () => {
+        for (const [declared, chosen] of [[Mock(), "default"], [Mock({ hello: "hi" }), "custom"]] as const) {
+            const offered = await buildProvider(declared, { env: {}, cloud: undefined }).catalogue()
+            for (const model of ["mock:mock", "mock"]) {
+                const { bound, unhonoured } = resolveEngines({ main: { type: "generate", in: "text", out: "text", primary: true } }, [real, ...offered], { model: model })
+                expect(bound[0]!.capability).toMatchObject({ provider: "mock", id: chosen })
+                expect(unhonoured).toBeUndefined()
+            }
+        }
+    })
+
+    test("no other provider's name stands for its models", () => {
+        expect(resolveEngines({ main: { type: "generate", in: "text", out: "text", primary: true } }, [real], { model: "local:local" }).unhonoured).toBeDefined()
     })
 })

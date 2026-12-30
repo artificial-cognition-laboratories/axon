@@ -41,7 +41,7 @@ function fields(value: Literal): CognetConfig {
     const fields = is.object(value, "")
     const config: Record<string, unknown> = {}
     for (const [key, field] of Object.entries(fields)) {
-        if (key === "engines") wrong(key, "written as `uses` — `main: { interface: \"chat@1\", primary: true }` — which is how a cognet reaches a model now")
+        if (key === "engines") wrong(key, "written as `uses` now — `main: { interface: \"chat@1\", primary: true }`. If this cognet is one you installed, it is older than this version of Axon: update it, or name another in axon.config.ts, like `cognet: \"@axon/default-mk2\"`")
         if (!(key in FIELDS)) wrong(key, `a field of cognet.config.ts — it has ${Object.keys(FIELDS).join(", ")}`)
         config[key] = FIELDS[key as keyof CognetConfig](field, key)
     }

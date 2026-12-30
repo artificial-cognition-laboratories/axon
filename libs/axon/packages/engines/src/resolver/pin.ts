@@ -49,8 +49,12 @@ export function parsePin(value: string | undefined): ModelPin | null {
  * fuzzy match would be worse than none here: a user who typed a model name
  * expects that model, and silently running a similarly-named one is the
  * failure mode a pin exists to prevent.
+ *
+ * The stand-in alone also answers to its provider's name, `mock` or
+ * `mock:mock`: whichever of its models it lists first, which is the user's
+ * own script when they gave one.
  */
 export function matchesPin(pin: ModelPin, capability: EngineCapability): boolean {
     if (pin.provider !== undefined && capability.provider !== pin.provider) return false
-    return capability.id === pin.model
+    return capability.id === pin.model || (capability.standin === true && pin.model === capability.provider)
 }
