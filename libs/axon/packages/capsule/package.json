@@ -1,6 +1,6 @@
 {
     "name": "@arcforge/capsule",
-    "version": "2.0.257",
+    "version": "2.0.258",
     "license": "Apache-2.0",
     "type": "module",
     "main": "./src/index.ts",
@@ -29,5 +29,5 @@
         "@types/bun": "latest",
         "typescript": "^5"
     },
-    "axonRevision": "4c8e6081b903839746058dacf1bea7afda2d6dad"
+    "axonRevision": "8dbd8aad6a05b68f1f3e99982c75c13b28240c7e"
 }

@@ -1,6 +1,6 @@
 {
     "name": "@arcforge/err",
-    "version": "2.0.257",
+    "version": "2.0.258",
     "license": "Apache-2.0",
     "description": "Structured Axon errors — the code map every user-facing failure is rendered from.",
     "type": "module",
@@ -44,5 +44,5 @@
         "agent-runtime",
         "typescript"
     ],
-    "axonRevision": "4c8e6081b903839746058dacf1bea7afda2d6dad"
+    "axonRevision": "8dbd8aad6a05b68f1f3e99982c75c13b28240c7e"
 }

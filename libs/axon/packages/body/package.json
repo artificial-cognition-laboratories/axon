@@ -1,6 +1,6 @@
 {
     "name": "@arcforge/body",
-    "version": "2.0.257",
+    "version": "2.0.258",
     "license": "Apache-2.0",
     "description": "The body and world contracts at work — checking what a body says about itself, the messages a body and a mind exchange, what a world says to whoever runs it, and URDF to and from a body's skeleton.",
     "type": "module",
@@ -40,5 +40,5 @@
         "ros",
         "embodiment"
     ],
-    "axonRevision": "4c8e6081b903839746058dacf1bea7afda2d6dad"
+    "axonRevision": "8dbd8aad6a05b68f1f3e99982c75c13b28240c7e"
 }
