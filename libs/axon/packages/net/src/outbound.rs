@@ -1,12 +1,12 @@
 //! `net.sock` — where the daemon asks for streams to other machines, and for status.
 
-use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use iroh::{endpoint::Connection, Endpoint, EndpointAddr, EndpointId, TransportAddr};
 use serde_json::json;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    net::{unix::{OwnedReadHalf, OwnedWriteHalf}, UnixStream},
+    net::{unix::{OwnedReadHalf, OwnedWriteHalf}, UnixListener, UnixStream},
     sync::Mutex,
 };
 
@@ -22,8 +22,7 @@ type Peers = Arc<Mutex<HashMap<EndpointId, Connection>>>;
 
 /// `dial_timeout`: how long a dial may take before the machine is reported unreachable.
 /// Short on purpose — iroh's own limit is 30s, far too long for a person waiting on a list.
-pub async fn listen(endpoint: Endpoint, socket: PathBuf, dial_timeout: Duration) -> Result<(), String> {
-    let listener = crate::bind_private(&socket)?;
+pub async fn listen(endpoint: Endpoint, listener: UnixListener, dial_timeout: Duration) -> Result<(), String> {
     let peers: Peers = Arc::default();
     loop {
         let (local, _) = listener.accept().await.map_err(|e| format!("net.sock accept: {e}"))?;

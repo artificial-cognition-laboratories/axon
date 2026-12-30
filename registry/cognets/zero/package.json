@@ -1,7 +1,7 @@
 {
   "name": "@axon/zero",
   "version": "1.0.54",
-  "description": "The default Axon cognet — the cognitive loop every agent runs unless it selects another.",
+  "description": "Retired: the default Axon cognet before @axon/default-mk2. No longer updated.",
   "type": "module",
   "private": false,
   "files": [

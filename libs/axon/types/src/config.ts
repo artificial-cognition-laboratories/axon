@@ -171,7 +171,7 @@ export type AxonConfig<EventMap extends Record<string, unknown> = Record<string,
      * export default defineAgent({ cognet: Vehicle })
      * ```
      *
-     * Omitted entirely, the agent tracks the registry's latest `@axon/zero`
+     * Omitted entirely, the agent tracks the registry's latest `@axon/default-mk2`
      * for this kernel ABI — choosing nothing is not the same as choosing the
      * default.
      *

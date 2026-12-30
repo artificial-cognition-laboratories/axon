@@ -97,10 +97,18 @@ export function Mock(input?: MockInput | MockOptions, tokenms?: number): AxonEng
 
         create(): AxonEngineDriver {
             return {
+                calls: true,
                 async *stream(req: AxonEngineRequest): AsyncGenerator<AxonEngineRawEvent> {
                     const collect = Collect({ provider: "mock", model: "mock" })
                     const { step, isLast } = await script.next(req)
-                    const text = render(step, isLast)
+                    // Asked by a caller that offers tools: code is a call it makes, and words are only words.
+                    const native = req.tools !== undefined
+                    if (native && typeof step !== "string") {
+                        const call = { id: crypto.randomUUID(), name: "run", input: JSON.stringify({ code: step.code }) }
+                        yield collect.done({ calls: [call], replay: { calls: [call] } })
+                        return
+                    }
+                    const text = native && typeof step === "string" ? step : render(step, isLast)
 
                     const words = text.split(" ")
                     for (const [i, word] of words.entries()) {

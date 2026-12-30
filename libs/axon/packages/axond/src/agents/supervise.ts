@@ -1,18 +1,19 @@
 import { join } from "node:path"
 import { spawnConfined, agentEntrypoint } from "@arcforge/link"
 import { AGENT_ENTRYPOINTS, SupervisorSideServices } from "@arcforge/platform/link"
+import type { ProgramsT } from "./programs"
 import type { UsageT } from "./usage"
 import { isEntryEvent, Policy, type AxonBlueprint, type EngineCapability, type EscalationCall } from "@arcforge/types"
 import type { AxonEngineRequest, AxonEngineRawEvent } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
-import { ClaudeProvider } from "@arcforge/claude"
-import { CodexProvider } from "@arcforge/codex"
 import { err } from "@arcforge/err"
 
 /** How often a running agent's cost is sampled into its session. */
 const USAGE_MS = 2_000
 
 type SuperviseOpts = {
+    /** The programs on this machine that bring their own models. */
+    programs: ProgramsT
     /** What each agent costs the machine, part by part. Absent: nothing is sampled. */
     usage?: UsageT
     /** Where agents write CPU profiles, one folder per session (AXON_PROFILE). Absent: nothing profiles. */
@@ -75,9 +76,6 @@ type SpawnInput = {
  * supervising. That is the whole reason this moved.
  */
 export function Supervise(opts: SuperviseOpts) {
-    const claude = ClaudeProvider()
-    const codex = CodexProvider()
-
     return {
         /**
          * Boot one agent behind the link, and return the live handle.
@@ -94,7 +92,7 @@ export function Supervise(opts: SuperviseOpts) {
                 cloud: opts.cloud(),
                 sessionId: input.sessionId,
                 ...(opts.decide ? { escalate: (call: EscalationCall) => opts.decide!({ agent: input.agent, sessionId: input.sessionId }, call) } : {}),
-                installed: [claude, codex],
+                installed: opts.programs.providers,
                 ...(opts.local ? {
                     local: {
                         catalogue: () => opts.local!().catalogue(),

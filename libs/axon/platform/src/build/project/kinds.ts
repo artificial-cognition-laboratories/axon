@@ -229,6 +229,9 @@ export const KINDS: Record<Kind, KindSpec> = {
         publishable: true,
         public: true,
         scaffold: scaffoldCognet,
+        // What a mind of systems is made of beside its `src`: the shapes of its
+        // components and interfaces, and what its Rust or Python shares.
+        files: async root => ["types", "interfaces", "library", "Cargo.toml", "Cargo.lock", "pyproject.toml"].filter(name => fsx.exists(join(root, name))),
     },
 
     bench: {

@@ -57,7 +57,9 @@ async fn serve(key: PathBuf, root: PathBuf, mode: endpoint::Mode, dial_timeout: 
         .accept(endpoint::ALPN, inbound::Inbound { daemon: root.join("remote.sock") })
         .spawn();
     let socket = root.join("net.sock");
-    let listening = tokio::spawn(outbound::listen(endpoint.clone(), socket.clone(), dial_timeout));
+    // Open before "ready" is said: the daemon speaks to it the moment it hears that.
+    let listener = bind_private(&socket)?;
+    let listening = tokio::spawn(outbound::listen(endpoint.clone(), listener, dial_timeout));
     log::event("ready", json!({ "id": endpoint.id().to_string(), "socket": socket }));
 
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).map_err(|e| format!("signal: {e}"))?;

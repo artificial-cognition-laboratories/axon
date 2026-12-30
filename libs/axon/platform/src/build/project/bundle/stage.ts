@@ -52,6 +52,8 @@ export function Stage(opts: StageOpts) {
                     await mkdir(dirname(destination), { recursive: true })
                     await cp(source, destination, { recursive: true })
                 }
+                // The bundle's own package.json, which names nothing on this machine — never the project's.
+                await cp(join(bundleDir, "package.json"), join(packageDir, "package.json"))
 
                 await tar(stageDir, tarball, ["package"])
             } finally {

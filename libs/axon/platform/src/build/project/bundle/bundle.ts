@@ -66,7 +66,7 @@ export function Bundle(opts: BundleOpts) {
         // `build`, `publish` and `deploy` all arrive here, and none of them
         // prepared — only `dev`/`run` did, through RunningAgent. So an agent
         // that had never been run could not be built: its cognet is declared
-        // (or defaulted to @axon/zero) but was never installed, and packaging
+        // (or fell to the default) but was never installed, and packaging
         // failed with COGNET_NOT_FOUND naming a node_modules tree nobody had
         // populated. On `deploy` that surfaced after provisioning was paid for.
         //

@@ -2,7 +2,7 @@ import { Receiver } from "./control/stream"
 import type { AxonEngineRequest } from "@arcforge/types"
 import { Agents, type AttachResult } from "@arcforge/cloud"
 import { Caller, Connection, daemonPaths, Lifecycle, remoteClient, socketFetch, type RemoteClient } from "./control/index"
-import type { AgentRecord, AgentsState } from "./agents/index"
+import type { AgentRecord, AgentsState, Program } from "./agents/index"
 import type { Change, Conversation, Picture, Thinking } from "./conversations/index"
 import type { InstallableRuntime, ModelRecord, ModelsState } from "./models/index"
 import type { Download } from "./models/downloads"
@@ -221,6 +221,11 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             /** Declare one. Strings as well as switches — see Preferences.text(). */
             set: (input: { key: string; value: boolean | string }) =>
                 call(["preferences", "set"], input) as Promise<boolean | string>,
+        },
+
+        /** The programs on this machine that bring their own models, as the person is signed in to them. */
+        programs: {
+            list: () => call(["programs", "list"]) as Promise<Program[]>,
         },
 
         models: {

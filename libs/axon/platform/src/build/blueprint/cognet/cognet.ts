@@ -90,7 +90,7 @@ export function inlineCognetDir(agentRoot: string): string | null {
  * guessable from the outside, so this throws and names both.
  *
  * `unresolved` throws rather than falling back: an author who wrote an import
- * the build cannot follow has a broken config, and quietly compiling @axon/zero
+ * the build cannot follow has a broken config, and quietly compiling the default
  * instead would hide it behind a brain that runs.
  */
 export function cognetSourceOf(config: {
@@ -178,7 +178,7 @@ export function Cognet(opts: CognetOpts) {
      * With NO source, an inline `cognet/` is checked before falling back to
      * the registry default. Callers reach this path when they hold a blueprint
      * but not the config it came from (the dev watcher), and for an inline
-     * agent the default would be flatly wrong — it would resolve @axon/zero
+     * agent the default would be flatly wrong — it would resolve the default
      * and watch a directory in node_modules while the author edits their own
      * brain and sees nothing reload.
      */

@@ -1,7 +1,7 @@
 {
   "name": "@axon/default-mk2",
   "version": "0.1.0",
-  "description": "A continuous mind around a model that holds its own conversation — Claude, or any other. The next default.",
+  "description": "The mind an agent runs unless it names another: any model, talked with, that runs code to act.",
   "type": "module",
   "private": false,
   "scripts": {

@@ -2,6 +2,7 @@ import { dirname, join, relative, resolve, sep } from "node:path"
 import { existsSync } from "node:fs"
 import { cp, mkdir, readdir, rm } from "node:fs/promises"
 import { axonBaseRef, type AxonConfig } from "@arcforge/types"
+import { portable } from "./portable"
 import { err } from "@arcforge/err"
 import { Config, flatten } from "../../blueprint"
 import { Cognet, cognetSourceOf } from "../../blueprint"
@@ -251,6 +252,10 @@ async function copyTree(root: string, stageDir: string, target: BundleTarget): P
     for (const file of files) {
         const source = join(root, file)
         if (fsx.exists(source)) await cp(source, join(stageDir, file))
+    }
+    if (target === "publish") {
+        const pkg = join(stageDir, "package.json")
+        await Bun.write(pkg, JSON.stringify(portable(await Bun.file(pkg).json()), null, 2) + "\n")
     }
 }
 

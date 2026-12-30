@@ -1,7 +1,8 @@
 import { join } from "node:path"
 import { mkdir, rm } from "node:fs/promises"
 import { err } from "@arcforge/err"
-import type { ManifestT } from "../manifest"
+import type { ManifestT, PackageJson } from "../manifest"
+import { portable } from "./portable"
 
 type ArtifactsOpts = {
     root: string
@@ -74,8 +75,8 @@ export function Artifacts(opts: ArtifactsOpts) {
         },
 
         /** Write the package.json copy the registry reads name/version/visibility from. */
-        async package(bundleDir: string, raw: unknown): Promise<void> {
-            await Bun.write(join(bundleDir, "package.json"), JSON.stringify(raw, null, 2) + "\n")
+        async package(bundleDir: string, raw: PackageJson): Promise<void> {
+            await Bun.write(join(bundleDir, "package.json"), JSON.stringify(portable(raw), null, 2) + "\n")
         },
 
         /** Write an arbitrary named JSON artifact into the bundle dir (module manifests). */

@@ -4,7 +4,7 @@ import type { AxonCloudClient } from "@arcforge/cloud"
 import { Attach, Boot, Caller, daemonPaths, Dispatch, distribution, Lifecycle, Preferences, profileRoot, Remote, RemoteServer, Server, Service, Tunnel } from "./control/index"
 import { Key, Machine } from "./machine/index"
 import { Directory, Net, type SidecarMode } from "./net/index"
-import { Agents, Credential, Supervise, Usage } from "./agents/index"
+import { Agents, Credential, Programs, Supervise, Usage } from "./agents/index"
 import { Models, Runtimes } from "./models/index"
 import { Jobs, Runner, Workspaces, type Job } from "./jobs/index"
 import { Conversations } from "./conversations/index"
@@ -207,7 +207,11 @@ export function Axond(opts: AxondOpts = {}) {
         ...(opts.modelsRoot !== undefined ? { root: opts.modelsRoot } : {}),
     })
 
+    // The person's own `claude` and `codex`.
+    const programs = Programs()
+
     const supervise = Supervise({
+        programs: programs,
         cloud: opts.cloud ?? (() => credential.client()),
         // Each agent's cost, part by part. Labs are read through a thunk: they
         // are built below, and a sample is only ever taken after both exist.
@@ -365,6 +369,7 @@ export function Axond(opts: AxondOpts = {}) {
             agents: agents,
             conversations: conversations,
             models: models,
+            programs: { list: () => programs.list() },
             jobs: jobs,
             schedule: schedule,
             controls: controls,
@@ -432,6 +437,7 @@ export function Axond(opts: AxondOpts = {}) {
         machine: machine,
         agents: agents,
         conversations: conversations,
+        programs: programs,
         models: models,
         jobs: jobs,
         workspaces: workspaces,

@@ -17,12 +17,12 @@ import { fsx } from "../../../utils/fs"
  * become installable, the install target resolves HERE and nothing else in
  * the pipeline moves." That is what happened — bundleCognet() is unchanged.
  *
- * The default is @axon/zero, published like any other cognet and installed
+ * The default is @axon/default-mk2, published like any other cognet and installed
  * like any other dependency. There is deliberately no bundled fallback: a
  * cognet the agent declares but has not installed is a prepare-time error,
  * never a silent substitution of something else.
  */
-export const DEFAULT_COGNET = "@axon/zero"
+export const DEFAULT_COGNET = "@axon/default-mk2"
 
 /**
  * The dangling symlink standing where a package should be, if that is why it

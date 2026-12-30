@@ -41,7 +41,7 @@ export type {
 } from "./machine/index"
 export type { Change, Conversation, ModelChoice, Picture, Thinking } from "./conversations/index"
 export type { Loudness } from "./dictation/index"
-export type { AgentRecord, AgentsState, AxonInstance } from "./agents/index"
+export type { AgentRecord, AgentsState, AxonInstance, Program } from "./agents/index"
 export { RepositoryJobs, RepositoryWork, Workspaces } from "./jobs/index"
 export { Credential } from "./agents/index"
 export type { CredentialT } from "./agents/index"

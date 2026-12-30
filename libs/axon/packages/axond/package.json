@@ -34,6 +34,7 @@
         "@arcforge/body": "workspace:*",
         "@arcforge/claude": "workspace:*",
         "@arcforge/codex": "workspace:*",
+        "@arcforge/engines": "workspace:*",
         "@arcforge/cloud": "workspace:*",
         "@arcforge/err": "workspace:*",
         "@arcforge/link": "workspace:*",

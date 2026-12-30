@@ -143,7 +143,8 @@ function countPriorSteps(req: AxonEngineRequest): number {
     for (let i = req.messages.length - 1; i >= 0; i--) {
         const message = req.messages[i]!
         if (message.role === "assistant") { steps++; continue }
-        if (message.role !== "user") continue
+        // What came of a call it made is not a person speaking.
+        if (message.role !== "user" || message.results) continue
         const content = messageText(message).trimStart()
         // The preflight is a few-shot demonstration rendered as genuine user
         // and assistant turns, so nothing about its SHAPE distinguishes it
@@ -173,7 +174,7 @@ function countPriorSteps(req: AxonEngineRequest): number {
 export function extractUserText(req: AxonEngineRequest): string {
     for (let i = req.messages.length - 1; i >= 0; i--) {
         const message = req.messages[i]
-        if (message?.role !== "user") continue
+        if (message?.role !== "user" || message.results) continue
 
         // The session:start marker heads the FIRST real user turn rather than
         // standing as a message of its own (providers reject two adjacent user
