@@ -59,9 +59,18 @@ export interface Opened {
 }
 
 export interface Said {
+    /** May be empty when there are pictures. */
     text: string
+    /** What it is shown with the words, in the order they name them. A model that cannot see refuses them. */
+    pictures?: Shown[]
     /** Your own name for it, given back by its `said`: how you know which turn answered it. */
     ref?: string
+}
+
+/** A picture, as the file it came as: a PNG, a JPEG, a WebP or a GIF. */
+export interface Shown {
+    mime: string
+    bytes: Uint8Array
 }
 
 export interface Answer {
@@ -114,7 +123,8 @@ export interface Happened {
 export interface Usage {
     input: u32
     output: u32
-    /** Tokens its context now holds, and how many it can. */
+    /** Tokens its context now holds. */
     held: u32
-    window: u32
+    /** How many it can hold — absent when nobody says. */
+    window?: u32
 }

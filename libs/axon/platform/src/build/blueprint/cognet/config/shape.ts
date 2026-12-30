@@ -15,7 +15,8 @@ const FIELDS: { [K in keyof Required<CognetConfig>]: Field<K> } = {
         const mode = is.object(value, path)
         if (mode.kind === "invocation") return { kind: "invocation" }
         if (mode.kind === "continuous") return { kind: "continuous", hz: is.positive(mode.hz, `${path}.hz`) }
-        return wrong(`${path}.kind`, `"continuous" or "invocation"`)
+        if (mode.kind === "reactive") return { kind: "reactive" }
+        return wrong(`${path}.kind`, `"continuous", "reactive" or "invocation"`)
     },
     wakeOn: (value, path) => is.array(value, path).map((one, i) => is.string(one, `${path}[${i}]`)) as CognetConfig["wakeOn"] & {},
     stimuli: (value, path) => is.object(value, path) as CognetConfig["stimuli"] & {},
@@ -58,7 +59,7 @@ function fields(value: Literal): CognetConfig {
 
 function use(value: Literal, path: string): ServiceUse {
     const declared = is.object(value, path)
-    const allowed = ["interface", "optional", "requires", "model", "primary", "parallel", "effort"]
+    const allowed = ["interface", "optional", "requires", "model", "primary", "parallel", "effort", "tools"]
     for (const key of Object.keys(declared)) {
         if (!allowed.includes(key)) wrong(`${path}.${key}`, `one of ${allowed.join(", ")}`)
     }
@@ -66,6 +67,7 @@ function use(value: Literal, path: string): ServiceUse {
     if (!/^(\.\/interfaces\/|@[\w-]+\/[\w-]+\/)?[a-z][\w-]*@\d+$/.test(interfaceName)) {
         wrong(`${path}.interface`, "an interface and its major version — `depth-metric@1`, or `./interfaces/scene@1`")
     }
+    if (declared.tools !== undefined && interfaceName !== "converse@1") wrong(`${path}.tools`, "left out: only a model that holds its own conversation (`converse@1`) has tools of its own")
     return {
         interface: interfaceName,
         ...(declared.optional !== undefined ? { optional: is.boolean(declared.optional, `${path}.optional`) } : {}),
@@ -73,6 +75,7 @@ function use(value: Literal, path: string): ServiceUse {
         ...(declared.model !== undefined ? { model: models(declared.model, `${path}.model`) } : {}),
         ...(declared.primary !== undefined ? { primary: is.boolean(declared.primary, `${path}.primary`) } : {}),
         ...(declared.parallel !== undefined ? { parallel: is.whole(declared.parallel, `${path}.parallel`) } : {}),
+        ...(declared.tools !== undefined ? { tools: is.boolean(declared.tools, `${path}.tools`) } : {}),
         ...(declared.effort !== undefined ? { effort: effort(declared.effort, `${path}.effort`) } : {}),
     }
 }

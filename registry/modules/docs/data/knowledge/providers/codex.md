@@ -54,6 +54,30 @@ Bare OpenAI slugs, as your subscription reports them:
 export default defineAgent({ model: "codex:gpt-5.6-terra" })
 ```
 
+## The Codex program
+
+If `codex` is installed on the machine and signed in, Axon also finds it by itself: nothing
+to declare or connect. The two are different ways to the same models.
+
+| | Connected account | Installed program |
+|---|---|---|
+| Fills | raw model access (`chat@1`) | a conversation the model holds itself (`converse@1`) |
+| Memory and loop | the agent's | Codex's |
+| Codex's own tools | none | its shell, its edits, its web search and your MCP servers |
+| Signed in through | Axon | `codex` |
+
+Every step the program means to take is put to the agent's policy first. A step the policy
+refuses is not taken, and a Codex that cannot ask is not started. Its desktop, browser and
+plugin tools are off.
+
+A cognet that wants only the program's thinking turns the rest off:
+
+```ts
+uses: {
+    main: { interface: "converse@1", tools: false },
+}
+```
+
 ## Not the same as OpenAI()
 
 [`OpenAI()`](/docs/v2/providers/openai) is the API platform, billed per token against an

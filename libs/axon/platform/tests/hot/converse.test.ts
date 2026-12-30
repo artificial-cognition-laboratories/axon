@@ -98,6 +98,18 @@ describe("a conversation the model holds", () => {
         expect(words(happened)).toBe("ok: 1 + 1 is 2")
     })
 
+    it("is shown pictures, whole, with words or without", async () => {
+        const { call } = await supervisor()
+        const { id } = await opened(call)
+        const picture = { mime: "image/png", data: "AQID" }
+        await call("say", { id: id, said: { text: "look", pictures: [picture] } })
+        const first = await turn(call, id)
+        expect(words(first.happened)).toBe("you said saw image/png of 3\nyou said look")
+        await call("say", { id: id, said: { text: "", pictures: [picture] } })
+        expect(words((await turn(call, id, first.heard)).happened)).toBe("you said saw image/png of 3")
+        await expect(call("say", { id: id, said: { text: "" } })).rejects.toThrow()
+    })
+
     it("folds what is said mid-turn into the turn", async () => {
         const { call } = await supervisor()
         const { id } = await opened(call)

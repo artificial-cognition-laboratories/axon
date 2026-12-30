@@ -29,6 +29,10 @@ import type { EngineEffort } from "../engine"
  * - "continuous" — invoked on its own clock, `hz` times a second, regardless
  *   of whether anything arrived; an empty diff is the ordinary steady state,
  *   not an edge case.
+ * - "reactive" — alive between messages like a continuous mind, and like it
+ *   never one wake at a time, but with no clock: woken when a stimulus
+ *   arrives, when work it began comes back, and otherwise not at all. For a
+ *   mind that hears while it thinks and has nothing to do when nobody speaks.
  *
  * `hz` is the MIND'S rate — how often it is worth thinking — never the
  * world's. How fast frames arrive is the body's, and the body only ever emits
@@ -42,6 +46,7 @@ import type { EngineEffort } from "../engine"
 export type CognetSchedule =
     | { kind: "invocation" }
     | { kind: "continuous"; hz: number }
+    | { kind: "reactive" }
 
 /**
  * When this brain can consume one input modality.
@@ -327,6 +332,13 @@ export type ServiceUse = {
      * Only for `chat@1`; a model without a reasoning control ignores it.
      */
     effort?: EngineEffort
+    /**
+     * Whether a model that comes with tools of its own — a shell, the
+     * machine's files — may use them, under the agent's policy. False: it only
+     * thinks, and does what it does by running code in the agent. Absent:
+     * yes. Only for `converse@1`.
+     */
+    tools?: boolean
 }
 
 /** What one field of `describe()` must be: exactly a value, within bounds, or holding each of a list. */

@@ -1,8 +1,17 @@
-import type { EngineCapability, EngineRequirement, Modality } from "@arcforge/types"
+import type { EngineCapability, EngineRequirement, EngineType, Modality } from "@arcforge/types"
 
 /** A requirement's `in`/`out` accept a bare value; every matcher wants the list. */
 export function modalities(value: Modality | Modality[]): Modality[] {
     return Array.isArray(value) ? value : [value]
+}
+
+/**
+ * Whether a model of one kind can answer a role of another. A conversation can
+ * be had with a program that holds it, or with any model that writes text back:
+ * the runtime then holds it instead.
+ */
+export function serves(wanted: EngineType, capability: EngineCapability): boolean {
+    return capability.type === wanted || (wanted === "converse" && capability.type === "generate")
 }
 
 /**
@@ -14,8 +23,11 @@ export function modalities(value: Modality | Modality[]): Modality[] {
  * this system being usable offline and being a wall.
  */
 export function reject(req: EngineRequirement, cap: EngineCapability, explicit = false): string | null {
-    if (cap.type !== req.type) {
+    if (!serves(req.type, cap)) {
         return `${cap.id}: is ${cap.type}, needs ${req.type}`
+    }
+    if (!explicit && req.type === "converse" && cap.standin) {
+        return `${cap.id}: is a stand-in, and holds a conversation only when it is asked for by name`
     }
 
     // Inputs are a REQUIREMENT on the candidate: everything the cognet will
@@ -80,8 +92,10 @@ export function reject(req: EngineRequirement, cap: EngineCapability, explicit =
  * they wrote it — settles it. `providers: [Anthropic(), Axon()]` means what it
  * reads as: my key first, managed as the fallback.
  */
-export function preference(order: ProviderOrder = EMPTY_ORDER) {
+export function preference(order: ProviderOrder = EMPTY_ORDER, wanted?: EngineType) {
     return (a: EngineCapability, b: EngineCapability): number => {
+        // One made for the role before one that is made to serve it.
+        if (wanted !== undefined && (a.type === wanted) !== (b.type === wanted)) return a.type === wanted ? -1 : 1
         if (a.local !== b.local) return a.local ? -1 : 1
         if ((a.context ?? 0) !== (b.context ?? 0)) return (b.context ?? 0) - (a.context ?? 0)
         if ((a.slots ?? Infinity) !== (b.slots ?? Infinity)) return (b.slots ?? Infinity) - (a.slots ?? Infinity)

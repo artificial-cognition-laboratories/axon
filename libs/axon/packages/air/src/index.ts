@@ -16,6 +16,12 @@ export { Air, type AirT, type AirParserT } from "./air"
  */
 export { renderScope } from "./render/blocks"
 
+/** The other half of a grammar with one block: plain text, and code in `<run>`. */
+export { PlainReader, PLAIN_CONTRACT, type PlainPiece } from "./parse/plain"
+
+/** A conversation told to a model that was not in it. */
+export { caughtUp, recount } from "./render/recount"
+
 /**
  * The preflight vocabulary — what a caller composes an opening exchange from.
  * Exported because the preflight is now the CALLER's to define (see

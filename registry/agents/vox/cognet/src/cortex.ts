@@ -51,29 +51,12 @@ export async function think(transcript: string, signal: AbortSignal): Promise<Co
     state.history.push({ role: "user", content: transcript })
     if (state.history.length > HISTORY) state.history.splice(0, state.history.length - HISTORY)
 
-    const messages = [
-        { role: "system" as const, content: base ? `${base}\n\n${IDENTITY}` : IDENTITY },
-        ...state.history,
-    ]
+    // Asked raw: a sentence to be spoken has no grammar to be read by.
+    const reply = await kernel.services.call("main", "request", {
+        conversation: { system: base ? `${base}\n\n${IDENTITY}` : IDENTITY, messages: state.history.map(({ role, content }) => ({ role: role, text: content })) },
+    }, signal) as { text: string }
 
-    // Read the raw response, not `engine:text`.
-    //
-    // `engine:text` is an AIR block — it only fires when the model's output
-    // PARSES as AIR, the grammar `@axon/zero` uses to interleave prose with
-    // executable blocks. A voice agent asks for a plain sentence, nothing
-    // parses, and no engine:text is ever emitted: the loop completed and
-    // `text` stayed empty, silently.
-    //
-    // `engine:done` carries the full raw output regardless of grammar, which
-    // is exactly right for a cognet that wants what the model said rather
-    // than what it structurally meant. Grammar is a cognet's choice; this one
-    // has none.
-    let text = ""
-    for await (const event of kernel.engine("main").stream({ messages, signal })) {
-        if (event.type === "engine:done") text = event.response.text
-    }
-
-    text = text.trim()
+    const text = reply.text.trim()
     if (!text) return null
 
     state.history.push({ role: "assistant", content: text })

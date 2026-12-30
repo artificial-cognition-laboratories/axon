@@ -325,7 +325,8 @@ export function buildProvider(declared: ProviderEntry, opts: BuildOpts): AxonPro
     }
 
     const installed = opts.installed?.find(one => one.name === declared.provider)
-    if (installed) return installed
+    // Codex is reached both ways: raw through the connected account, and as the program that holds its own side.
+    if (installed && declared.provider !== "codex") return installed
 
     switch (declared.provider) {
         case "axon":
@@ -337,13 +338,13 @@ export function buildProvider(declared: ProviderEntry, opts: BuildOpts): AxonPro
             })
 
         case "codex":
-            return HostedProvider({
+            return TwoWays(HostedProvider({
                 name: "codex",
                 cloud: opts.cloud,
                 driver: model => CodexDriver({ model }).create({ env: opts.env, cloud: opts.cloud }),
                 efforts: SENT_EFFORTS,
                 ...(slots !== undefined ? { slots } : {}),
-            })
+            }), installed)
 
         case "local":
             return LocalProvider(opts.local, slots)
@@ -391,6 +392,27 @@ export function buildProvider(declared: ProviderEntry, opts: BuildOpts): AxonPro
                 provider: declared.provider,
             })
         }
+    }
+}
+
+/**
+ * One source reached two ways: raw, and as a program on this machine. Either
+ * may be missing where the other is not — an account never connected, a program
+ * never installed — so it has no answer only when neither does.
+ */
+function TwoWays(raw: AxonProvider, program: AxonProvider | undefined): AxonProvider {
+    if (!program) return raw
+    return {
+        name: raw.name,
+        get cachedAt() { return raw.cachedAt },
+        async catalogue() {
+            const answers = await Promise.allSettled([raw.catalogue(), program.catalogue()])
+            const [first] = answers
+            if (answers.every(answer => answer.status === "rejected")) throw (first as PromiseRejectedResult).reason
+            return answers.flatMap(answer => answer.status === "fulfilled" ? answer.value : [])
+        },
+        resolve: async ref => await raw.resolve(ref) ?? await program.resolve(ref),
+        create: chosen => (chosen.type === "converse" ? program : raw).create(chosen),
     }
 }
 
@@ -507,6 +529,7 @@ function MockProvider(script?: unknown): AxonProvider {
         out: ["text" as const],
         context: 1_000_000,
         structured: true,
+        standin: true,
     })
 
     const standard = capability("default", "Mock")
@@ -569,7 +592,7 @@ function MockProvider(script?: unknown): AxonProvider {
 
 /** The one model that converses by script. Its driver is kept: conversations are gone on with across drivers, and this holds them. */
 function ConverseMockProvider(): AxonProvider {
-    const capability = { id: "converse", provider: "mock-converse", name: "Mock (converse)", type: "converse" as const, in: ["text" as const], out: ["text" as const], steers: true }
+    const capability = { id: "converse", provider: "mock-converse", name: "Mock (converse)", type: "converse" as const, in: ["text" as const, "image" as const], out: ["text" as const], steers: true }
     const driver = MockConverseDriver()
     return {
         name: "mock-converse",

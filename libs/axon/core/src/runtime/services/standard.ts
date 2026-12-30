@@ -2,10 +2,10 @@ import type {
     AxonDriver,
     AxonEngineDriver,
     ConverseCalls,
+    ConverseSaid,
     AxonEngineMessage,
     AxonEngineResponse,
     AxonTransformDriver,
-    EngineEffort,
     EngineRequirement,
     ResolvedEngineFacts,
     ServiceProvider,
@@ -14,6 +14,7 @@ import type {
 } from "@arcforge/types"
 import { err } from "@arcforge/err"
 import { decide } from "./decide"
+import { png, type RawPicture } from "./png"
 
 /** What a standard interface's adapter knows: how a use of it resolves, and how a bound driver serves it. */
 type Adapter = {
@@ -60,7 +61,7 @@ export const STANDARD: Readonly<Record<string, Adapter>> = {
                 async call(method, args, signal) {
                     if (method !== "request") throw unknown(name, "chat@1", method)
                     let text = ""
-                    for await (const event of generate.stream(request(args, name, facts.effort, signal))) {
+                    for await (const event of generate.stream(await request(args, name, facts, signal))) {
                         if (event.type === "text:delta") text += event.content
                         if (event.type === "done") return reply(event.response, text)
                     }
@@ -68,7 +69,7 @@ export const STANDARD: Readonly<Record<string, Adapter>> = {
                 },
                 async *stream(method, args, signal) {
                     if (method !== "stream") throw unknown(name, "chat@1", method)
-                    for await (const event of generate.stream(request(args, name, facts.effort, signal))) {
+                    for await (const event of generate.stream(await request(args, name, facts, signal))) {
                         if (event.type === "text:delta") yield { text: event.content }
                         if (event.type === "done") {
                             const { stop, usage } = reply(event.response, "")
@@ -213,7 +214,7 @@ export const STANDARD: Readonly<Record<string, Adapter>> = {
             return {
                 name: name,
                 describe: () => ({ steers: facts.steers === true }),
-                call: (method, args, signal) => held.call(method, args, signal),
+                call: (method, args, signal) => held.call(method, method === "say" ? { ...args, said: said(args.said) } : args, signal),
                 stream: () => { throw unknown(name, "converse@1", "stream") },
                 open: () => Promise.reject(unknown(name, "converse@1", "session")),
                 release: () => Promise.resolve(),
@@ -264,19 +265,32 @@ const sound = {
     },
 }
 
+/** What a mind says, as the model's side takes it: its pictures in base64, across a socket. */
+function said(given: unknown): ConverseSaid {
+    const { pictures, ...rest } = given as Omit<ConverseSaid, "pictures"> & { pictures?: Array<{ mime: string; bytes: Uint8Array }> }
+    if (!pictures?.length) return rest
+    return { ...rest, pictures: pictures.map(({ mime, bytes }) => {
+        if (!(bytes instanceof Uint8Array)) throw err("SERVICE_INVALID", { detail: "a picture said to a model is { mime, bytes: Uint8Array }" })
+        return { mime: mime, data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64") }
+    }) }
+}
+
 /** A tensor, as a transform driver answers with it. */
 type Tensor = { dims: number[]; dtype: "float32" | "uint8"; data: string }
 
-/** The conversation, as the driver is asked it. Pictures cross as a stimulus reference, which a raw picture is not. */
-function request(args: Readonly<Record<string, unknown>>, name: string, effort: EngineEffort | undefined, signal?: AbortSignal) {
-    const conversation = args.conversation as { system?: string; messages: Array<{ role: string; text: string; pictures?: unknown[] }>; limit?: number }
+/** The conversation, as the driver is asked it. A picture crosses as a file, which is all a hosted model takes. */
+async function request(args: Readonly<Record<string, unknown>>, name: string, { effort, modalities }: ResolvedEngineFacts, signal?: AbortSignal) {
+    const conversation = args.conversation as { system?: string; messages: Array<{ role: string; text: string; pictures?: RawPicture[] }>; limit?: number }
     const messages: AxonEngineMessage[] = [
         ...(conversation.system !== undefined ? [{ role: "system" as const, content: conversation.system }] : []),
-        ...conversation.messages.map(message => {
-            if (message.pictures?.length) throw err("SERVICE_INVALID", { detail: `${name}: pictures in a conversation are not wired through this provider yet` })
+        ...await Promise.all(conversation.messages.map(async message => {
             if (message.role !== "user" && message.role !== "assistant") throw err("SERVICE_INVALID", { detail: `a message's role is "user" or "assistant", not "${message.role}"` })
-            return { role: message.role, content: message.text } as AxonEngineMessage
-        }),
+            if (!message.pictures?.length) return { role: message.role, content: message.text } satisfies AxonEngineMessage
+            // Refused whole: answering the words alone would read as having seen.
+            if (!modalities.in.includes("image")) throw err("MODEL_SEES_NOTHING", { context: { provider: name } })
+            const shown = await Promise.all(message.pictures.map(async picture => ({ type: "image" as const, ref: { uri: `data:image/png;base64,${Buffer.from(await png(picture)).toString("base64")}`, mime: "image/png" } })))
+            return { role: message.role, content: [...shown, ...(message.text !== "" ? [{ type: "text" as const, text: message.text }] : [])] } satisfies AxonEngineMessage
+        })),
     ]
     return {
         messages: messages,

@@ -9,6 +9,8 @@ export type LaterOpts = {
     ecs: EcsT
     emit: EcsEmit
     trace: ScheduleTrace
+    /** An async run has ended, and waits for a tick to land in. */
+    settled(): void
 }
 
 /** How a run that lands later ended: its writes, ready to apply; why it failed; or that its wake cancelled it. */
@@ -53,6 +55,7 @@ export function Later(opts: LaterOpts) {
             ready.push({ outcome: outcome, owner: owner })
             // No tick of a cancelled wake is coming to say it stopped.
             if (owner.aborted) report()
+            opts.settled()
         })
     }
 

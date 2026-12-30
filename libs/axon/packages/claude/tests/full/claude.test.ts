@@ -37,7 +37,7 @@ describe.skipIf(!asked)("Claude, as installed", () => {
             allow: async step => { steps.push(step); return given.allow?.(step) ?? { allow: true } },
         }
         let conversation: ConverseConversation | null = null
-        conversation = await driver.open({ instructions: "Answer in as few words as possible.", ...brief }, host, happened => {
+        conversation = await driver.open({ instructions: "Answer in as few words as possible.", past: { entries: () => [], missed: [] }, ...brief }, host, happened => {
             told.push(happened)
             if (happened.kind === "run") void conversation!.answer({ step: happened.step!, ok: true, text: "42" })
         })

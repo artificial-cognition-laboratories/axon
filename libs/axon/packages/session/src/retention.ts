@@ -81,7 +81,7 @@ export function Retention(opts: { root: string }) {
         return [...found]
     }
 
-    async function held(id: string): Promise<Held & { said: number }> {
+    async function held(id: string): Promise<Omit<Held, "conversation"> & { said: number; logBytes: number }> {
         const { log, attachments, windows } = parts(id)
         let written = 0
         let bytes = 0
@@ -94,7 +94,7 @@ export function Retention(opts: { root: string }) {
             if (part === log) logBytes = measured.bytes
             if (part === log || part === attachments) said += measured.bytes
         }
-        return { id: id, written: written, bytes: bytes, said: said, conversation: logBytes > 0 && await contains(log, CONVERSATION) }
+        return { id: id, written: written, bytes: bytes, said: said, logBytes: logBytes }
     }
 
     return {
@@ -108,7 +108,7 @@ export function Retention(opts: { root: string }) {
         async plan(input: { now: number; current?: string; days?: number; bytes?: number }): Promise<Plan> {
             const days = input.days ?? RETENTION.days
             const budget = input.bytes ?? RETENTION.bytes
-            const all = (await Promise.all((await ids()).map(held))).sort((a, b) => b.written - a.written)
+            const all = (await few(await ids(), held)).sort((a, b) => b.written - a.written)
             const going: Going[] = []
             let total = all.reduce((sum, session) => sum + session.bytes, 0)
             // Oldest first, so the budget takes the oldest of what age left behind.
@@ -116,10 +116,11 @@ export function Retention(opts: { root: string }) {
                 if (session.id === input.current || input.now - session.written < RUNNING_MS) continue
                 const why = input.now - session.written > days * 24 * 60 * 60 * 1000 ? "age" : total > budget ? "budget" : null
                 if (!why) continue
-                const freed = session.conversation ? session.bytes - session.said : session.bytes
+                // Read only now: most sessions are not due, and an agent can have thousands.
+                const conversation = session.logBytes > 0 && await contains(parts(session.id).log, CONVERSATION)
+                const freed = conversation ? session.bytes - session.said : session.bytes
                 if (freed === 0) continue
-                const { said: _said, ...rest } = session
-                going.push({ ...rest, why: why, freed: freed })
+                going.push({ id: session.id, written: session.written, bytes: session.bytes, conversation: conversation, why: why, freed: freed })
                 total -= freed
             }
             return { going: going, kept: all.length - going.filter(session => !session.conversation).length, bytes: total }
@@ -136,6 +137,16 @@ export function Retention(opts: { root: string }) {
 }
 
 export type RetentionT = ReturnType<typeof Retention>
+
+/** How many sessions are looked at at once: each holds files open, and this runs whenever one starts. */
+const AT_ONCE = 16
+
+/** `work` done for every item, a few at a time, in their order. */
+async function few<T, R>(items: readonly T[], work: (item: T) => Promise<R>): Promise<R[]> {
+    const done: R[] = []
+    for (let at = 0; at < items.length; at += AT_ONCE) done.push(...await Promise.all(items.slice(at, at + AT_ONCE).map(work)))
+    return done
+}
 
 /** The bytes under a path and when it was last written; nothing for a path that is not there. */
 async function measure(target: string): Promise<{ bytes: number; written: number }> {

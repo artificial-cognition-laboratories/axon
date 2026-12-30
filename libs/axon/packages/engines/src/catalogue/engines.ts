@@ -5,7 +5,7 @@ import type {
     EngineRequirements,
     EngineResolution,
 } from "@arcforge/types"
-import { resolveEngines, primaryRole, preference, reject, matchesPin, parsePin } from "../resolver"
+import { resolveEngines, primaryRole, preference, reject, serves, matchesPin, parsePin } from "../resolver"
 import { EngineFailure } from "../shared"
 import type { AxonProvider } from "./provider"
 
@@ -30,6 +30,8 @@ type EnginesOpts = {
     model?: string
     /** Roles the agent granted a provider by name — bound to what they name, or missing. See resolveEngines. */
     granted?: Readonly<Record<string, string>>
+    /** Providers in the pool that nobody has asked yet, for what asking costs. They are when someone wants to choose. */
+    unasked?: readonly string[]
 }
 
 /** One bound role, live: the binding plus the driver serving it. */
@@ -55,8 +57,8 @@ type Live = {
  */
 export function Engines(opts: EnginesOpts) {
     let capabilities = [...opts.capabilities]
+    const unasked = new Set(opts.unasked)
     const order = [...opts.providers.keys()]
-    const rank = preference(order)
     const resolution = resolveEngines(opts.requirements, opts.capabilities, {
         ...(opts.model !== undefined ? { model: opts.model } : {}),
         ...(opts.granted ? { granted: opts.granted } : {}),
@@ -125,8 +127,8 @@ export function Engines(opts: EnginesOpts) {
         // falls back to, so "best first" has to mean the same thing here as
         // it did when the winner was chosen.
         const others = capabilities
-            .filter(candidate => candidate.id !== binding.capability.id && candidate.type === binding.requirement.type)
-            .sort(rank)
+            .filter(candidate => candidate.id !== binding.capability.id && serves(binding.requirement.type, candidate))
+            .sort(preference(order, binding.requirement.type))
         alternates.set(binding.role, others)
     }
 
@@ -137,8 +139,8 @@ export function Engines(opts: EnginesOpts) {
         if (fresh.some(candidate => candidate.provider !== name)) throw new EngineFailure({ code: "INVALID_REQUEST", message: `ENGINE_CATALOGUE_INVALID: ${name} returned another provider's capability`, retryable: false, provider: name })
         capabilities = [...capabilities.filter(candidate => candidate.provider !== name), ...fresh]
         for (const [role, entry] of live) {
-            alternates.set(role, capabilities.filter(candidate => candidate.type === entry.binding.requirement.type
-                && (candidate.id !== entry.binding.capability.id || candidate.provider !== entry.binding.capability.provider)).sort(rank))
+            alternates.set(role, capabilities.filter(candidate => serves(entry.binding.requirement.type, candidate)
+                && (candidate.id !== entry.binding.capability.id || candidate.provider !== entry.binding.capability.provider)).sort(preference(order, entry.binding.requirement.type)))
         }
     }
 
@@ -218,7 +220,17 @@ export function Engines(opts: EnginesOpts) {
             const requirement = role ? opts.requirements[role] : undefined
             if (!requirement) return []
             if (opts.providers.has("local")) await refresh("local")
-            return capabilities.filter(candidate => reject(requirement, candidate, true) === null)
+            // Found on the machine rather than asked for: one that cannot answer has nothing to offer, and nobody is owed a reason.
+            await Promise.allSettled([...unasked].map(refresh))
+            unasked.clear()
+            // A provider may supply one model two ways — as its own program, and raw. It is one choice, taken the way made for the role.
+            const offered = new Map<string, EngineCapability>()
+            for (const candidate of capabilities) {
+                if (reject(requirement, candidate, true) !== null) continue
+                const pin = `${candidate.provider}:${candidate.id}`
+                if (!offered.has(pin) || candidate.type === requirement.type) offered.set(pin, candidate)
+            }
+            return [...offered.values()]
         },
 
         /**
@@ -268,7 +280,8 @@ export function Engines(opts: EnginesOpts) {
             // something they did not.
             const requirement = opts.requirements[role]
             if (!requirement) throw new Error(`missing requirement for bound role ${role}`)
-            const match = capabilities.find(candidate => matchesPin(pin, candidate) && reject(requirement, candidate, true) === null)
+            const fits = capabilities.filter(candidate => matchesPin(pin, candidate) && reject(requirement, candidate, true) === null)
+            const match = fits.find(candidate => candidate.type === requirement.type) ?? fits[0]
             if (!match) return null
 
             // Already serving this role — nothing to do, and rebuilding the

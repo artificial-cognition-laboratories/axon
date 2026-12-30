@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { AxonBlueprint, CognetUse, ServiceGrant } from "@arcforge/types"
+import { inflateSync } from "node:zlib"
+import type { AxonBlueprint, AxonEngineMessage, AxonEngineRequest, CognetUse, ServiceGrant } from "@arcforge/types"
 import type { EnginesT } from "@arcforge/engines/catalogue"
 import { Grants } from "../../../src/runtime/grants"
-import { engineRoles, granted } from "../../../src/runtime/services"
+import { engineRoles, granted, STANDARD } from "../../../src/runtime/services"
 import { Inject } from "../../../src/platform/inject"
 
 const DEPTH: CognetUse = {
@@ -178,6 +179,31 @@ describe("Grants", () => {
         await grants.granted("think")!.call("request", conversation)
         await grants.granted("deliberate")!.call("request", conversation)
         expect(asked).toEqual(["low", undefined])
+    })
+
+    it("sends what a mind shows a model across as text, since bytes do not survive the way there", async () => {
+        const said: unknown[] = []
+        const remote = { converse: () => ({ call: async (_method: string, args: unknown) => { said.push(JSON.parse(JSON.stringify(args))) }, interrupt: async () => {} }) }
+        const provider = STANDARD["converse@1"]!.provider(remote.converse(), "claude", { type: "converse", modalities: { in: ["text", "image"], out: ["text"] }, slots: 1 } as never)
+        await provider.call("say", { id: "c", said: { text: "look", ref: "r", pictures: [{ mime: "image/png", bytes: new Uint8Array([1, 2, 3]) }] } })
+        expect(said).toEqual([{ id: "c", said: { text: "look", ref: "r", pictures: [{ mime: "image/png", data: "AQID" }] } }])
+    })
+
+    it("shows a chat@1 model the picture a mind holds, exactly, and refuses one that cannot see", async () => {
+        const asked: AxonEngineMessage[][] = []
+        const driver = { kind: "generate" as const, async *stream(request: AxonEngineRequest) { asked.push(request.messages); yield { type: "done" as const, response: { text: "red", stopReason: "end" as const, meta: { provider: "p", model: "m", durationMs: 1 } } } } }
+        const rgb = Uint8Array.from({ length: 5 * 3 * 3 }, (_, at) => (at * 37) % 256)
+        const look = { conversation: { messages: [{ role: "user", text: "what is it?", pictures: [{ width: 5, height: 3, rgb: rgb }] }] } }
+        const served = (sees: string[]) => STANDARD["chat@1"]!.provider(driver, "openrouter", { type: "generate", modalities: { in: sees, out: ["text"] }, slots: 1 } as never)
+        await served(["text", "image"]).call("request", look)
+        const [picture, words] = asked[0]!.at(-1)!.content as [{ type: "image"; ref: { uri: string } }, { type: "text"; text: string }]
+        expect(words).toEqual({ type: "text", text: "what is it?" })
+        const file = Buffer.from(picture.ref.uri.split(",")[1]!, "base64")
+        const size = file.readUInt32BE(33)
+        const rows = inflateSync(file.subarray(41, 41 + size))
+        expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([5, 3])
+        expect(Uint8Array.from([0, 1, 2].flatMap(row => [...rows.subarray(row * 16 + 1, row * 16 + 16)]))).toEqual(rgb)
+        await expect(served(["text"]).call("request", look)).rejects.toMatchObject({ code: "AX-PROVIDER-008" })
     })
 
     it("reports no more slots than the use would use at once", async () => {

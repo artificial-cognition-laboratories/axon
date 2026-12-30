@@ -44,8 +44,8 @@ export function Bodies(opts: BodiesOpts) {
     let worn = new Set<string>()
     let added = 0
 
-    async function place(world: ServedT, input: { body: string; name: string; token?: string }): Promise<string> {
-        const answer = await world.ask({ type: "place", body: input.body, name: input.name, ...(input.token ? { token: input.token } : {}) })
+    async function place(world: ServedT, input: { body: string; name: string; token?: string; fit?: LeaseInput["fit"] }): Promise<string> {
+        const answer = await world.ask({ type: "place", body: input.body, name: input.name, ...(input.token ? { token: input.token } : {}), ...(input.fit === undefined ? {} : { fit: input.fit }) })
         const fields = typeof answer === "object" && answer !== null ? Object.fromEntries(Object.entries(answer)) : {}
         if (typeof fields.bridge !== "string") throw err("WORLD_REFUSED", { detail: `the world placed ${input.name} but said no bridge: ${JSON.stringify(answer)}` })
         return fields.bridge
@@ -110,7 +110,7 @@ export function Bodies(opts: BodiesOpts) {
             if (held?.lease) throw err("WORLD_CHARACTER_LEASED", { detail: `${input.identity} is embodied by ${held.lease.agent} in ${world.name}`, context: { identity: input.identity } })
             if (held) throw err("WORLD_CHARACTER_LEASED", { detail: `a body is already placed as ${name} in ${world.name}`, context: { identity: input.identity } })
             const token = randomBytes(24).toString("base64url")
-            const bridge = await place(world, { body: model, name: name, token: token })
+            const bridge = await place(world, { body: model, name: name, token: token, fit: input.fit })
             const lease: Lease = { id: randomUUID(), body: name, world: world.name, agent: input.agent, pid: input.pid, identity: input.identity, stateDir: input.stateDir, at: new Date().toISOString() }
             placed.set(name, { name: name, model: model, bridge: bridge, lease: lease, startedAt: lease.at })
             return { lease: lease.id, body: name, world: world.name, identity: input.identity, endpoint: bridge, token: token }

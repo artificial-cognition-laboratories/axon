@@ -5,6 +5,7 @@ import { failure } from "./fault"
 export function UsageDriver(opts: { driver: AxonEngineDriver; cloud: EngineCloud; provider: ConnectionProvider; model: string; source: "account" | "explicit" }) : AxonEngineDriver {
     return {
         get effort() { return opts.driver.effort },
+        ...(opts.driver.calls ? { calls: true } : {}),
         async *stream(req) {
             const reporter = opts.cloud.user.usage
             const auth = opts.cloud.user.auth

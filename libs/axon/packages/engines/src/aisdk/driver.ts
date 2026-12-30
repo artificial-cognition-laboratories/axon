@@ -6,7 +6,8 @@ import type {
     EngineEffort,
 } from "@arcforge/types"
 import { Collect, failure, sent } from "../shared"
-import type { SdkFinishReason, SdkLanguageModel, SdkMessage, SdkStreamPart, SdkUsage } from "./types"
+import { Replay } from "./replay"
+import type { SdkFinishReason, SdkLanguageModel, SdkMessage, SdkReplyPart, SdkStreamPart, SdkUsage } from "./types"
 
 /** The spec version this adapter reads. See ./types.ts. */
 const SPEC_VERSION = "v4"
@@ -35,7 +36,8 @@ export type AiSdkOptions = {
  * step control, stop conditions. Those are Cognos's, and calling them would
  * put two loops in one call with neither owning the decision. So this reaches
  * for `doStream` on the model directly, which is the SDK's provider-facing
- * surface: prompt in, deltas out, nothing else. No tools are ever passed.
+ * surface: prompt in, deltas out. Tools are passed when a request brings them,
+ * and the calls made of them are reported, never performed.
  */
 export function AiSdk(options: AiSdkOptions): AxonEngineDriver {
     // A model built against a different spec revision would stream parts this
@@ -56,6 +58,7 @@ export function AiSdk(options: AiSdkOptions): AxonEngineDriver {
     const provider = options.provider
 
     return {
+        calls: true,
         ...(options.effort !== undefined ? { effort: options.effort } : {}),
         async *stream(req: AxonEngineRequest): AsyncGenerator<AxonEngineRawEvent> {
             const collect = Collect({ provider, model: model.modelId })
@@ -65,6 +68,7 @@ export function AiSdk(options: AiSdkOptions): AxonEngineDriver {
             let finish: SdkFinishReason | undefined
             let usage: SdkUsage | undefined
             let requestId: string | undefined
+            const replay = Replay()
 
             const effort = req.effort ?? options.effort
             const result = await model.doStream({
@@ -73,10 +77,12 @@ export function AiSdk(options: AiSdkOptions): AxonEngineDriver {
                 ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
                 ...(req.signal ? { abortSignal: req.signal } : {}),
                 ...(effort !== undefined ? { reasoning: sent(effort) } : {}),
+                ...(req.tools?.length ? { tools: req.tools.map(tool => ({ type: "function" as const, name: tool.name, description: tool.description, inputSchema: tool.input })), toolChoice: { type: "auto" as const } } : {}),
                 ...(options.body ? { providerOptions: { [provider]: options.body } } : {}),
             })
 
             for await (const part of read(result.stream)) {
+                replay.take(part)
                 switch (part.type) {
                     case "text-delta": {
                         const delta = (part as { delta: string }).delta
@@ -123,7 +129,8 @@ export function AiSdk(options: AiSdkOptions): AxonEngineDriver {
 
             yield collect.done({
                 ...(req.signal ? { signal: req.signal } : {}),
-                ...(finish ? { stopReason: stopReason(provider, model.modelId, finish) } : {}),
+                ...(finish ? { stopReason: stopReason(provider, model.modelId, finish, replay.calls.length > 0) } : {}),
+                ...(replay.calls.length > 0 ? { calls: replay.calls, replay: replay.whole() } : {}),
                 ...(usage ? tokensOf(usage) : {}),
                 ...(requestId ? { requestId } : {}),
                 ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
@@ -164,8 +171,11 @@ async function* read<T>(stream: ReadableStream<T>): AsyncGenerator<T> {
  * which arrive through a different path.
  */
 function toPrompt(messages: AxonEngineRequest["messages"]): SdkMessage[] {
-    return messages.map(message => {
-        if (message.role === "system") return { role: "system", content: message.content }
+    return messages.flatMap((message): SdkMessage[] => {
+        if (message.role === "system") return [{ role: "system", content: message.content }]
+        // Only what `Replay` made is ever here.
+        if (message.replay !== undefined) return [{ role: "assistant", content: message.replay as SdkReplyPart[] }]
+        const results: SdkMessage[] = message.results?.length ? [{ role: "tool", content: message.results.map(one => ({ type: "tool-result", toolCallId: one.id, toolName: one.name, output: { type: one.ok ? "text" : "error-text", value: one.text } })) }] : []
         const parts = typeof message.content === "string"
             ? [{ type: "text" as const, text: message.content }]
             : message.content.map(part => part.type === "text"
@@ -177,9 +187,10 @@ function toPrompt(messages: AxonEngineRequest["messages"]): SdkMessage[] {
                         : { type: "url" as const, url: new URL(part.ref.uri) },
                     mediaType: part.ref.mime,
                 })
-        return message.role === "user"
-            ? { role: "user", content: parts }
-            : { role: "assistant", content: parts.filter((part): part is { type: "text"; text: string } => part.type === "text") }
+        if (message.role === "assistant") return [{ role: "assistant", content: parts.filter((part): part is { type: "text"; text: string } => part.type === "text") }]
+        // Answers alone are a whole turn: an empty one after them is refused.
+        const said = parts.some(part => part.type !== "text" || part.text !== "")
+        return [...results, ...(said || results.length === 0 ? [{ role: "user" as const, content: parts }] : [])]
     })
 }
 
@@ -195,12 +206,12 @@ function toPrompt(messages: AxonEngineRequest["messages"]): SdkMessage[] {
  *   as a finished one — a silent corruption, not a cosmetic loss.
  * - `content-filter` / `error` → THROWN. Neither produced a usable answer,
  *   and both have historically been the shape of a "successful" empty turn.
- * - `tool-calls` → THROWN. We pass no tools, so a model reporting one means
- *   the request was not the one we built.
+ * - `tool-calls` → "end", when the reply made any: it is whole, and says what
+ *   it wants called. THROWN when it made none, which is no answer at all.
  * - `other` → "end". Genuinely unknown, and the response is still whatever
  *   the model emitted; the alternative is failing calls that worked.
  */
-function stopReason(provider: string, model: string, reason: SdkFinishReason): "end" | "length" {
+function stopReason(provider: string, model: string, reason: SdkFinishReason, called: boolean): "end" | "length" {
     switch (reason.unified) {
         case "stop":
         case "other":
@@ -216,9 +227,10 @@ function stopReason(provider: string, model: string, reason: SdkFinishReason): "
                 model,
             })
         case "tool-calls":
+            if (called) return "end"
             throw failure({
                 code: "PROTOCOL",
-                message: `${provider}: "${model}" reported tool calls, but this driver passes no tools — Cognos owns tool execution`,
+                message: `${provider}: "${model}" stopped to have something called, and did not say what`,
                 retryable: false,
                 provider,
                 model,

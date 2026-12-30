@@ -70,7 +70,10 @@ a schema field marked `(cognet.array)` is a typed array in TypeScript and
 system runs only if what runs it changed since it last ran, by any system but
 itself: what it `reads` (a new stimulus for it counts), or — when it names
 them — its `on`. At most once a tick; never when nothing did, which costs the
-tick one comparison. `on: [clock]` runs it every tick, for what must notice
+tick one comparison. A reactive mind (`mode: { kind: "reactive" }`) has no
+heartbeat: the kernel wakes it when a stimulus is queued, and the host's `Stir`
+when an async run settles, so it lands. Idle, it does not tick at all — which is
+what lets a chat agent rest. `on: [clock]` runs it every tick, for what must notice
 time pass (a silence, a fade) when nothing it reads has changed. Recalls never
 run anything.
 

@@ -673,6 +673,7 @@ export async function AxonSession(opts: AxonSessionOpts) {
         bus: opts.bus,
         persist,
     })
+    const queued = new Set<(entry: AxonStimulusEntry) => void>()
 
     return {
         get id() { return current.id },
@@ -757,8 +758,15 @@ export async function AxonSession(opts: AxonSessionOpts) {
          * `stimuli` for why this isn't the entry log.
          */
         stimuli: {
-            ingest<K extends AxonStimulusType>(type: K, data: AxonStimulusEvent[K]) {
-                return current.stimuli.ingest(type, data)
+            async ingest<K extends AxonStimulusType>(type: K, data: AxonStimulusEvent[K]) {
+                const entry = await current.stimuli.ingest(type, data)
+                for (const listener of queued) listener(entry as AxonStimulusEntry)
+                return entry
+            },
+            /** Told of each stimulus once it is there to drain — the bus announces it before that. Returns an unsubscribe function. */
+            onQueued(listener: (entry: AxonStimulusEntry) => void): () => void {
+                queued.add(listener)
+                return () => queued.delete(listener)
             },
             drain() { return current.stimuli.drain() },
         },

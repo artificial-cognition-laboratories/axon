@@ -1,12 +1,26 @@
 import { state, takeUtterance, MAX_UTTERANCE_FRAMES } from "./state"
 import { think } from "./cortex"
-import { TTS_SAMPLE_RATE } from "./tts"
 
 const MIN_SPEECH = 0.085
 const SPEECH_MARGIN = 2.0
 const NOISE_ADAPT = 0.03
 const OPEN_AFTER = 3
 const CLOSE_AFTER = 24
+
+/** What the microphone gives, in samples a second. */
+const HEARD_AT = 16_000
+
+type Sound = { rate: number; samples: Float32Array }
+
+/** Samples as a model hears them, from samples as a microphone gives them. */
+function heard(pcm: Int16Array): Sound {
+    return { rate: HEARD_AT, samples: Float32Array.from(pcm, sample => sample / 32768) }
+}
+
+/** Samples as a speaker takes them, from samples as a voice gives them. */
+function spoken({ samples }: Sound): Int16Array {
+    return Int16Array.from(samples, sample => Math.round(Math.max(-1, Math.min(1, sample)) * 32767))
+}
 
 function encode(pcm: Int16Array): string {
     const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)
@@ -89,10 +103,10 @@ loop(async ({ stimuli, stop }) => {
         state.speaking = false
 
         const utterance = takeUtterance()
-        const seconds = utterance.length / 16000
+        const seconds = utterance.length / HEARD_AT
         console.log("■ speech ended —", seconds.toFixed(1), "s of audio, wake", kernel.clock().wakes)
 
-        if (kernel.engine.has("asr") && utterance.length > 0 && !state.transcribing) {
+        if (utterance.length > 0 && !state.transcribing) {
             state.transcribing = true
             void transcribe(utterance).finally(() => { state.transcribing = false })
         }
@@ -104,7 +118,7 @@ loop(async ({ stimuli, stop }) => {
 async function transcribe(utterance: Int16Array): Promise<void> {
     const started = Date.now()
     try {
-        const text = await kernel.engine("asr").transform(encode(utterance))
+        const { text } = await kernel.services.call("asr", "transcribe", { sound: heard(utterance) }) as { text: string }
         if (!text) return
 
         console.log(`“${text}”  (${Date.now() - started}ms)`)
@@ -119,21 +133,18 @@ async function transcribe(utterance: Int16Array): Promise<void> {
             console.log(`▶ ${reply.text}  (${reply.ms}ms)`)
             await kernel.output("cognet:output:text", { channel: "reply", content: reply.text })
 
-            if (kernel.engine.has("tts")) {
-                const pcm = await kernel.engine("tts").request({
-                    messages: [{ role: "user", content: reply.text }],
-                })
-                await kernel.output("cognet:output:audio", {
-                    channel: "speaker",
-                    ref: {
-                        uri: `data:audio/pcm;base64,${encode(pcm)}`,
-                        mime: `audio/pcm;rate=${TTS_SAMPLE_RATE};bits=16;ch=1`,
-                        bytes: pcm.byteLength,
-                    },
-                    transcript: reply.text,
-                    durationMs: Math.round((pcm.length / TTS_SAMPLE_RATE) * 1000),
-                })
-            }
+            const voice = await kernel.services.call("tts", "speak", { utterance: { text: reply.text } }) as Sound
+            const pcm = spoken(voice)
+            await kernel.output("cognet:output:audio", {
+                channel: "speaker",
+                ref: {
+                    uri: `data:audio/pcm;base64,${encode(pcm)}`,
+                    mime: `audio/pcm;rate=${voice.rate};bits=16;ch=1`,
+                    bytes: pcm.byteLength,
+                },
+                transcript: reply.text,
+                durationMs: Math.round((pcm.length / voice.rate) * 1000),
+            })
         } finally {
             state.thinking = false
             state.replyAbort = null

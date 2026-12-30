@@ -6,6 +6,7 @@ import { isEntryEvent, Policy, type AxonBlueprint, type EngineCapability, type E
 import type { AxonEngineRequest, AxonEngineRawEvent } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
 import { ClaudeProvider } from "@arcforge/claude"
+import { CodexProvider } from "@arcforge/codex"
 import { err } from "@arcforge/err"
 
 /** How often a running agent's cost is sampled into its session. */
@@ -75,6 +76,7 @@ type SpawnInput = {
  */
 export function Supervise(opts: SuperviseOpts) {
     const claude = ClaudeProvider()
+    const codex = CodexProvider()
 
     return {
         /**
@@ -92,7 +94,7 @@ export function Supervise(opts: SuperviseOpts) {
                 cloud: opts.cloud(),
                 sessionId: input.sessionId,
                 ...(opts.decide ? { escalate: (call: EscalationCall) => opts.decide!({ agent: input.agent, sessionId: input.sessionId }, call) } : {}),
-                installed: [claude],
+                installed: [claude, codex],
                 ...(opts.local ? {
                     local: {
                         catalogue: () => opts.local!().catalogue(),

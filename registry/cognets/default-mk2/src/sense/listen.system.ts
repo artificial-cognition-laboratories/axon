@@ -18,7 +18,7 @@ export default defineSystem({
         const land = (heard: number, happened: Batch["happened"], gone: boolean) => ecs.set({ id: "talk", components: { batch: { round: talk.round + 1, heard: heard, happened: happened, gone: gone } } })
         try {
             const { heard, happened } = await services.main.next(talk.id, talk.heard)
-            land(heard, happened, false)
+            land(heard, happened.map(({ usage, ...one }) => usage ? { ...one, usage: { ...usage, window: usage.window ?? 0 } } : one), false)
         } catch {
             land(talk.heard, [], !signal.aborted)
         }

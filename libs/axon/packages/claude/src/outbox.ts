@@ -17,10 +17,10 @@ export function Outbox() {
     return {
         get owed() { return owed.size > 0 },
 
-        say(text: string): void {
+        say(content: SDKUserMessage["message"]["content"]): void {
             const uuid = crypto.randomUUID()
             owed.add(uuid)
-            waiting.push({ type: "user", uuid: uuid, message: { role: "user", content: text }, parent_tool_use_id: null })
+            waiting.push({ type: "user", uuid: uuid, message: { role: "user", content: content }, parent_tool_use_id: null })
             wake?.()
         },
 

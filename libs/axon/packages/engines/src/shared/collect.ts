@@ -1,4 +1,4 @@
-import type { AxonEngineMeta, AxonEngineRawEvent } from "@arcforge/types"
+import type { AxonEngineCallMade, AxonEngineMeta, AxonEngineRawEvent } from "@arcforge/types"
 import { failure } from "./fault"
 
 /**
@@ -69,6 +69,9 @@ export function Collect(opts: CollectOpts) {
             stopReason?: "end" | "length"
             requestId?: string
             firstTokenMs?: number
+            /** Calls the reply asks for: with them it may say nothing. */
+            calls?: readonly AxonEngineCallMade[]
+            replay?: unknown
         }): AxonEngineRawEvent {
             if (input?.signal?.aborted) {
                 throw failure({
@@ -79,7 +82,7 @@ export function Collect(opts: CollectOpts) {
                     model: opts.model,
                 })
             }
-            if (!output.trim()) {
+            if (!output.trim() && !input?.calls?.length) {
                 throw failure({
                     code: "EMPTY_RESPONSE",
                     message: `${opts.provider}: empty response from model "${opts.model}"`,
@@ -94,6 +97,7 @@ export function Collect(opts: CollectOpts) {
                 response: {
                     text: output,
                     ...(thinking ? { thinking } : {}),
+                    ...(input?.calls?.length ? { calls: input.calls, replay: input.replay } : {}),
                     stopReason: input?.signal?.aborted ? "abort" : (input?.stopReason ?? "end"),
                     meta: {
                         provider: opts.provider,

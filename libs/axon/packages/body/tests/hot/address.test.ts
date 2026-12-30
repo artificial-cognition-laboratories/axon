@@ -10,6 +10,7 @@ describe("the full form", () => {
             scenario: null,
             body: null,
             identity: null,
+            fit: null,
         })
     })
 
@@ -24,6 +25,15 @@ describe("the full form", () => {
         expect(connection.body).toBe("go2")
         expect(connection.identity).toBe("Terry")
         expect(connection.scenario).toBeNull()
+    })
+
+    test("a fit is a name, or JSON, and is written back as it was read", () => {
+        expect(address.parse("world://localhost/terraverse/kilns?fit=raw").fit).toBe("raw")
+        const asked = { base: "guided", senses: { imu: { noise: 0.02 } } }
+        const connection = address.parse(`world://localhost/terraverse/kilns?fit=${encodeURIComponent(JSON.stringify(asked))}`)
+        expect(connection.fit).toEqual(asked)
+        expect(address.parse(address.format(connection))).toEqual(connection)
+        expect(() => address.parse("world://localhost/terraverse/kilns?fit={oops")).toThrow()
     })
 
     test("a lab alone is whatever that lab already runs — the shorthand, said in full", () => {
@@ -46,6 +56,7 @@ describe("the shorthand", () => {
             scenario: null,
             body: null,
             identity: null,
+            fit: null,
         })
     })
 

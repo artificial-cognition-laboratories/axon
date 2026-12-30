@@ -87,11 +87,6 @@ export function resolveEngines(
     const pin = parsePin(opts.model)
     const pinned = primaryRole(requirements)
 
-    // Built once rather than per role: the order is one array and closing
-    // over it 400 times to answer 400 comparisons would be work nobody asked
-    // for — the same reason the pin is parsed once above.
-    const rank = preference(opts.order ?? [])
-
     const bound: EngineBinding[] = []
     const unmet: EngineUnmet[] = []
     let unhonoured: EngineResolution["unhonoured"]
@@ -103,6 +98,7 @@ export function resolveEngines(
         const reasons: string[] = []
         const candidates: EngineCapability[] = []
         const grant = grants[role]
+        const rank = preference(opts.order ?? [], requirement.type)
 
         if (grant) {
             const offered = grant.pin ? catalogue.filter(capability => matchesPin(grant.pin!, capability)) : []

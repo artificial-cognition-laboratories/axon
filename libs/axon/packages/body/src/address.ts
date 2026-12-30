@@ -3,18 +3,20 @@ import { err } from "@arcforge/err"
 /**
  * A world address — where an agent plugs in, written as one string.
  *
- *     world://<host>/<lab>/<world>[/<scenario>]?body=<body>&as=<identity>
+ *     world://<host>/<lab>/<world>[/<scenario>]?body=<body>&as=<identity>&fit=<fit>
  *
  * One rule shapes it: **the path is the place, the query is what the arriving
  * agent asks for.** Each path segment narrows the one before it — a lab holds
  * worlds, a world holds scenarios — and a scenario is a place in its own right
  * because it runs on a copy of the world it names. What body to wear and what
  * name to wear it under are properties of this arrival, not of the place, so
- * they are query.
+ * they are query. So is the fit: which of the body's senses and skills this
+ * experiment gives the mind — a name the lab knows, or JSON over one.
  *
  *     world://localhost/terraverse/kilns               a player's body, in the kilns server
  *     world://localhost/terraverse/kilns/reach-the-door a run: it ends, and reports
  *     world://localhost/terraverse/kilns?as=Terry      worn under a name of its own
+ *     world://localhost/terraverse/kilns?fit=raw       with pixels and muscles, and no skills
  *     world://localhost/terraverse                     whatever terraverse already runs
  *
  * A lab IS a universe: there is no level above it, and the first segment names
@@ -45,6 +47,8 @@ export type Connection = {
     body: string | null
     /** The name the body goes by in the world. Null: the agent's own, decided where it is worn. */
     identity: string | null
+    /** What the body is to sense, do and know: a fit the lab has by name, or one spelled out. Null: all the body has. What it may say is the lab's. */
+    fit: string | Record<string, unknown> | null
 }
 
 /** Every host that means this machine. A lab elsewhere is refused rather than quietly served from here. */
@@ -61,7 +65,7 @@ const LOCAL = new Set(["localhost", "127.0.0.1", "::1", "[::1]"])
  */
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9 _.-]*$/
 /** What the query may carry. Anything else is a typo, and a silently ignored typo is a body nobody wears. */
-const ASKED = new Set(["body", "as"])
+const ASKED = new Set(["body", "as", "fit"])
 
 /**
  * The world address, parsed and written back.
@@ -87,6 +91,7 @@ export const address = {
         const asked = new URLSearchParams()
         if (connection.body) asked.set("body", connection.body)
         if (connection.identity) asked.set("as", connection.identity)
+        if (connection.fit) asked.set("fit", typeof connection.fit === "string" ? connection.fit : JSON.stringify(connection.fit))
         const query = asked.toString()
         return `world://${connection.host}/${place}${query ? `?${query}` : ""}`
     },
@@ -115,7 +120,7 @@ function full(said: string): Connection {
     for (const part of path) named(part, said)
 
     for (const key of url.searchParams.keys()) {
-        if (!ASKED.has(key)) throw err("WORLD_ADDRESS_INVALID", { detail: `${said} asks for "${key}", which a world address does not carry — only body and as` })
+        if (!ASKED.has(key)) throw err("WORLD_ADDRESS_INVALID", { detail: `${said} asks for "${key}", which a world address does not carry — only body, as and fit` })
     }
     const body = url.searchParams.get("body")
     const identity = url.searchParams.get("as")
@@ -128,6 +133,7 @@ function full(said: string): Connection {
         scenario: path[2] ?? null,
         body: body,
         identity: identity,
+        fit: fitted(url.searchParams.get("fit"), said),
     }
 }
 
@@ -145,6 +151,21 @@ function short(said: string): Connection {
         scenario: null,
         body: parts[1] ?? null,
         identity: null,
+        fit: null,
+    }
+}
+
+/** The fit as it was asked for: a name, or an object. Whether a lab has such a fit is its answer, given at the lease. */
+function fitted(text: string | null, said: string): Connection["fit"] {
+    if (text === null) return null
+    if (!text.trimStart().startsWith("{")) {
+        named(text, said)
+        return text
+    }
+    try {
+        return Object.fromEntries(Object.entries(JSON.parse(text)))
+    } catch {
+        throw err("WORLD_ADDRESS_INVALID", { detail: `the fit in ${said} is neither a name (raw) nor JSON ({"base":"raw"})` })
     }
 }
 

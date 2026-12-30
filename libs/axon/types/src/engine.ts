@@ -231,6 +231,8 @@ export type AxonEngineDriver = {
      * `stream` being present. The two new kinds declare theirs.
      */
     readonly kind?: "generate"
+    /** Whether it carries `tools` and the calls made of them. Absent: it is text in and text out. */
+    readonly calls?: boolean
     stream(req: AxonEngineRequest): AsyncGenerator<AxonEngineRawEvent>
 }
 
@@ -409,7 +411,27 @@ export type AxonEngineContent =
 
 export type AxonEngineMessage =
     | { role: "system"; content: string }
-    | { role: "user" | "assistant"; content: string | AxonEngineContent[] }
+    | {
+        role: "user" | "assistant"
+        content: string | AxonEngineContent[]
+        /** On an assistant message: the reply exactly as its provider needs it back — its `response.replay`. Sent in place of `content`. */
+        replay?: unknown
+        /** On a user message: what came of the calls the message before it made. Every one of them, or the provider refuses the request. */
+        results?: readonly AxonEngineCallResult[]
+    }
+
+/** A function a model may ask to have called. The driver only carries the asking: whoever sent the request does the calling. */
+export type AxonEngineTool = {
+    name: string
+    description: string
+    /** JSON Schema of its one object argument. */
+    input: Readonly<Record<string, unknown>>
+}
+
+/** A call a reply asks for. `input` is JSON as the model wrote it, which may not parse. */
+export type AxonEngineCallMade = { id: string; name: string; input: string }
+
+export type AxonEngineCallResult = { id: string; name: string; ok: boolean; text: string }
 
 /** Request payload passed to an engine. */
 export type AxonEngineRequest = {
@@ -417,6 +439,8 @@ export type AxonEngineRequest = {
     model?: string
     maxTokens?: number
     temperature?: number
+    /** What it may ask to have called. Only for a driver that `calls`. */
+    tools?: readonly AxonEngineTool[]
     /**
      * How hard to think on this call, overriding the driver's configured
      * effort — one provider serves a use that must answer at once and one
@@ -436,6 +460,10 @@ export type AxonEngineResponse = {
     text: string
     /** Full reasoning trace, when the provider exposes it. */
     thinking?: string
+    /** The calls it asks for, in order. Absent for a reply that asks for none. */
+    calls?: readonly AxonEngineCallMade[]
+    /** With `calls`: the reply in its provider's own form, reasoning and signatures included, to be sent back with their results. */
+    replay?: unknown
     /**
      * Why generation ended.
      * "end"    — model finished naturally

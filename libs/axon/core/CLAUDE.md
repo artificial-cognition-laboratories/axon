@@ -77,6 +77,18 @@ providers load there too (the project root is mounted). `checkGrants` is the
 static half, run at prepare: grants name declared uses, existing providers,
 and no route for an interface no engine serves.
 
+**A conversation is held here or by a program, and a mind cannot tell which.**
+`converse@1` is served by a `converse` driver (the installed `claude` or `codex`,
+in `packages/claude` and `packages/codex`) or by any `generate` driver wrapped in
+`runtime/converse/loop`, which keeps the past, runs the model's code and sums up
+what no longer fits. `Held` picks between them by what the role is bound to.
+Every conversation has one transcript of ours (`<data>/conversations/<id>/`), in
+one form for every model, so the model can be changed between turns: a program
+with a store of its own goes on from its `seat` there and is told only what it
+missed. A model asks for code with a real tool call where its driver has `calls`,
+and with a `<run>` tag where it is text in and text out. A driver that cannot
+have EVERY step put to `ConverseHost.allow` before it is taken must not take steps.
+
 ## Key Interfaces
 
 ```ts

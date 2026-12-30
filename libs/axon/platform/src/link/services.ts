@@ -1,6 +1,6 @@
 import { err } from "@arcforge/err"
 import { AxonSession } from "@arcforge/session"
-import { AxonBus, Conversations, conversing, Oversight, type ConversationsT } from "@arcforge/core"
+import { AxonBus, facts, Held, Oversight, type ConversationsT } from "@arcforge/core"
 import { INTERRUPT_ALL } from "@arcforge/link"
 import type { AxonBlueprint, AxonEngineRawEvent, AxonEscalate, ConverseCall, EngineCapability, EngineEffort, InferCall, ResolvedEngineFacts, TransformCall } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
@@ -105,15 +105,7 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
         if (already) return already
         const current = await resolve()
         if (!current?.has(role)) throw err("ENGINE_ROLE_UNBOUND_LINK", { detail: `no engine bound to "${role}"`, context: { role: role } })
-        const held = conversations.get(role) ?? Conversations({
-            driver: () => conversing(current.get(role).driver, role),
-            host: oversight.host,
-            lost: oversight.lost,
-            watch: () => oversight.watch(() => {
-                const { capability } = current.get(role).binding
-                return { provider: capability.provider, model: capability.id }
-            }),
-        })
+        const held = conversations.get(role) ?? Held({ engines: current, role: role, blueprint: opts.blueprint, oversight: oversight })
         conversations.set(role, held)
         return held
     }
@@ -150,17 +142,7 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
          */
         async facts(): Promise<Record<string, ResolvedEngineFacts>> {
             const current = await resolve()
-            const facts: Record<string, ResolvedEngineFacts> = {}
-            for (const binding of current?.resolution.bound ?? []) {
-                facts[binding.role] = {
-                    type: binding.requirement.type,
-                    ...(binding.capability.context !== undefined ? { context: binding.capability.context } : {}),
-                    modalities: { in: [...binding.capability.in], out: [...binding.capability.out] },
-                    slots: binding.slots,
-                    ...(binding.capability.steers !== undefined ? { steers: binding.capability.steers } : {}),
-                }
-            }
-            return facts
+            return Object.fromEntries((current?.resolution.bound ?? []).map(binding => [binding.role, facts(binding)]))
         },
     }
 

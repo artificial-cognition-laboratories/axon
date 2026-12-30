@@ -198,9 +198,11 @@ export type BodyClient = {
  *
  * `body` names which of the lab's bodies, for a lab that has more than one; a
  * lab of one kind refuses it. `scenario` makes this a run rather than an
- * open-ended connection; a lab with no scenarios refuses it.
+ * open-ended connection; a lab with no scenarios refuses it. `fit` says what
+ * the body is to sense, do and know, a name or an object the lab's world reads;
+ * a lab whose bodies have only one refuses it.
  */
-export type LeaseInput = { agent: string; pid: number; identity: string; stateDir: string; world?: string; scenario?: string; body?: string }
+export type LeaseInput = { agent: string; pid: number; identity: string; stateDir: string; world?: string; scenario?: string; body?: string; fit?: string | Record<string, unknown> }
 
 /** An agent's claim on a body, held for as long as the agent's process lives. */
 export type Lease = {

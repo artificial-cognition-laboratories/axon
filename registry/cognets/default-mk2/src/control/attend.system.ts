@@ -19,7 +19,7 @@ export default defineSystem({
         const ready = ecs.get("talk", "brief") !== undefined
         ecs.set({ id: "talk", components: {
             waiting: { messages: ready ? [] : messages },
-            utterance: ready ? { ref: crypto.randomUUID(), text: messages.map(one => one.text).join("\n\n"), seqs: messages.map(one => one.seq) } : undefined,
+            utterance: ready ? { ref: crypto.randomUUID(), text: messages.flatMap(one => one.text || []).join("\n\n"), pictures: messages.flatMap(one => one.pictures), seqs: messages.map(one => one.seq) } : undefined,
         } })
     },
 })

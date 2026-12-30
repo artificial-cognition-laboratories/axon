@@ -1,4 +1,4 @@
-import { state } from "../src/state"
+import { reset } from "../src/state"
 
 /**
  * Vox's derived state lives in module scope, so it outlives a reload of the
@@ -6,6 +6,6 @@ import { state } from "../src/state"
  */
 export default definePlugin(({ hooks }) => {
     hooks.on("shutdown", () => {
-        state.reset()
+        reset()
     })
 })

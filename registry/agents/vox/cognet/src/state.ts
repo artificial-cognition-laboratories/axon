@@ -77,6 +77,9 @@ export const state = {
      * gone by the time a later wake decides to stop it.
      */
     replyAbort: null as AbortController | null,
+
+    /** How many replies were talked over. */
+    interruptions: 0,
 }
 
 /** ~30s at 16kHz — far longer than any real utterance, short enough to bound memory. */

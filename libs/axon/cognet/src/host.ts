@@ -11,6 +11,7 @@ import { Ticks } from "./ticks"
 import { component, Ecs, frame, query, type EcsT } from "./ecs"
 import { clock as passing, defineSystem, Schedule, stimuli, type NamedSystem, type ScheduleT } from "./schedule"
 import { Pulse, type PulseT } from "./pulse"
+import { Stir, type StirT } from "./stir"
 import { MARK, Serve, Threads, type ThreadsT } from "./threads"
 
 /**
@@ -62,6 +63,8 @@ let loaded = false
 let schedule: ScheduleT | null = null
 /** A continuous mind's clock, running between boot and unload. */
 let pulse: PulseT | null = null
+/** A reactive mind's, in place of a clock. */
+let stir: StirT | null = null
 /** The worker threads, when a system asks for one. Built with the schedule, closed at unload. */
 let threads: ThreadsT | null = null
 /** The systems CognetHost was given — what a worker thread looks jobs up in. */
@@ -433,24 +436,25 @@ export function CognetHost(config: CognetHostConfig, main: () => Promise<void>):
                 // Built BEFORE boot so an invalid rate refuses the load
                 // outright; STARTED after it, so no wake runs systems against
                 // plugins that have not set up.
-                pulse = config.mode.kind === "continuous"
-                    ? Pulse({
-                        hz: config.mode.hz,
-                        wake: () => kernelOrThrow().wake(),
-                        refused: cause => kernelOrThrow().emit("cognet:log:error", {
-                            value: `${config.name}: the kernel refused a wake, so the clock stopped — ${cause instanceof Error ? cause.message : String(cause)}`,
-                        }),
-                    })
-                    : null
+                const waking = {
+                    wake: () => kernelOrThrow().wake(),
+                    refused: (cause: unknown) => kernelOrThrow().emit("cognet:log:error", {
+                        value: `${config.name}: the kernel refused a wake, so it will ask for no more — ${cause instanceof Error ? cause.message : String(cause)}`,
+                    }),
+                }
+                pulse = config.mode.kind === "continuous" ? Pulse({ hz: config.mode.hz, ...waking }) : null
+                stir = config.mode.kind === "reactive" ? Stir(waking) : null
                 await ambientStorage.run(localScope, () => hooks.callHook("boot"))
                 loaded = true
                 pulse?.start()
+                stir?.start()
             } catch (error) {
                 // A failed exec is not a half-loaded brain. Permit a clean
                 // retry after the caller has recorded/recovered the failure.
                 registered = null
                 boundKernel = null
                 pulse = null
+                stir = null
                 loaded = false
                 throw error
             }
@@ -525,6 +529,7 @@ export function CognetHost(config: CognetHostConfig, main: () => Promise<void>):
                             system: (name, fn, ran) => clockOrThrow().runSystem(name, fn, ran),
                         },
                         hz: config.mode.kind === "continuous" ? config.mode.hz : undefined,
+                        stir: () => stir?.now(),
                         ...(threads ? { threads: threads } : {}),
                         uses: Object.keys(config.uses ?? {}),
                         services: (entry, calls) => {
@@ -555,10 +560,12 @@ export function CognetHost(config: CognetHostConfig, main: () => Promise<void>):
                 // A mind with no clock has no next tick to land results in,
                 // so it ticks again itself until nothing is left in flight —
                 // "returns when quiescent". A continuous mind's clock lands
-                // them within one period.
+                // them within one period; a reactive one is stirred as each
+                // ends, in a wake of its own — so what this wake was
+                // interrupted in the middle of still lands.
                 if (schedule) {
                     const current = schedule
-                    if (config.mode.kind === "continuous") {
+                    if (config.mode.kind !== "invocation") {
                         await current.settled(wake.signal)
                     } else {
                         while (current.busy(wake.signal) && !wake.signal.aborted) {
@@ -573,6 +580,8 @@ export function CognetHost(config: CognetHostConfig, main: () => Promise<void>):
         async unload() {
             pulse?.stop()
             pulse = null
+            stir?.stop()
+            stir = null
             await ambientStorage.run(localScope, () => hooks.callHook("shutdown"))
             hooks.removeAllHooks()
             registered = null

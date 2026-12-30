@@ -1158,6 +1158,7 @@ export async function Kernel(opts: KernelOpts) {
         throw failure
     }
     await session.commit("cognet:load:complete", { name: cognet.name, durationMs: Date.now() - loadStarted })
+    scheduler.begin()
 
     return {
         /** The body the agent wears: told here by whatever connects it to one, read by the cognet as `body()`. */
@@ -1319,6 +1320,7 @@ export async function Kernel(opts: KernelOpts) {
             engine.update(next)
             opts.onUpdate?.(next)
             await cognet.update(next)
+            scheduler.begin()
             await capsule.update(next) // new policy → rebuilt sandbox, live before old drops
         },
 

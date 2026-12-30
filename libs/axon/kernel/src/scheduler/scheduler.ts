@@ -28,7 +28,8 @@ type InvokeInput = {
  * once started (that's wake.ts, unchanged regardless of trigger source).
  *
  * Two trigger sources, one mechanism: invocation.ts fires on an admitted
- * stimulus, continuous.ts fires when the BRAIN wakes itself — both call the
+ * stimulus, continuous.ts fires when the BRAIN wakes itself — or, for a
+ * reactive one, when something reaches it — both call the
  * same internal runWake(), which drains session.stimuli and hands the diff to
  * Wake(). Neither trigger source knows the other exists; the cognet's
  * declared `mode` picks which verb is legal against it.
@@ -45,6 +46,9 @@ type InvokeInput = {
  *   continuous — wakes overlap, always. Every wake starts however long the
  *   last one is still taking, because stimuli are transient: a skipped wake
  *   is not a late wake, it is one that never heard. See continuous.ts.
+ *
+ *   reactive — overlaps the same way, with no clock: a wake for what arrives
+ *   (see stir), and one whenever the brain asks because its own work is back.
  */
 /**
  * The run a syscall belongs to, resolved per async context.
@@ -188,7 +192,8 @@ export function Scheduler(opts: SchedulerOpts) {
      *
      *   MODE — continuous cognets own their clock (their host drives
      *   kernel.wake()); waking them here would be the runtime asserting a
-     *   rhythm it cannot know, which continuous.ts exists to prevent.
+     *   rhythm it cannot know, which continuous.ts exists to prevent. A
+     *   reactive one is woken by stir().
      *
      *   PROVENANCE — a stimulus committed BY a wake is that wake's own echo.
      *   Waking on it is an infinite loop: the brain hears itself and thinks
@@ -252,6 +257,7 @@ export function Scheduler(opts: SchedulerOpts) {
         } finally {
             arriving--
             if (arriving === 0) {
+                if (late) stir()
                 const parts = arrived
                 arrived = []
                 // The first that wakes it takes the rest along; for them it is already awake.
@@ -270,6 +276,31 @@ export function Scheduler(opts: SchedulerOpts) {
         onStimulus(payload as AxonStimulusEntry)
     })
 
+    /** Whether the loaded mind may be woken: it is attached before it has loaded. */
+    let begun = false
+    let stirring: ReturnType<typeof setImmediate> | null = null
+    /** Something reached a reactive mind while a message was still coming in. */
+    let late = false
+
+    /**
+     * Wake a reactive mind for what has reached it. Once for all that arrives
+     * together, and not before the last part of a message is here. Its own
+     * echo wakes it too, as a clock would have: it hears everything.
+     */
+    function stir(): void {
+        stirring ??= setImmediate(() => {
+            stirring = null
+            if (!begun || cognet?.mode.kind !== "reactive") return
+            late = arriving > 0
+            if (!late) void continuous.wake()
+        })
+    }
+
+    const unqueue = opts.session.stimuli.onQueued(entry => {
+        if (cognet?.wakeOn && !cognet.wakeOn.includes(entry.type)) return
+        stir()
+    })
+
     return {
         get loaded() {
             return cognet !== null
@@ -280,6 +311,14 @@ export function Scheduler(opts: SchedulerOpts) {
         /** Drop the bus subscription — run when the kernel shuts down. */
         dispose() {
             unsubscribe()
+            unqueue()
+            if (stirring) clearImmediate(stirring)
+        },
+
+        /** A mind has loaded, or another has taken its place: a reactive one is woken for the first time, to make ready and take what came meanwhile. */
+        begin() {
+            begun = true
+            stir()
         },
 
         /** register the loaded cognet — the kernel runs load(abi) first */
@@ -298,6 +337,7 @@ export function Scheduler(opts: SchedulerOpts) {
          */
         detach() {
             cognet = null
+            begun = false
         },
 
         /**
@@ -309,8 +349,8 @@ export function Scheduler(opts: SchedulerOpts) {
          */
         wake() {
             if (!cognet) throw err("NO_COGNET_LOADED")
-            if (cognet.mode.kind !== "continuous") {
-                throw err("SCHEDULER_MODE_MISMATCH", { detail: "wake() drives continuous cognets; an invocation cognet wakes on a stimulus via stream()" })
+            if (cognet.mode.kind === "invocation") {
+                throw err("SCHEDULER_MODE_MISMATCH", { detail: "wake() drives continuous and reactive cognets; an invocation cognet wakes on a stimulus via stream()" })
             }
             return continuous.wake()
         },
@@ -323,12 +363,12 @@ export function Scheduler(opts: SchedulerOpts) {
         /**
          * A request: the message in, the answer streamed back, ended when the
          * answer is over. An invocation mind wakes for it, and the wake ending
-         * ends it; a continuous mind keeps its own clock, and the request ends
+         * ends it; any other mind goes on by itself, and the request ends
          * when the mind has settled the message — see Ask.
          */
         stream(input: InvokeInput = {}) {
             if (!cognet) throw err("NO_COGNET_LOADED")
-            if (cognet.mode.kind === "continuous") return ask.stream(input)
+            if (cognet.mode.kind !== "invocation") return ask.stream(input)
             return invocation.stream(input)
         },
 

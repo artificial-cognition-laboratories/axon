@@ -54,7 +54,7 @@ export function Turns(opts: TurnsOpts) {
                 model: of.model,
                 durationMs: durationMs,
                 ...(of.firstAt !== null ? { firstTokenMs: of.firstAt - of.began } : {}),
-                ...(usage ? { tokens: { in: usage.input, out: usage.output, total: usage.input + usage.output }, context: { held: usage.held, window: usage.window } } : {}),
+                ...(usage ? { tokens: { in: usage.input, out: usage.output, total: usage.input + usage.output }, ...(usage.window !== undefined ? { context: { held: usage.held, window: usage.window } } : {}) } : {}),
             },
             durationMs: durationMs,
         }, { spanId: of.spanId }))

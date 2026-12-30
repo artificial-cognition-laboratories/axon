@@ -703,8 +703,10 @@ export type KernelAbi<Requirements extends EngineRequirements = EngineRequiremen
      * overlap that continuous mode exists to allow, turning `await tick()`
      * into skip-on-overlap by the back door.
      *
-     * Continuous cognets only. An invocation cognet is woken by a stimulus
-     * arriving, and waking itself would be a second, contradictory trigger.
+     * Not for an invocation cognet, which is woken by a stimulus arriving:
+     * waking itself would be a second, contradictory trigger. A reactive one
+     * is woken by the kernel for what arrives, and its host calls this for
+     * what its own work brings back.
      *
      * Named `wake`, not `tick`, because that is what it does: it invokes the
      * loop. A tick is one ITERATION inside a wake — the counter `phase()`

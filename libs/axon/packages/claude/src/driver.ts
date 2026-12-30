@@ -1,9 +1,11 @@
 import { createSdkMcpServer, query, tool, type HookCallback, type Options, type Query } from "@anthropic-ai/claude-agent-sdk"
 import { z } from "zod"
 import type { AxonConverseDriver, ConverseAnswer, ConverseBrief, ConverseConversation, ConverseHost, ConverseSink } from "@arcforge/types"
+import { caughtUp } from "@arcforge/air"
 import type { InstalledT } from "./installed"
 import { Outbox } from "./outbox"
 import { Told } from "./told"
+import { worded } from "./worded"
 
 /** The server our one tool is offered on, and the name the model knows it by. */
 const SERVER = "axon"
@@ -33,6 +35,8 @@ export function ClaudeDriver(opts: { model: string; installed: InstalledT }): Ax
     return {
         kind: "converse",
         steers: true,
+        sees: true,
+        keeps: "claude",
 
         async open(brief, host, tell) {
             const begun = brief.resume === undefined || brief.before === START ? null : await resumed(brief, host, tell)
@@ -60,6 +64,8 @@ export function ClaudeDriver(opts: { model: string; installed: InstalledT }): Ax
         const outbox = Outbox()
         const answers = new Map<string, (answer: ConverseAnswer) => void>()
         const told = Told({ tell: tell, ours: RUN, outbox: outbox })
+        /** What was said to other models since Claude last had this: told to it with the next message. */
+        let missed = brief.past.missed
         /** Whether we are closing it: its process ending is then no failure. */
         let closing = false
 
@@ -89,8 +95,10 @@ export function ClaudeDriver(opts: { model: string; installed: InstalledT }): Ax
 
             async say(said) {
                 if (told.ended) throw new Error(`this conversation with Claude is over: ${told.ended}`)
+                const content = worded(caughtUp(said, missed))
+                missed = []
                 tell({ kind: "said", ...(said.ref !== undefined ? { ref: said.ref } : {}), ...(told.last !== null ? { mark: told.last } : goesOn ? {} : { mark: START }) })
-                outbox.say(said.text)
+                outbox.say(content)
             },
 
             async answer(answer) {
@@ -125,10 +133,12 @@ export function ClaudeDriver(opts: { model: string; installed: InstalledT }): Ax
             env: opts.installed.env,
             cwd: host.cwd,
             includePartialMessages: true,
-            systemPrompt: { type: "preset", preset: "claude_code", append: brief.instructions },
             // With tools it works as it does for them anywhere, their own instructions included. Without, theirs
-            // are left out too: they may name programs to run, which is what a confined agent is kept from.
-            ...(host.tools ? { settingSources: ["user", "project", "local"] } : { settingSources: [], tools: [] }),
+            // are left out too: they may name programs to run, which is what it is being kept from — and it is
+            // only what the mind says it is, not a programmer whose tools are missing.
+            ...(host.tools
+                ? { systemPrompt: { type: "preset", preset: "claude_code", append: brief.instructions }, settingSources: ["user", "project", "local"] }
+                : { systemPrompt: brief.instructions, settingSources: [], tools: [] }),
             disallowedTools: SCREENS,
             ...(brief.runs ? { mcpServers: { [SERVER]: running(answers, tell) } } : {}),
             hooks: { PreToolUse: [{ hooks: [asking(host)], timeout: DECIDING_SECONDS, onFailure: "block" }] },

@@ -3,6 +3,7 @@ import type { AxonBlueprint, AxonEventMap, AxonSpanName, EngineCapability, Engin
 import { engineRoles, granted } from "./services"
 import { buildProvider, providerPool } from "@arcforge/engines/providers"
 import { Engines, gather, type AxonProvider, type Catalogue, type EnginesT, type LocalRuntime } from "@arcforge/engines/catalogue"
+import { parsePin } from "@arcforge/engines"
 import { Accounts } from "./accounts"
 
 type InferenceOpts = {
@@ -11,8 +12,9 @@ type InferenceOpts = {
     /**
      * Sources the host found installed on this machine — a program that holds
      * its own conversations. In the pool without being declared, after
-     * everything that was, and only for a mind that converses: asking one what
-     * it offers means starting it.
+     * everything that was. Asking one what it offers means starting it, so it
+     * is asked at boot only for a mind that converses, or one given it by name;
+     * for any other it waits until someone wants to choose a model.
      */
     installed?: readonly AxonProvider[]
     /** Machine-local inference, owned by the host/daemon rather than the agent. */
@@ -133,15 +135,15 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
     const account = await accounts.list()
     const pool = [...providerPool(opts.blueprint.profileProviders, opts.blueprint.config.providers, account)]
 
-    const converses = Object.values(requirements).some(requirement => requirement.type === "converse")
     // Found, not asked for — so a run that must reach no network leaves them out, where one declared is refused.
-    const found = converses && process.env.AXON_NO_NETWORK_INFERENCE !== "true" ? opts.installed ?? [] : []
-    for (const one of found) if (!pool.some(declared => declared.provider === one.name)) pool.push({ provider: one.name })
+    const found = process.env.AXON_NO_NETWORK_INFERENCE !== "true" ? opts.installed ?? [] : []
+    const converses = Object.values(requirements).some(requirement => requirement.type === "converse")
+    const named = new Set([opts.blueprint.config.model, ...Object.values(pins)].map(pin => parsePin(pin)?.provider))
+    const wanted = (name: string): boolean => converses || named.has(name)
 
     const providers = new Map<string, AxonProvider>()
 
     for (const declared of pool) {
-        if (declared.provider === "claude" && !converses) continue
         providers.set(declared.provider, buildProvider(declared, {
             cloud: opts.cloud,
             env: opts.blueprint.env,
@@ -149,8 +151,10 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
             ...(opts.installed ? { installed: opts.installed } : {}),
         }))
     }
+    const unasked = found.filter(one => !providers.has(one.name) && !wanted(one.name)).map(one => one.name)
+    for (const one of found) if (!providers.has(one.name)) providers.set(one.name, one)
 
-    const gathered = await gatherTraced([...providers.values()], opts.session)
+    const gathered = await gatherTraced([...providers.values()].filter(one => !unasked.includes(one.name)), opts.session)
     const catalogue = gathered.catalogue
 
     const engines = Engines({
@@ -162,6 +166,7 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
         ...(opts.blueprint.config.model !== undefined ? { model: opts.blueprint.config.model } : {}),
         // What the agent granted its uses by name — not preferences: see resolveEngines.
         granted: pins,
+        unasked: unasked,
     })
 
     // A required role with nothing to fill it stops here, naming what was
@@ -204,7 +209,7 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
 
     return {
         engines: engines,
-        providers: pool.length,
+        providers: providers.size,
         failures: catalogue.failures.length,
         cached: gathered.cached,
     }

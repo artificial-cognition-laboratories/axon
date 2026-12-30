@@ -20,4 +20,4 @@ export type { MockInput, MockHandler, MockReply, MockStep, MockRun, MockTurn, Mo
 
 export { resolveEngines, primaryRole, reject, preference, parsePin, matchesPin } from "./resolver"
 export type { ModelPin } from "./resolver"
-export { EngineFailure, asEngineFault } from "./shared"
+export { Collect, EngineFailure, asEngineFault, failure } from "./shared"

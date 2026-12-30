@@ -1,16 +1,11 @@
 import type { SDKAssistantMessage, SDKMessage, SDKPartialAssistantMessage, SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import type { ConverseSink } from "@arcforge/types"
 import type { OutboxT } from "./outbox"
+import { plainly } from "./plainly"
 import { described } from "./steps"
 
 /** The most of what a step answered that is passed on. Claude has all of it; this is for whoever is watching. */
 const SHOWN = 32_000
-
-/** What went wrong, where the person can do something about it and Claude's own words assume its own screen. */
-const PLAINLY: Readonly<Record<string, string>> = {
-    authentication_failed: "Claude is not signed in on this machine. Run `claude` in a terminal and sign in, then try again.",
-    oauth_org_not_allowed: "The organisation Claude is signed in to does not allow this. Run `claude` in a terminal to sign in to another.",
-}
 
 type ToldOpts = {
     tell: ConverseSink
@@ -52,7 +47,7 @@ export function Told(opts: ToldOpts) {
     function assistant(message: SDKAssistantMessage): void {
         const within = message.parent_tool_use_id
         if (within === null) last = message.uuid
-        if (message.error) failing = PLAINLY[message.error] ?? written(message.message.content)
+        if (message.error) failing = plainly(message.error) ?? written(message.message.content)
         for (const block of message.message.content) {
             if (block.type !== "tool_use") continue
             if (block.name === opts.ours) {

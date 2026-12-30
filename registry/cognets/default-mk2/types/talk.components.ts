@@ -10,7 +10,15 @@
 export interface Message {
     /** What the mind received it as: how it is told apart when it is done with. */
     seq: u32
+    /** Empty for a picture, which comes on its own after the words it was sent with. */
     text: string
+    pictures: Shown[]
+}
+
+/** A picture, as the file it came as: `converse@1`'s `Shown`. */
+interface Shown {
+    mime: string
+    bytes: Uint8Array
 }
 
 /** Who the model is here, on top of what it already is. */
@@ -23,6 +31,7 @@ export interface Utterance {
     /** Our name for it: the model's side gives it back when it takes it in. */
     ref: string
     text: string
+    pictures: Shown[]
     /** The messages it answers for. */
     seqs: u32[]
 }
@@ -49,6 +58,7 @@ interface Cost {
     input: u32
     output: u32
     held: u32
+    /** 0 when nobody says. */
     window: u32
 }
 

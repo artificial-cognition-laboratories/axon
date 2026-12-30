@@ -24,11 +24,42 @@ export type ConverseBrief = {
     before?: string
     /** Whether it may run code in the agent. It asks with a `run` happening and waits for the answer. */
     runs?: boolean
+    /** What was said before, kept by the machine whichever model it was said to. */
+    past: ConversePast
 }
+
+/**
+ * One line of a conversation as the machine keeps it: the same for every
+ * model, so that any of them can go on with what another began.
+ */
+export type ConverseEntry =
+    | { kind: "said"; text: string; pictures?: readonly ConversePicture[] }
+    | { kind: "text"; text: string }
+    | { kind: "run"; step: string; text: string }
+    | { kind: "answer"; step: string; ok: boolean; text: string }
+    /** A tool of the model's own, used by whichever model answered then. */
+    | { kind: "step"; step: string; tool: string; data?: string }
+    | { kind: "result"; step: string; ok: boolean; text: string }
+    | { kind: "ended"; why: "done" | "interrupted" | "failed" }
+    /** All that came before the last `kept` entries, in short. */
+    | { kind: "summary"; text: string; kept: number }
+
+export type ConversePast = {
+    /** The conversation as it stands now: read again at each use, for it grows. What was summed up is there as its summary. */
+    entries(): readonly ConverseEntry[]
+    /** What this model's own store has not seen: said to another model since. Empty for a conversation only it has had. */
+    missed: readonly ConverseEntry[]
+}
+
+/** A picture, as the file it came as, in base64: what is said crosses to the model's side as JSON. */
+export type ConversePicture = { mime: string; data: string }
 
 /** Something said to it. */
 export type ConverseSaid = {
+    /** May be empty when there are pictures. */
     text: string
+    /** What it is shown with the words, in the order they name them. Only for a driver that `sees`. */
+    pictures?: readonly ConversePicture[]
     /** The sayer's own name for it, given back when it is taken in: how it knows which turn answered it. */
     ref?: string
 }
@@ -51,10 +82,12 @@ export type ConverseAnswer = {
  * - `result`   what came of a `step`: `ok`, `text`
  * - `run`      it asks to run `text` in the agent, and waits for the answer to `step`
  * - `usage`    what the turn has cost so far
+ * - `summary`  the conversation was growing too long, and all but its last `kept` entries are now `text`. For
+ *              the machine's record; a mind is not told
  * - `ended`    its turn is over: `why`, and `text` when it failed
  */
 export type ConverseHappened = {
-    kind: "said" | "text" | "thinking" | "step" | "result" | "run" | "usage" | "ended"
+    kind: "said" | "text" | "thinking" | "step" | "result" | "run" | "usage" | "summary" | "ended"
     text?: string
     mark?: string
     /** With `said`: the sayer's name for the message. */
@@ -72,6 +105,8 @@ export type ConverseHappened = {
     data?: string
     ok?: boolean
     usage?: ConverseUsage
+    /** With `summary`: how many of the newest entries it leaves as they are. */
+    kept?: number
     /** "done": it finished. "interrupted": it was stopped. "failed": it could not go on. */
     why?: "done" | "interrupted" | "failed"
 }
@@ -80,9 +115,10 @@ export type ConverseUsage = {
     /** Tokens read, those already cached included. */
     input: number
     output: number
-    /** Tokens its context now holds, and how many it can. */
+    /** Tokens its context now holds. */
     held: number
-    window: number
+    /** How many it can hold — absent when nobody says. */
+    window?: number
 }
 
 /** Which model answers a conversation: its source, and its name there. */
@@ -135,7 +171,17 @@ export type AxonConverseDriver = {
     readonly kind: "converse"
     /** Whether something said mid-turn reaches the turn it is in, rather than waiting for the next. */
     readonly steers: boolean
-    /** Open a conversation. What goes wrong once it is open is told through `tell`, as an `ended` that failed. */
+    /** Whether it can be shown pictures. */
+    readonly sees: boolean
+    /**
+     * Whose store its conversations are kept in — one name for every model
+     * that can go on with the same ones. Null: it keeps none, and is given
+     * the whole of the past each time.
+     */
+    readonly keeps: string | null
+    /**
+     * Open a conversation. `said` is told within `say`, before it returns
+     * control: it is how the machine knows which message a mark names. What goes wrong once it is open is told through `tell`, as an `ended` that failed. */
     open(brief: ConverseBrief, host: ConverseHost, tell: ConverseSink): Promise<ConverseConversation>
 }
 

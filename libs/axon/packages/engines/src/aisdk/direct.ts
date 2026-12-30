@@ -85,6 +85,7 @@ export function DirectProvider(opts: DirectOpts): AxonProvider {
         cloud: opts.cloud,
         driver: model => {
             const driver = {
+                calls: true,
                 ...(opts.effort !== undefined ? { effort: opts.effort } : {}),
                 async *stream(req) {
                     const driver = AiSdk({

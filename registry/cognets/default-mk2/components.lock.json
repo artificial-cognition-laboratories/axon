@@ -9,6 +9,10 @@
       "text": {
         "number": 2,
         "signature": "string|false|false|"
+      },
+      "pictures": {
+        "number": 3,
+        "signature": "repeated Shown|false|false|"
       }
     },
     "component/brief": {
@@ -29,6 +33,10 @@
       "seqs": {
         "number": 3,
         "signature": "repeated uint32|false|false|"
+      },
+      "pictures": {
+        "number": 4,
+        "signature": "repeated Shown|false|false|"
       }
     },
     "component/waiting": {
@@ -304,6 +312,16 @@
       "reply": {
         "number": 11,
         "signature": "Reply|false|false|"
+      }
+    },
+    "talk.ts-components.proto/Shown": {
+      "mime": {
+        "number": 1,
+        "signature": "string|false|false|"
+      },
+      "bytes": {
+        "number": 2,
+        "signature": "bytes|false|false|"
       }
     }
   }

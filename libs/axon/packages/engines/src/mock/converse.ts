@@ -44,11 +44,15 @@ export function MockConverse(): AxonConverseDriver {
     return {
         kind: "converse",
         steers: true,
+        sees: true,
+        keeps: "mock-converse",
         async open(brief, host, tell) {
             const resumed = brief.resume !== undefined && past.has(brief.resume)
             const id = resumed && brief.before === undefined ? brief.resume! : crypto.randomUUID()
             const history = resumed ? [...past.get(brief.resume!)!] : []
             if (resumed && brief.before !== undefined) history.length = Number(brief.before)
+            // Said to another model since: it is told, as the real ones are.
+            for (const entry of brief.past.missed) if (entry.kind === "said" || entry.kind === "summary") history.push(entry.text)
             past.set(id, history)
             let turn: Turn | null = null
 
@@ -102,9 +106,11 @@ export function MockConverse(): AxonConverseDriver {
                 resumed: resumed,
                 async say(said) {
                     tell({ kind: "said", mark: String(history.length), ...(said.ref !== undefined ? { ref: said.ref } : {}) })
-                    history.push(said.text)
-                    if (turn) turn.added.push(said.text)
-                    else void go(said)
+                    const seen = (said.pictures ?? []).map(({ mime, data }) => `saw ${mime} of ${Buffer.from(data, "base64").byteLength}`)
+                    const whole = [...seen, said.text].filter(part => part !== "").join("\n")
+                    history.push(whole)
+                    if (turn) turn.added.push(whole)
+                    else void go({ ...said, text: whole })
                 },
                 async answer(answer) {
                     turn?.answers.get(answer.step)?.(answer)

@@ -23,6 +23,8 @@ export type ScheduleOpts = {
     hz?: number
     /** Where `thread: "worker"` systems run. Absent: on the main thread, in order. */
     threads?: ScheduleThreads
+    /** Another tick has something to do: a run beside the ticks has ended, or one failed part way. For a mind no clock will tick again. */
+    stir?(): void
     /** Each run's services. Absent: a mind with no uses, whose runs reach none. */
     services?: ScheduleServices
     /** The uses cognet.config.ts declares — what a system's `uses` is checked against. */
@@ -90,7 +92,7 @@ export function Schedule(opts: ScheduleOpts) {
     // for them.
     const input = Inbox({ readers: opts.systems.filter(entry => access.reads(entry, stimuli)).map(entry => entry.name) })
     const cursors = Cursors({ ecs: ecs, systems: opts.systems })
-    const later = Later({ ecs: ecs, emit: emit, trace: trace })
+    const later = Later({ ecs: ecs, emit: emit, trace: trace, settled: () => opts.stir?.() })
     /** What each system took from the inbox and has not yet finished with — its run, or what that run started, still going. */
     const holding = new Map<string, readonly AxonStimulusEntry[]>()
     /** Whether the mind itself says when a stimulus is done with — see `holds`. */
@@ -356,11 +358,20 @@ export function Schedule(opts: ScheduleOpts) {
         return false
     }
 
+    /** What lands in a tick, and then its systems. One that fails leaves some unrun, and what landed unread: the next tick has them. */
+    async function work(at: Tick, { order, waits }: NonNullable<typeof plan>): Promise<{ overran: Array<{ system: string; ms: number }>; waited: Map<string, number> }> {
+        try {
+            return { overran: await later.land(ticked, at.lands), waited: await flow(at, order, waits) }
+        } catch (cause) {
+            opts.stir?.()
+            throw cause
+        }
+    }
+
     async function tick(at: Tick, note: (fields: Omit<CognetTickComplete, "tick">) => void): Promise<void> {
         plan ??= prepare()
         ticked += 1
-        const overran = await later.land(ticked, at.lands)
-        const waited = await flow(at, plan.order, plan.waits)
+        const { overran, waited } = await work(at, plan)
         cursors.trim(spent)
         input.trim()
         release()

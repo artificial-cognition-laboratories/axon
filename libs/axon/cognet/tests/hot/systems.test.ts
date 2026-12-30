@@ -193,7 +193,7 @@ describe("a continuous mind's clock", () => {
 })
 
 describe("CognetHost with async systems", () => {
-    function thinker(mode: { kind: "invocation" } | { kind: "continuous"; hz: number }) {
+    function thinker(mode: { kind: "invocation" } | { kind: "continuous"; hz: number } | { kind: "reactive" }, says = 42) {
         const heard: Array<number | undefined> = []
         let release!: () => void
         const slow = new Promise<void>(resolve => { release = resolve })
@@ -205,7 +205,7 @@ describe("CognetHost with async systems", () => {
                     file: "think.system.ts",
                     module: { default: defineSystem({ once: true, writes: [answer], async run() {
                         await slow
-                        ;(globalThis as unknown as { ecs: { component: { set(e: string, c: unknown, v: number): void } } }).ecs.component.set("self", answer, 42)
+                        ;(globalThis as unknown as { ecs: { component: { set(e: string, c: unknown, v: number): void } } }).ecs.component.set("self", answer, says)
                     } }) },
                 },
                 {
@@ -246,6 +246,30 @@ describe("CognetHost with async systems", () => {
         release()
         await woken
         expect(returned).toBe(true)
+        await host.unload?.()
+    })
+
+    it("a reactive mind asks for a wake when its work ends, and for none while there is nothing to do", async () => {
+        let asked = 0
+        let host: ReturnType<typeof thinker>["host"]
+        // The kernel's part: every wake asked for is given, as its own.
+        const abi = { emit: () => {}, wake: async () => { asked++; void host.wake(wake()); return asked } } as unknown as KernelAbi
+        const made = thinker({ kind: "reactive" }, 43)
+        host = made.host
+        await host.load(abi)
+        // Interrupted while its work goes on: what it was doing still lands.
+        const interrupted = new AbortController()
+        const woken = host.wake({ stimuli: [], signal: interrupted.signal })
+        await new Promise(resolve => setTimeout(resolve, 40))
+        expect(asked).toBe(0)
+
+        interrupted.abort()
+        made.release()
+        await woken
+        await new Promise(resolve => setTimeout(resolve, 40))
+        // The tests share one world, so the first tick may read an earlier test's answer; the second reads this one's.
+        expect([made.heard.length, made.heard.at(-1)]).toEqual([2, 43])
+        expect(asked).toBe(1)
         await host.unload?.()
     })
 })

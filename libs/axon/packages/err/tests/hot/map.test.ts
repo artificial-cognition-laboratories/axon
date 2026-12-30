@@ -74,6 +74,7 @@ describe("the provider namespace", () => {
             "ENGINE_RATE_LIMITED",
             "ENGINE_REQUEST_REJECTED",
             "ENGINE_UNREACHABLE",
+            "MODEL_SEES_NOTHING",
             "MODEL_TURN_FAILED",
         ])
     })

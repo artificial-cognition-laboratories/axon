@@ -1,8 +1,8 @@
 import { err } from "@arcforge/err"
-import type { AxonBlueprint, AxonDriver, CognetUse, ConverseHost, ConverseServing, EngineType, ProviderDefinition, RemoteEngines, ResolvedEngineFacts, ServiceGrants, ServiceProvider, ServiceRequirement } from "@arcforge/types"
+import type { AxonBlueprint, AxonDriver, CognetUse, EngineType, ProviderDefinition, RemoteEngines, ResolvedEngineFacts, ServiceGrants, ServiceProvider, ServiceRequirement } from "@arcforge/types"
 import type { EnginesT } from "@arcforge/engines/catalogue"
-import { Conversations, conversing, type OversightT } from "./converse"
-import { granted, STANDARD, type Granted } from "./services"
+import { Held, type OversightT } from "./converse"
+import { facts as factsOf, granted, STANDARD, type Granted } from "./services"
 
 type GrantsOpts = {
     blueprint: AxonBlueprint
@@ -114,17 +114,10 @@ export async function Grants(opts: GrantsOpts): Promise<ServiceGrants> {
         if (!opts.engines?.has(name)) return null
         const engines = opts.engines
         const { driver, binding } = engines.get(name)
-        const facts: ResolvedEngineFacts = {
-            type: binding.requirement.type,
-            ...(binding.capability.context !== undefined ? { context: binding.capability.context } : {}),
-            modalities: { in: [...binding.capability.in], out: [...binding.capability.out] },
-            slots: binding.slots,
-            ...(binding.capability.steers !== undefined ? { steers: binding.capability.steers } : {}),
-        }
-        const held = driver.kind === "converse"
-            ? Conversations({ driver: () => conversing(engines.get(name).driver, name), host: opts.oversight?.host ?? NOBODY, watch: () => opts.oversight?.watch(() => serving(engines.get(name).binding)) ?? (() => {}), lost: id => opts.oversight?.lost(id) })
+        const serving = binding.requirement.type === "converse"
+            ? Held({ engines: engines, role: name, blueprint: opts.blueprint, ...(opts.oversight ? { oversight: opts.oversight } : {}) })
             : driver
-        return bound(adapter.provider(held, `${binding.capability.provider}:${binding.capability.id}`, asked(use, facts)))
+        return bound(adapter.provider(serving, `${binding.capability.provider}:${binding.capability.id}`, asked(use, factsOf(binding))))
     }
 
     function bound(provider: ServiceProvider): ServiceProvider {
@@ -152,14 +145,6 @@ const DRIVEN = {
 function driven(type: EngineType, role: string): keyof typeof DRIVEN {
     if (type === "generate" || type === "transform") return type
     throw err("SERVICE_FAILED", { detail: `${role} was bound to a ${type} engine, which cannot be driven from a confined agent` })
-}
-
-/** Nobody to answer for what a model does: it may talk, and take no step. */
-const NOBODY: ConverseHost = {
-    cwd: process.cwd(),
-    tools: false,
-    effort: () => null,
-    allow: async () => ({ allow: false, reason: "Nothing here can decide whether this is allowed." }),
 }
 
 /** Every provider the agent wrote, loaded and checked: each a module whose default export says what it implements. */
@@ -262,9 +247,4 @@ function limited(provider: ServiceProvider, name: string, limit: NonNullable<Exc
         },
         release: handle => provider.release(handle),
     }
-}
-
-/** What fills a role, named as a record names it. */
-function serving({ capability }: { capability: { provider: string; id: string } }): ConverseServing {
-    return { provider: capability.provider, model: capability.id }
 }

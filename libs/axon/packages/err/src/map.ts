@@ -1226,6 +1226,14 @@ export const errorMap = {
         severity: "degraded",
         expected: true,
     },
+    MODEL_SEES_NOTHING: {
+        code: "AX-PROVIDER-008",
+        title: "This Model Cannot See Pictures",
+        description: "A message with a picture was sent to a model that only reads words, so none of it was said. Choose a model that can see and send it again, or send it without the picture.",
+        source: "provider",
+        severity: "degraded",
+        expected: true,
+    },
     CONVERSATION_LOST: {
         code: "AX-SERVICE-008",
         title: "Earlier Conversation Lost",

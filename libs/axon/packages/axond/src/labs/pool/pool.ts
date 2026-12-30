@@ -262,6 +262,7 @@ export function Pool(opts: PoolOpts) {
         async lease(input: LeaseInput): Promise<Embodiment> {
             // A pool's bodies are all one kind: a request for a particular one is a mistake to say, not to ignore.
             if (input.body !== undefined) throw err("WORLD_BODY_UNKNOWN", { detail: `this lab's bodies are all one kind; there is no body ${input.body} to choose` })
+            if (input.fit !== undefined) throw err("WORLD_REFUSED", { detail: "this lab's bodies have one fit, everything they sense; there is none to choose" })
             if (input.scenario) throw err("WORLD_REFUSED", { detail: "a scenario is a run, not a lease — it is started through the lab's runs, which place the agent themselves" })
             // The address names where to be: that world is served if it is not
             // already. Naming none means the one running, and none running is

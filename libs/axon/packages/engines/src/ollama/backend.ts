@@ -34,6 +34,23 @@ export function OllamaBackend(opts: OllamaBackendOpts) {
     }
 }
 
+/** A message as Ollama takes one: its words, and its pictures beside them as bare base64. */
+function worded(message: AxonEngineRequest["messages"][number]): { role: string; content: string; images?: string[] } {
+    if (typeof message.content === "string") return { role: message.role, content: message.content }
+    const images = message.content.flatMap(part => part.type === "image" ? [base64(part.ref.uri)] : [])
+    return {
+        role: message.role,
+        content: message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n"),
+        ...(images.length > 0 ? { images: images } : {}),
+    }
+}
+
+function base64(uri: string): string {
+    const whole = uri.match(/^data:[^,]*;base64,(.*)$/s)
+    if (!whole) throw failure({ code: "INVALID_REQUEST", message: `Ollama: a picture has to be sent whole, and this one is at ${uri.slice(0, 80)}`, retryable: false, provider: "ollama" })
+    return whole[1]!
+}
+
 async function fetchChat(req: AxonEngineRequest, opts: OllamaBackendOpts): Promise<Response> {
     let response: Response
     try {
@@ -42,7 +59,7 @@ async function fetchChat(req: AxonEngineRequest, opts: OllamaBackendOpts): Promi
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 model: opts.model,
-                messages: req.messages,
+                messages: req.messages.map(worded),
                 stream: true,
                 ...(req.maxTokens !== undefined || req.temperature !== undefined
                     ? {

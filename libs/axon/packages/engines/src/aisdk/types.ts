@@ -7,10 +7,10 @@
  * the SDK's agent/tool loop: Cognos owns those concerns.
  *
  * A real provider's model satisfies this structurally, so `anthropic("...")`
- * is assignable with no cast. What is NOT here is deliberate: no tools, no
- * tool-call parts, no `doGenerate`. A driver is a dumb token pipe and Cognos
- * owns the loop, so the tool surface of the spec is not something this
- * package should be able to reach even by accident.
+ * is assignable with no cast. What is NOT here is deliberate: no
+ * `doGenerate`, no provider-run tools, no tool loop. A driver carries what a
+ * model asks to have called and what came of it; whoever sent the request
+ * decides, and does the calling.
  *
  * ── Version ──────────────────────────────────────────────────────────────
  *
@@ -36,22 +36,28 @@ export type SdkCallOptions = {
     abortSignal?: AbortSignal
     /** Reasoning effort, when the model exposes one. Ignored by models that do not. */
     reasoning?: "provider-default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh"
+    tools?: Array<{ type: "function"; name: string; description?: string; inputSchema: object }>
+    toolChoice?: { type: "auto" }
 }
 
-/**
- * Only the three roles Axon renders.
- *
- * `tool` is absent by construction: the kernel executes scripts and appends
- * their results to the session as ordinary text, so a tool ROLE never reaches
- * a driver. Spelling it here would invite one.
- */
+/** What a provider wants given back with something it wrote — a signature over its reasoning, say. Never read here. */
+type SdkProviderData = Record<string, Record<string, unknown>>
+
+/** A reply's own parts, in the order it wrote them. What is sent back so it can go on from its own calls. */
+export type SdkReplyPart =
+    | { type: "text"; text: string; providerOptions?: SdkProviderData }
+    | { type: "reasoning"; text: string; providerOptions?: SdkProviderData }
+    | { type: "tool-call"; toolCallId: string; toolName: string; input: unknown; providerOptions?: SdkProviderData }
+
+/** The roles Axon renders. `tool` only ever answers calls this package reported. */
 export type SdkMessage =
     | { role: "system"; content: string }
     | { role: "user"; content: Array<
         | { type: "text"; text: string }
         | { type: "file"; data: { type: "url"; url: URL } | { type: "data"; data: Uint8Array | string }; mediaType: string }
     > }
-    | { role: "assistant"; content: Array<{ type: "text"; text: string }> }
+    | { role: "assistant"; content: SdkReplyPart[] }
+    | { role: "tool"; content: Array<{ type: "tool-result"; toolCallId: string; toolName: string; output: { type: "text" | "error-text"; value: string } }> }
 
 export type SdkStreamResult = {
     stream: ReadableStream<SdkStreamPart>
@@ -68,8 +74,9 @@ export type SdkStreamResult = {
  * nothing it uses.
  */
 export type SdkStreamPart =
-    | { type: "text-delta"; id: string; delta: string }
-    | { type: "reasoning-delta"; id: string; delta: string }
+    | { type: "text-delta"; id: string; delta: string; providerMetadata?: SdkProviderData }
+    | { type: "reasoning-delta"; id: string; delta: string; providerMetadata?: SdkProviderData }
+    | { type: "tool-call"; toolCallId: string; toolName: string; input: string; providerMetadata?: SdkProviderData }
     | { type: "response-metadata"; id?: string; modelId?: string }
     | { type: "finish"; finishReason: SdkFinishReason; usage: SdkUsage }
     | { type: "error"; error: unknown }
@@ -93,9 +100,9 @@ export type SdkStreamPart =
 export type SdkIgnoredPart =
     | { type: "stream-start"; warnings?: unknown[] }
     | { type: "text-start"; id: string }
-    | { type: "text-end"; id: string }
-    | { type: "reasoning-start"; id: string }
-    | { type: "reasoning-end"; id: string }
+    | { type: "text-end"; id: string; providerMetadata?: SdkProviderData }
+    | { type: "reasoning-start"; id: string; providerMetadata?: SdkProviderData }
+    | { type: "reasoning-end"; id: string; providerMetadata?: SdkProviderData }
     | { type: "raw"; rawValue: unknown }
 
 export type SdkFinishReason = {

@@ -17,11 +17,11 @@ export default defineSystem({
 
     async run({ since, services, signal }) {
         let id = ecs.get("talk", "conversation")?.id ?? ""
-        for (const { value: { ref, text, seqs } } of since("utterance")) {
+        for (const { value: { ref, text, pictures, seqs } } of since("utterance")) {
             const told = { ref: ref, seqs: seqs, id: id, opened: false, outcome: "said" }
             try {
                 if (id === "") Object.assign(told, await opened(services.main, ecs.get("talk", "brief")!.instructions))
-                await services.main.say(told.id, { text: text, ref: ref })
+                await services.main.say(told.id, { text: text, pictures: pictures, ref: ref })
                 id = told.id
             } catch {
                 // The next one opens it again: going on with a conversation that is still open costs nothing.

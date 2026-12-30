@@ -318,6 +318,9 @@ export type EngineCapability = {
     /** Converse only: whether something said mid-turn reaches the turn it is in. */
     steers?: boolean
 
+    /** A stand-in for a model, for tests and trying things out: it never holds a conversation unless it was asked for by name. */
+    standin?: boolean
+
     /** Context window in tokens. Absent when the source does not report one. */
     context?: number
 
