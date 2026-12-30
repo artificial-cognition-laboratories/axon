@@ -39,7 +39,7 @@ import { Platform } from "@arcforge/platform/platform"
 
 const repoRoot = join(import.meta.dir, "../../../../")
 /** The fixture's home — source in `src/`, the built tarball beside it. */
-const here = join(repoRoot, "libs/cloud/tests/fixtures/agent-bundle")
+const here = join(repoRoot, "libs/cloud/tests/full/fixtures/agent-bundle")
 
 const dir = await mkdtemp(join(tmpdir(), "axon-fixture-rebuild-"))
 try {

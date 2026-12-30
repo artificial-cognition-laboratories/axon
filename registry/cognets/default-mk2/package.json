@@ -1,6 +1,6 @@
 {
   "name": "@axon/default-mk2",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The mind an agent runs unless it names another: any model, talked with, that runs code to act.",
   "type": "module",
   "private": false,
