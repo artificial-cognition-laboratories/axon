@@ -578,9 +578,9 @@ export type LinkedRuntime = {
     kind: "linked"
     /** This agent's session id — the same accessor the process variant exposes. */
     sessionId: string
-    link: SupervisorToAgent & { close(): void }
+    link: Pick<SupervisorToAgent, "request" | "ingest" | "interrupt" | "run" | "prompts" | "serve">
     /** The supervisor-held log. Read directly; written only by the agent's commits. */
-    session: AxonSessionT
+    session: Pick<AxonSessionT, "id" | "log" | "kernelLog" | "kernelFloor" | "entries" | "commit">
     /**
      * Where surfaces watch this agent.
      *

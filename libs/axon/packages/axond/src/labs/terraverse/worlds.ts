@@ -1,6 +1,6 @@
 import { err } from "@arcforge/err"
 import type { ProcessesT } from "../processes"
-import type { RunningWorld, WorldInfo } from "../types"
+import type { OpenWorld, RunningWorld, WorldInfo } from "../types"
 import { Bodies, type BodiesT } from "./bodies"
 import { addressPort, Served, type ServedT } from "./served"
 import type { ServersT } from "./servers"
@@ -12,15 +12,22 @@ export type WorldsOpts = {
     processes: ProcessesT
     /** Something a person should know, said against the world it happened in. */
     notice: (world: string, text: string) => void
+    /** A world is gone: stopped from here, or ended on its own. */
+    ended: (world: string) => void
 }
 
+/** How long a world started for whoever is going in stays up with nobody in it. */
+const EMPTY_S = 5 * 60
 /** How often each running world is swept: dead agents' bodies taken back, who wears what read again. */
 const SWEEP_MS = 2_000
+
+/** How long a world stays up: until it's stopped, or until nobody has been in it for a while. */
+export type Until = "stopped" | "empty"
 
 /** One world of the lab, running: what serves it, where it came from, and the bodies in it. */
 type Running = {
     served: ServedT
-    /** Its folder, in the player's profile; empty for an attached world, whose folder is the game's. */
+    /** Its folder, in the player's profile; empty for an attached world terra doesn't list. */
     path: string
     /** Running before the lab came to it: stopping lets it go. */
     attached: boolean
@@ -44,14 +51,17 @@ export function Worlds(opts: WorldsOpts) {
     const starting = new Map<string, Promise<RunningWorld>>()
     let reaped = false
 
-    /** Every server the lab has, whether running or not. */
-    function all(): Promise<WorldInfo[]> {
-        return opts.servers.list()
+    /** Every world the lab has, running or not, and the ones open on this machine that it doesn't speak for. */
+    async function all(): Promise<{ worlds: WorldInfo[]; open: OpenWorld[] }> {
+        const { worlds, open } = await opts.servers.read()
+        const ours = new Set([...running.values()].map(world => world.served.port))
+        return { worlds: worlds, open: (open ?? []).filter(world => !ours.has(addressPort(world.address))) }
     }
 
     function describe(name: string, world: Running): RunningWorld {
         return {
             name: name,
+            title: world.served.ready.world,
             path: world.path,
             state: "running",
             host: "127.0.0.1",
@@ -67,25 +77,33 @@ export function Worlds(opts: WorldsOpts) {
         }
     }
 
-    async function serve(name: string): Promise<RunningWorld> {
+    async function serve(name: string, until: Until): Promise<RunningWorld> {
         if (!reaped) {
             const killed = opts.processes.reap()
             if (killed.length > 0) opts.notice(name, `reaped worlds an earlier daemon left behind: ${killed.join(", ")}`)
             reaped = true
         }
-        const found = (await all()).find(world => world.name === name)
+        const { worlds, open } = await opts.servers.read()
+        const found = worlds.find(world => world.name === name)
         if (!found) throw err("WORLD_NOT_FOUND", { detail: `there's no world ${name} in the player's Play list — \`terra worlds\` lists them` })
+        // Open already, in the game or from a terminal: gone into there, since a world is only ever open once.
+        const elsewhere = open?.find(world => world.path === found.path)
+        if (elsewhere) return attach(elsewhere.address)
         const served = await Served({
             processes: opts.processes,
             terra: opts.terra.path(),
             name: name,
-            how: { world: name },
+            // A terra that doesn't say what's open is from before it could close one: that world stays up.
+            how: { world: name, ...(until === "empty" && open ? { closeWhenEmpty: EMPTY_S } : {}) },
             heard: said => opts.notice(name, said.text),
         })
         return keep(name, served, { path: found.path, attached: false })
     }
 
-    /** A world already running here, by its address: spoken for under the name it says it has. */
+    /**
+     * A world already running here, by its address: spoken for under its name in the Play list, so
+     * it's the same world however it was asked for, or the name it says it has when it isn't there.
+     */
     async function attach(address: string): Promise<RunningWorld> {
         const served = await Served({
             processes: opts.processes,
@@ -94,17 +112,20 @@ export function Worlds(opts: WorldsOpts) {
             how: { address: address },
             heard: said => opts.notice(address, said.text),
         })
-        const name = served.ready.world
+        const { worlds, open } = await opts.servers.read().catch(async (cause: unknown) => { await served.close(); throw cause })
+        const path = open?.find(world => addressPort(world.address) === served.port)?.path
+        const listed = worlds.find(world => world.path === path)
+        const name = listed?.name ?? served.ready.world
         if (running.has(name)) {
             await served.close()
             throw err("WORLD_ALREADY_RUNNING", { detail: `the lab already has a world called ${name}; the one at ${address} can't be attached beside it` })
         }
-        return keep(name, served, { path: "", attached: true })
+        return keep(name, served, { path: listed?.path ?? "", attached: true })
     }
 
     /** A world now running, kept: its bodies, and the sweep that tends them. */
     function keep(name: string, served: ServedT, how: { path: string; attached: boolean }): RunningWorld {
-        const bodies = Bodies({ world: served, notice: text => opts.notice(name, text) })
+        const bodies = Bodies({ world: served, name: name, notice: text => opts.notice(name, text) })
         const sweeping = setInterval(() => {
             bodies.sweep().catch(cause => opts.notice(name, `sweeping ${name}: ${cause instanceof Error ? cause.message : String(cause)}`))
             if (served.ended && running.get(name)?.served === served) {
@@ -124,11 +145,12 @@ export function Worlds(opts: WorldsOpts) {
         running.delete(name)
         clearInterval(world.sweeping)
         world.bodies.clear(`${name} stopped`)
+        opts.ended(name)
         await world.served.close()
     }
 
     return {
-        list: all,
+        all: all,
 
         /** The worlds running now, and the ones still starting, as a person sees them. */
         state(): RunningWorld[] {
@@ -142,14 +164,14 @@ export function Worlds(opts: WorldsOpts) {
         /**
          * `name` served, beside whatever else is. Already running: that one,
          * untouched. Already starting: the same start, awaited — two agents
-         * naming one world boot it once.
+         * naming one world boot it once. `until`: whether it closes once everyone has left it.
          */
-        async start(name: string): Promise<RunningWorld> {
+        async start(name: string, until: Until): Promise<RunningWorld> {
             const held = running.get(name)
             if (held) return describe(name, held)
             const pending = starting.get(name)
             if (pending) return await pending
-            const begun = serve(name).finally(() => starting.delete(name))
+            const begun = serve(name, until).finally(() => starting.delete(name))
             starting.set(name, begun)
             return await begun
         },

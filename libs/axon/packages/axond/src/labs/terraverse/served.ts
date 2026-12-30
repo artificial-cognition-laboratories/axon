@@ -12,10 +12,11 @@ export type ServedOpts = {
     name: string
     /**
      * Which world. `world`: one of the player's Play list (`terra worlds`), served here as
-     * `terra serve --world`. `address`: one already running on this machine (a world the game
+     * `terra serve --world`, stopping by itself once nobody has been in it for `closeWhenEmpty`
+     * seconds, when that's given. `address`: one already running on this machine (a world the game
      * opened), spoken for by `terra attach` and never stopped from here.
      */
-    how: { world: string } | { address: string }
+    how: { world: string; closeWhenEmpty?: number } | { address: string }
 }
 
 /** How long a server has to prepare its mods, make its universe and take players. A first start compiles its mods. */
@@ -44,7 +45,7 @@ export async function Served(opts: ServedOpts & { heard: (said: Said) => void })
     // the port players join on: one the machine has free now, or the attached world's own
     const port = "world" in opts.how ? await freePort() : addressPort(opts.how.address)
     const cmd = "world" in opts.how
-        ? [opts.terra, "serve", "--world", opts.how.world, "--world-contract", "--port", String(port)]
+        ? [opts.terra, "serve", "--world", opts.how.world, "--world-contract", "--port", String(port), ...(opts.how.closeWhenEmpty === undefined ? [] : ["--close-when-empty", String(opts.how.closeWhenEmpty)])]
         : [opts.terra, "attach", opts.how.address, "--world-contract"]
     const proc = opts.processes.spawn({
         label: `terraverse:${opts.name}`,
@@ -120,7 +121,9 @@ export async function Served(opts: ServedOpts & { heard: (said: Said) => void })
     })
     void read(proc.stderr, keep)
     void proc.exited.then(code => {
-        ended = `the world exited ${code}${lines.length ? ` — last said: ${lines[lines.length - 1]}` : ""}`
+        // What went wrong is said before all that's written about a crash.
+        const why = lines.find(line => line.includes("ERROR[")) ?? lines.at(-1)
+        ended = `the world exited ${code}${why ? `: ${why.replace(/^.*?ERROR\[[^\]]*\]: /, "")}` : ""}`
         const gone = err("WORLD_REFUSED", { detail: ended })
         unready(gone)
         for (const waiting of asked.values()) waiting.reject(gone)
@@ -156,8 +159,6 @@ export async function Served(opts: ServedOpts & { heard: (said: Said) => void })
     }
 
     return {
-        /** A served world's Play list name; an attached one's, as it says it (the address was only its name until then). */
-        name: "world" in opts.how ? opts.how.world : said.world,
         pid: proc.pid,
         startedAt: startedAt,
         ready: said,

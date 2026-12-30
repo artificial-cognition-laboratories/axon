@@ -9,8 +9,8 @@ type ConversationsOpts = {
     host: ConverseHost
     /** Where their transcripts are kept. */
     folder: string
-    /** Watch one conversation: what this returns is told of everything that happens in it, before the mind is — how it comes to be recorded. */
-    watch(): (happened: ConverseHappened) => void
+    /** Watch one conversation, opened with this: what is returned is told of everything that happens in it, before the mind is, and with a `said` what was said — how it comes to be recorded. */
+    watch(brief: ConverseBrief): (happened: ConverseHappened, said?: ConverseSaid) => void
     /** A conversation that was to be gone on with is no more, and a new one was begun. */
     lost(id: string): void
 }
@@ -48,7 +48,6 @@ export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(
     }
 
     async function started(driver: AxonConverseDriver, asked: Asked, transcript: TranscriptT, heard: HeardT, seat: { resume: string; before?: string; missed?: readonly ConverseEntry[] } | null): Promise<Open> {
-        const watch = opts.watch()
         const effort = opts.host.effort()
         const missed = seat ? seat.missed ?? [] : [...transcript.standing]
         const brief: ConverseBrief = {
@@ -57,12 +56,14 @@ export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(
             ...(seat ? { resume: seat.resume, ...(seat.before !== undefined ? { before: seat.before } : {}) } : {}),
             past: { entries: () => transcript.standing, missed: missed },
         }
+        const watch = opts.watch(brief)
         let one: Open | null = null
         const conversation = await driver.open(brief, opts.host, happened => {
             if (one && happened.kind === "ended") one.turning = false
+            const said = happened.kind === "said" && happened.within === undefined ? one?.saying ?? undefined : undefined
             const told = one ? recorded(one, happened) : happened
             if (!told) return
-            watch(told)
+            watch(told, said)
             const { fault: _, ...mind } = told
             heard.add(mind)
         })

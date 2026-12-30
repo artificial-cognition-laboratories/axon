@@ -7,6 +7,8 @@ import type { ServedT } from "./served"
 export type BodiesOpts = {
     /** The one world these bodies are in. Made with it, and gone with it. */
     world: ServedT
+    /** What the lab calls that world. */
+    name: string
     /** Something a person should know: a body released, a lease swept. */
     notice: (text: string) => void
 }
@@ -66,7 +68,7 @@ export function Bodies(opts: BodiesOpts) {
     function info(placement: Placement): BodyInfo {
         return {
             id: placement.name,
-            world: opts.world.name,
+            world: opts.name,
             state: worn.has(placement.name) ? "embodied" : "ready",
             model: placement.model,
             bridge: placement.bridge,
@@ -107,13 +109,13 @@ export function Bodies(opts: BodiesOpts) {
             // a player's name: 1–20 letters, digits, - and _ (terra refuses any other)
             const name = input.identity.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 20)
             const held = placed.get(name)
-            if (held?.lease) throw err("WORLD_CHARACTER_LEASED", { detail: `${input.identity} is embodied by ${held.lease.agent} in ${world.name}`, context: { identity: input.identity } })
-            if (held) throw err("WORLD_CHARACTER_LEASED", { detail: `a body is already placed as ${name} in ${world.name}`, context: { identity: input.identity } })
+            if (held?.lease) throw err("WORLD_CHARACTER_LEASED", { detail: `${input.identity} is embodied by ${held.lease.agent} in ${opts.name}`, context: { identity: input.identity } })
+            if (held) throw err("WORLD_CHARACTER_LEASED", { detail: `a body is already placed as ${name} in ${opts.name}`, context: { identity: input.identity } })
             const token = randomBytes(24).toString("base64url")
             const bridge = await place(world, { body: model, name: name, token: token, fit: input.fit })
-            const lease: Lease = { id: randomUUID(), body: name, world: world.name, agent: input.agent, pid: input.pid, identity: input.identity, stateDir: input.stateDir, at: new Date().toISOString() }
+            const lease: Lease = { id: randomUUID(), body: name, world: opts.name, agent: input.agent, pid: input.pid, identity: input.identity, stateDir: input.stateDir, at: new Date().toISOString() }
             placed.set(name, { name: name, model: model, bridge: bridge, lease: lease, startedAt: lease.at })
-            return { lease: lease.id, body: name, world: world.name, identity: input.identity, endpoint: bridge, token: token }
+            return { lease: lease.id, body: name, world: opts.name, identity: input.identity, endpoint: bridge, token: token }
         },
 
         release(id: string): Promise<void> {

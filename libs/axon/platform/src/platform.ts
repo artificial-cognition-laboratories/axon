@@ -8,6 +8,7 @@ import { Projects } from "./build/project"
 import { Conformance, Profile, Runtime } from "./build/runtime"
 import type { LocalRuntime } from "@arcforge/engines/catalogue"
 import type { AgentSupervisor } from "./build/runtime/instances"
+import type { AgentRunner } from "./build/runtime/runner"
 import { Extensions, ProfileConfigFile, readSettingsSync } from "./build/extensions"
 import { Resources } from "./services/resources"
 import { Debug } from "./debug"
@@ -151,6 +152,7 @@ export function Platform(opts: PlatformOpts) {
     // `registry` is constructed below, in terms of `projects`.
     const agents = Runtime({
         ...(opts.daemon ? { daemon: opts.daemon } : {}),
+        ...(opts.runner ? { runner: opts.runner } : {}),
         store: store,
         projects: projects,
         cloud: cloud.client,
@@ -288,6 +290,12 @@ type PlatformOpts = {
      * process happened to call spawn, which is exactly what moved out.
      */
     daemon?: AgentSupervisor
+    /**
+     * What runs this platform's agents, for a surface people come and go from: the machine's
+     * daemon, which keeps them up and lets other surfaces open them. In place of `daemon`,
+     * which makes this process the one that runs them.
+     */
+    runner?: AgentRunner
     /**
      * This machine's models, as the machine daemon serves them. What a check
      * run in this process (`axon conform`) resolves a use against beside the

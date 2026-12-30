@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Runs, type RunHost } from "../../src/labs/minecraft/runs"
 import { Worlds } from "../../src/labs/minecraft/worlds"
+import { stand } from "../setup/launched"
 import type { ScenarioProgress, ScenarioRun } from "../../src/labs/types"
 
 const root = await mkdtemp(join(tmpdir(), "axon-minecraft-runs-"))
@@ -46,9 +47,10 @@ function fakes(agentRoot: string, ticks: number) {
         zeno: async () => "zeno",
         prefer: async (): Promise<never> => { throw new Error("these agents keep their model") },
         escalations: async (): Promise<never> => { throw new Error("these agents ask nothing") },
+        undisturbed: async (): Promise<never> => { throw new Error("nobody rewrites these agents") },
         launch: async (ref: string) => {
             calls.push(`launch ${ref}`)
-            return { session: "session-1", name: "@cody/terry", root: agentRoot, link: { request: async () => ({ ok: true }), ingest: async () => {}, interrupt: () => {} }, bus: { onAny: () => () => {} }, engines: null, record: { log: [], commit: async () => {} }, stop: async () => { calls.push("stop agent") } }
+            return { session: "session-1", name: "@cody/terry", ...stand({ root: agentRoot }), bus: { onAny: () => () => {} }, engines: null, stop: async () => { calls.push("stop agent") } }
         },
     }
     return { host: host, launcher: launcher, calls: calls }

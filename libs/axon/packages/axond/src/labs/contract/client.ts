@@ -32,7 +32,7 @@ export function LabsClient(opts: LabsClientOpts) {
             /** Everything a surface shows for this lab, in one read. */
             state: () => call(["labs", id, "state"]) as Promise<LabState>,
             /** Serve one of its worlds, beside whatever else it serves; gives back the world now running. */
-            start: (input: { name: string }) => call(["labs", id, "start"], input) as Promise<RunningWorld>,
+            start: (input: { name: string; until?: "empty" }) => call(["labs", id, "start"], input) as Promise<RunningWorld>,
             /** A world already running here, by the address players join it on: spoken for, so agents can go in. */
             attach: (input: { address: string }) => call(["labs", id, "attach"], input) as Promise<RunningWorld>,
             stop: (input?: { name: string }) => call(["labs", id, "stop"], input) as Promise<void>,

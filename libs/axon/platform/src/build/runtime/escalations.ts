@@ -19,7 +19,7 @@ export type EscalationHandler = (request: {
     sessionId: string
     fn: string
     subject: string
-}) => Promise<{ allow: boolean; /** Remember a yes: the same thing is not asked again. */ always: boolean }>
+}, /** Aborted when it was answered somewhere else. Absent when this is the only place it is asked. */ signal?: AbortSignal) => Promise<{ allow: boolean; /** Remember a yes: the same thing is not asked again. */ always: boolean }>
 
 type EscalationsOpts = {
     store: StoreT
@@ -67,6 +67,14 @@ export function Escalations(opts: EscalationsOpts) {
             return () => {
                 if (handler === next) handler = null
             }
+        },
+
+        /**
+         * Put a request to the person here, for an agent someone else decides for. Null when no
+         * surface is listening: somewhere else may be. `signal`: it has been answered there.
+         */
+        ask(request: Parameters<EscalationHandler>[0], signal: AbortSignal): ReturnType<EscalationHandler> | null {
+            return handler ? handler(request, signal) : null
         },
 
         /** Whether any surface is currently listening. */

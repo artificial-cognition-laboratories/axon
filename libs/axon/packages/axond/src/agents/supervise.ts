@@ -47,6 +47,8 @@ type SpawnInput = {
     blueprint: AxonBlueprint
     /** The agent's name, for a policy grant. Grants are written against a name. */
     agent: string
+    /** The environment of whoever asked for it. This process's own when not said. */
+    host?: Readonly<Record<string, string | undefined>>
 }
 
 /**
@@ -182,6 +184,9 @@ export function Supervise(opts: SuperviseOpts) {
                         }
                         : {}),
                 },
+                ...(input.host ? { host: input.host } : {}),
+                // Heard, never recorded: a session holds what an agent says and does, not what its code logs.
+                onPrinted: text => { void services.bus.forward({ type: "agent:printed", data: { text: text } } as { type: string }) },
                 onError: error => {
                     record("axon:error", services.session.commit("axon:error", { error: err(error) }))
                 },

@@ -1,16 +1,17 @@
 import { describe, expect, test } from "bun:test"
 import type { AxonSessionT } from "@arcforge/session"
+import type { ConverseEntry } from "@arcforge/types"
 import { Turns } from "../../../src/runtime/converse/turns"
 
 /** Only what Turns writes to: the lines, in order, and what was raised. */
-function record() {
+function record(missed: ConverseEntry[] = []) {
     const lines: Array<{ type: string; data: Record<string, unknown>; span: string }> = []
     const raised: Array<{ code: string; message: string }> = []
     const session = {
         commit: async (type: string, data: Record<string, unknown>, ctx: { spanId: string }) => { lines.push({ type: type, data: data, span: ctx.spanId }) },
         reportError: (error: { code: string; message: string }) => { raised.push(error) },
     } as unknown as AxonSessionT
-    const turns = Turns({ session: session, serving: () => ({ provider: "claude", model: "haiku" }) })
+    const turns = Turns({ session: session, brief: { instructions: "be brief", past: { entries: () => missed, missed: missed } }, serving: () => ({ provider: "claude", model: "haiku" }) })
     return { turns: turns, lines: lines, raised: raised }
 }
 
@@ -55,5 +56,24 @@ describe("a conversation's turns on the record", () => {
         await Bun.sleep(1)
         expect(lines.at(-1)).toMatchObject({ type: "kernel:engine:complete", data: { stopReason: "abort" } })
         expect(raised).toEqual([])
+    })
+
+    test("what the model was sent is recorded: its instructions once, and then only what is new", async () => {
+        const { turns, lines } = record([{ kind: "said", text: "before" }, { kind: "text", text: "yes?" }])
+        turns.watch({ kind: "said", ref: "a" }, { text: "hello", ref: "a" })
+        turns.watch({ kind: "said", ref: "b" }, { text: "look", pictures: [{ mime: "image/png", data: "AAAA" }] })
+        turns.watch({ kind: "ended", why: "done" })
+        await Bun.sleep(1)
+        turns.watch({ kind: "said", ref: "c" }, { text: "again" })
+        turns.watch({ kind: "ended", why: "done" })
+        await Bun.sleep(1)
+        const sent = lines.filter(line => line.type === "kernel:engine:input")
+        expect(sent.map(line => line.data.messages)).toEqual([
+            [{ role: "system", content: "be brief" }, { role: "user", content: "before" }, { role: "assistant", content: "yes?" }, { role: "user", content: "hello" }],
+            [{ role: "system", content: "be brief" }, { role: "user", content: "before" }, { role: "assistant", content: "yes?" }, { role: "user", content: "hello" }, { role: "user", content: "[a picture, image/png]\nlook" }],
+            [{ role: "user", content: "again" }],
+        ])
+        expect(sent[0]!.span).toBe(lines[0]!.span)
+        expect(sent[2]!.span).not.toBe(sent[0]!.span)
     })
 })

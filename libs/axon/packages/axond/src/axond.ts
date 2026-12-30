@@ -7,8 +7,8 @@ import { Directory, Net, type SidecarMode } from "./net/index"
 import { Agents, Credential, Programs, Supervise, Usage } from "./agents/index"
 import { Models, Runtimes } from "./models/index"
 import { Jobs, Runner, Workspaces, type Job } from "./jobs/index"
-import { Conversations } from "./conversations/index"
-import { Embark, Launcher } from "./launcher/index"
+import { Conversations, Places } from "./conversations/index"
+import { Doors, Embark, Launcher } from "./launcher/index"
 import { Schedule } from "./schedule/index"
 import { Controls } from "./controls/index"
 import { Vitals } from "./vitals/index"
@@ -268,11 +268,19 @@ export function Axond(opts: AxondOpts = {}) {
     const launcher = Launcher({
         agents: agents,
         version: version,
+        store: paths.store,
     })
-    /** Agents held for a person who is not in a terminal: an editor's chat. */
+    /** The way into a world. The labs are built below, and first needed when someone goes to one. */
+    const doors = Doors({ labs: () => labs.all })
+    /** Agents run for whoever talks to them: a terminal, an editor, the game. */
     const conversations = Conversations({
         launcher: launcher,
-        running: session => agents.list().some(record => record.sessionId === session),
+        machine: {
+            running: session => agents.list().some(record => record.sessionId === session),
+            watch: listener => agents.watch(() => listener()),
+        },
+        places: Places({ path: join(paths.root, "places.json") }),
+        doors: doors,
     })
     const runner = Runner({
         launcher: launcher,
@@ -360,8 +368,8 @@ export function Axond(opts: AxondOpts = {}) {
 
     // Labs are machine-wide: a display, a port, and a game client can only
     // belong to one process on this box.
-    const labs = Labs({ root: join(paths.root, "worlds"), launcher: launcher, build: distribution() })
-    const embark = Embark({ launcher: launcher, labs: labs.all })
+    const labs = Labs({ root: join(paths.root, "worlds"), launcher: launcher, build: distribution(), ended: world => conversations.left(world) })
+    const embark = Embark({ doors: doors, conversations: conversations })
 
     const dispatch = Dispatch({
         domains: {

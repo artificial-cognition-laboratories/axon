@@ -64,7 +64,7 @@ export function Project(opts: ProjectOpts) {
      * only known after a blueprint has compiled, which happens in the runtime
      * above this. The project owns the suspension; it does not own the watcher.
      */
-    const linked = new Set<WatcherT>()
+    const linked = new Set<Pick<WatcherT, "during">>()
 
     /**
      * Suspend this project's watcher AND every linked one for the duration.
@@ -251,7 +251,7 @@ export function Project(opts: ProjectOpts) {
          * Returns an unlink function; a caller that stops its watcher must call
          * it, or a suspension keeps reaching a watcher nobody is listening to.
          */
-        link(other: WatcherT): () => void {
+        link(other: Pick<WatcherT, "during">): () => void {
             linked.add(other)
             return () => linked.delete(other)
         },

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import type { EscalationHandler } from "@arcforge/platform/build/runtime"
 import type { AxonSessionEvent, EngineCapability, EngineEffort, EngineSelection } from "@arcforge/types"
 import { Conversations, type Picture } from "../../src/conversations/index"
+import type { Place } from "../../src/launcher/index"
+import { stand } from "../setup/launched"
 
 /** What the domain decides, on a stand-in launcher: a real agent is in tests/full/conversations.test.ts. */
 function setup(idleMs = 10_000) {
@@ -12,17 +15,29 @@ function setup(idleMs = 10_000) {
     /** What each session's log holds, which outlives the agent. */
     const logs = new Map<string, AxonSessionEvent[]>()
     const launches: string[] = []
+    const gone = new Set<() => void>()
+    const places = new Map<string, Place>()
+    /** Worlds nobody can get back into. */
+    const closed = new Set<string>()
+    const connected: (string | null | undefined)[] = []
+    let handler: EscalationHandler | null = null
+    const escalations = { handle(next: EscalationHandler) { handler = next; return () => {} }, attached: true, ask: () => null,
+        decide: async (context: { agent: string; sessionId: string }, call: { id: string; fn: string }) => (await handler!({ id: `r-${call.id}`, call: call.id, agent: context.agent, sessionId: context.sessionId, fn: call.fn, subject: call.fn })).allow }
     const tell = new Map<string, (type: string, event: unknown) => void>()
     let fail: Error | null = null
     const conversations = Conversations({
         idleMs: idleMs,
-        running: session => alive.has(session),
+        machine: { running: session => alive.has(session), watch: listener => { gone.add(listener); return () => { gone.delete(listener) } } },
+        places: { of: session => places.get(session) ?? null, keep: (session, place) => { places.set(session, place) }, forget: session => { places.delete(session) } },
+        doors: { ready: async asked => { if (closed.has(asked)) throw new Error("there is no such world"); return { asked: asked, world: asked } }, again: async place => { if (closed.has(place.world)) throw new Error("it is closed"); return place } },
         launcher: {
-            escalations: () => { throw new Error("not asked in these tests") },
+            undisturbed: (_root, work) => work(),
+            escalations: async () => escalations,
             prefer: async (agent, model) => { preferred.push(`${agent} ${model}`) },
             async launch(agent, input = {}) {
                 const session = input.session!
                 launches.push(session)
+                connected.push(input.connect)
                 await Bun.sleep(1)
                 if (fail) throw fail
                 alive.add(session)
@@ -30,11 +45,14 @@ function setup(idleMs = 10_000) {
                 minds.set(session, mind)
                 const log = logs.get(session) ?? []
                 logs.set(session, log)
+                const still = stand({ root: agent })
+                const hear = ({ content, stimuli }: { content?: unknown; stimuli?: unknown[] }) => { said.push(String(content)); shown.push(stimuli?.length ?? 0) }
                 return {
+                    ...still,
                     engines: mind,
-                    record: { log: log, commit: async (type, data) => { log.push({ type: type, data: data, time: { ms: 0, seq: log.length } } as unknown as AxonSessionEvent) } },
-                    session: session, name: agent, root: agent,
-                    link: { request: async () => ({ ok: true }), ingest: async ({ content, stimuli }) => { said.push(String(content)); shown.push(stimuli?.length ?? 0) }, interrupt: () => {} },
+                    record: { ...still.record, log: log, commit: async (type, data) => { log.push({ type: type, data: data, time: { ms: 0, seq: log.length } } as unknown as AxonSessionEvent) } },
+                    session: session, name: agent,
+                    link: { ...still.link, request: async input => { hear(input as { content?: unknown }); return { ok: true } }, ingest: async input => hear(input) },
                     bus: { onAny: handler => { tell.set(session, handler); return () => { tell.delete(session) } } },
                     stop: async () => { alive.delete(session) },
                 }
@@ -42,7 +60,7 @@ function setup(idleMs = 10_000) {
         },
     })
     stops.push(() => conversations.dispose())
-    return { conversations, alive, said, shown, preferred, minds, logs, launches, tell, failing: (error: Error | null) => { fail = error } }
+    return { conversations, closed, connected, places, gone, alive, said, shown, preferred, minds, logs, launches, tell, failing: (error: Error | null) => { fail = error } }
 }
 /** An agent with two models to its name: one that can be asked to think harder, one that cannot. */
 function engines(): EngineSelection {
@@ -99,7 +117,7 @@ describe("conversations", () => {
         expect(await conversations.list()).toEqual([])
         failing(null)
         await conversations.open(A)
-        expect(await conversations.list()).toEqual([{ session: "one", booting: false }])
+        expect(await conversations.list()).toMatchObject([{ session: "one", booting: false }])
     })
 
     test("one left alone stops, and one at work does not", async () => {
@@ -168,5 +186,91 @@ describe("conversations", () => {
         await conversations.say({ agent: "/b", session: "two", text: "hello" })
         expect(said).toEqual(["hello"])
         expect(logs.get("two")!.at(-1)!.type).toBe("axon:model:failed")
+    })
+
+    test("one sent into a world stays while it is quiet, and goes with the world", async () => {
+        const { conversations, alive, connected, places } = setup(30)
+        const place = { asked: "terra://localhost:30000", world: "world://localhost/terraverse/home" }
+        const { session } = await conversations.send({ agent: "/terry", place: place })
+        expect(connected).toEqual([place.world])
+        expect(places.get(session)).toEqual(place)
+        expect(await conversations.list()).toMatchObject([{ session: session, booting: false }])
+        await Bun.sleep(120)
+        expect(alive.has(session)).toBe(true)
+        conversations.left("world://localhost/terraverse/another")
+        expect(alive.has(session)).toBe(true)
+        conversations.left(place.world)
+        await Bun.sleep(5)
+        expect(alive.has(session)).toBe(false)
+    })
+
+    test("one is sent into a world as it is, and out of it, in the same session", async () => {
+        const { conversations, launches, connected, places, alive, said } = setup(30)
+        await conversations.say({ ...A, text: "hello" })
+        const following: string[] = []
+        const over = (async () => { for await (const { kind } of conversations.attach({ ...A, attachment: "tui", following: "all" })) following.push(kind) })()
+        await Bun.sleep(5)
+        expect(await conversations.world("one")).toBeNull()
+
+        expect(await conversations.move({ ...A, to: "world://localhost/terraverse/home" })).toBe("world://localhost/terraverse/home")
+        expect(launches).toEqual(["one", "one"])
+        expect(connected).toEqual([undefined, "world://localhost/terraverse/home"])
+        expect(await conversations.world("one")).toBe("world://localhost/terraverse/home")
+        // Cut rather than closed: whoever has it open comes back to it.
+        await over
+        expect(following).not.toContain("closed")
+        await conversations.say({ ...A, text: "still you?" })
+        expect(said).toEqual(["hello", "still you?"])
+        await Bun.sleep(120)
+        expect(alive.has("one")).toBe(true)
+        // Sent where it is already: nothing to do.
+        await conversations.move({ ...A, to: "world://localhost/terraverse/home" })
+        expect(launches.length).toBe(2)
+
+        expect(await conversations.move({ ...A, to: null })).toBeNull()
+        expect(connected.at(-1)).toBeNull()
+        expect(places.size).toBe(0)
+        // In no world, it's as any other: left alone, it stops.
+        await Bun.sleep(120)
+        expect(alive.has("one")).toBe(false)
+    })
+
+    test("a world that can't be gone into, or an agent that won't start there, leaves it where it was", async () => {
+        const { conversations, launches, closed, places, failing } = setup()
+        await conversations.move({ ...A, to: "world://localhost/terraverse/home" })
+        closed.add("world://localhost/terraverse/gone")
+        await expect(conversations.move({ ...A, to: "world://localhost/terraverse/gone" })).rejects.toThrow("no such world")
+        expect(launches.length).toBe(1)
+        failing(new Error("no such tool"))
+        await expect(conversations.move({ ...A, to: "world://localhost/terraverse/other" })).rejects.toThrow("no such tool")
+        expect(places.get("one")?.world).toBe("world://localhost/terraverse/home")
+        failing(null)
+        await conversations.say({ ...A, text: "back?" })
+        expect(await conversations.world("one")).toBe("world://localhost/terraverse/home")
+    })
+
+    test("one a terminal sent somewhere is out of there once it's moved", async () => {
+        const { conversations } = setup()
+        const leaving = new AbortController()
+        const following = (async () => { for await (const _ of conversations.attach({ ...A, attachment: "tui", following: "all", env: { AXON_CONNECT: "world://localhost/terraverse/first" } }, leaving.signal)) { /* only to start it */ } })()
+        await conversations.thinking(A)
+        expect(await conversations.world("one")).toBe("world://localhost/terraverse/first")
+        await conversations.move({ ...A, to: null })
+        expect(await conversations.world("one")).toBeNull()
+        leaving.abort()
+        await following
+    })
+
+    test("spoken to afterwards it goes back to its world, or says that is closed", async () => {
+        const { conversations, connected, closed, said } = setup()
+        const place = { asked: "terra://localhost:30000", world: "world://localhost/terraverse/home" }
+        const { session } = await conversations.send({ agent: "/terry", place: place })
+        await conversations.close(session)
+        await conversations.say({ agent: "/terry", session: session, text: "come back" })
+        expect(connected).toEqual([place.world, place.world])
+        expect(said).toEqual(["come back"])
+        await conversations.close(session)
+        closed.add(place.world)
+        await expect(conversations.say({ agent: "/terry", session: session, text: "anyone?" })).rejects.toThrow("it is closed")
     })
 })

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Labs } from "../../src/labs"
@@ -14,12 +14,13 @@ const launcher = {
     launch: async (): Promise<never> => { throw new Error("this test boots no agent") },
     prefer: async (): Promise<never> => { throw new Error("this test boots no agent") },
     escalations: async (): Promise<never> => { throw new Error("this test boots no agent") },
+    undisturbed: async (): Promise<never> => { throw new Error("this test boots no agent") },
 }
 
 async function lab() {
     const root = await mkdtemp(join(tmpdir(), "axond-labs-"))
     roots.push(root)
-    return Labs({ root: root, launcher: launcher, build: "development" })
+    return Labs({ root: root, launcher: launcher, build: "development", ended: () => {} })
 }
 
 describe("labs", () => {
@@ -54,6 +55,55 @@ describe("labs", () => {
         const state = await terraverse.state()
         expect(state.problem).toBeNull()
         expect(state.worlds.map(w => [w.name, w.path])).toEqual([["Kilns", world]])
+        // A terra from before it said what's running: nothing known to be, rather than nothing listed.
+        expect(state.open).toEqual([])
+    })
+
+    test("a world open in the game is gone into there, under its own name", async () => {
+        const root = await mkdtemp(join(tmpdir(), "axond-terraverse-open-"))
+        roots.push(root)
+        const world = join(root, "mesa_1")
+        await mkdir(world, { recursive: true })
+        await writeFile(join(world, "world.mt"), "world_name = Bramble Mesa\n")
+        const asked = join(root, "asked")
+        const said = {
+            profile: "local",
+            worlds: [{ name: "mesa_1", title: "Bramble Mesa", path: world, server: null }],
+            running: [{ ref: "terra://localhost:41000", title: "Bramble Mesa", path: world, by: "game" }],
+        }
+        const ready = { type: "ready", contract: "axon.world/0", version: "0", engine: { name: "terraverse", version: "0" }, world: "Bramble Mesa", bridge: "ws://localhost:1", view: "terra://localhost:41000", timestep: 0.09, pace: { kind: "real" } }
+        const terra = join(root, "terra")
+        await writeFile(terra, `#!/bin/sh\necho "$@" >> ${asked}\nif [ "$1" = worlds ]; then echo '${JSON.stringify(said)}'; else echo '${JSON.stringify(ready)}'; read closed; fi\n`, { mode: 0o755 })
+        const terraverse = TerraverseLab({ root: root, build: "development", terra: terra })
+
+        expect((await terraverse.state()).open).toEqual([{ address: "terra://localhost:41000", title: "Bramble Mesa", path: world, by: "game" }])
+        const started = await terraverse.start({ name: "mesa_1", until: "empty" })
+        expect(started).toMatchObject({ name: "mesa_1", title: "Bramble Mesa", path: world, port: 41000, attached: true })
+        expect(await readFile(asked, "utf8")).toContain("attach terra://localhost:41000 --world-contract")
+        const state = await terraverse.state()
+        expect(state.open).toEqual([])
+        expect(state.running.map(w => w.name)).toEqual(["mesa_1"])
+        await terraverse.dispose()
+    })
+
+    test("a world started for an agent closes when it's empty, and one a person started doesn't", async () => {
+        const root = await mkdtemp(join(tmpdir(), "axond-terraverse-empty-"))
+        roots.push(root)
+        for (const name of ["one", "two"]) {
+            await mkdir(join(root, name), { recursive: true })
+            await writeFile(join(root, name, "world.mt"), "")
+        }
+        const asked = join(root, "asked")
+        const said = { profile: "local", worlds: ["one", "two"].map(name => ({ name: name, title: name, path: join(root, name), server: null })), running: [] }
+        const terra = join(root, "terra")
+        await writeFile(terra, `#!/bin/sh\necho "$@" >> ${asked}\nif [ "$1" = worlds ]; then echo '${JSON.stringify(said)}'; else echo "{\\"type\\":\\"ready\\",\\"contract\\":\\"axon.world/0\\",\\"version\\":\\"0\\",\\"engine\\":{\\"name\\":\\"t\\",\\"version\\":\\"0\\"},\\"world\\":\\"$3\\",\\"bridge\\":\\"ws://localhost:1\\",\\"view\\":\\"terra://localhost:1\\",\\"timestep\\":0.09,\\"pace\\":{\\"kind\\":\\"real\\"}}"; read closed; fi\n`, { mode: 0o755 })
+        const terraverse = TerraverseLab({ root: root, build: "development", terra: terra })
+        await terraverse.start({ name: "one", until: "empty" })
+        await terraverse.start({ name: "two" })
+        const [one, two] = (await readFile(asked, "utf8")).split("\n").filter(line => line.startsWith("serve"))
+        expect(one).toMatch(/--world one .*--close-when-empty 300$/)
+        expect(two).not.toContain("--close-when-empty")
+        await terraverse.dispose()
     })
 
     test("reports a missing Terraria install when the lab is read, not constructed", async () => {

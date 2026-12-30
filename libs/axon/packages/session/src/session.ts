@@ -1,3 +1,4 @@
+import { KernelWindow } from "./window"
 import { err, errScope } from "@arcforge/err"
 import { isBuildEvent, isEntryEvent, isKernelEvent, SENSORY_EVENTS, STIMULUS_TRANSIENT_EVENTS, TELEMETRY_EVENTS } from "@arcforge/types"
 import type {
@@ -90,24 +91,6 @@ function Writer(persist = true) {
         },
     }
 }
-
-/** Kernel telemetry events held in memory for catching up — about fifteen seconds of a continuous mind at 20Hz. */
-const KERNEL_WINDOW = 20_000
-/** How far past the window it grows before trimming back. */
-const KERNEL_SLACK = 2_000
-/**
- * The most memory the window's events may hold, by estimate.
- *
- * A count alone bounds nothing: an event that carries a field is thousands
- * of times the size of one that carries a duration. Twenty thousand of
- * Terry's events held about 140MB (measured 2026-10-02), in the agent and
- * again in its supervisor. A mind that writes fields keeps a shorter window —
- * seconds, which is what a reader catching up asks for — and `kernelFloor`
- * says so.
- */
-const KERNEL_BYTES = 48 * 1024 * 1024
-/** How far past that it grows before trimming back. */
-const KERNEL_BYTES_SLACK = 8 * 1024 * 1024
 
 /** drain() must never hang shutdown indefinitely — race it against a hard ceiling. */
 const DRAIN_TIMEOUT_MS = 5_000
@@ -259,28 +242,8 @@ async function SessionState(opts: SessionStateOpts) {
      * The log on disk is the whole record; `kernelFloor` says where the
      * window begins, so a reader asking for older events knows it got less.
      */
-    const kernelLog: AxonKernelEvent[] = []
-    /** What each held event weighs, beside it. */
-    const kernelWeights: number[] = []
-    let kernelBytes = 0
-    let kernelFloor = 0
-    function keep(event: AxonKernelEvent): void {
-        const weight = weigh(event.data)
-        kernelLog.push(event)
-        kernelWeights.push(weight)
-        kernelBytes += weight
-        // Trimmed in chunks, not per event: one splice per few thousand
-        // commits, or per few megabytes. The newest event always stays.
-        if (kernelLog.length <= KERNEL_WINDOW + KERNEL_SLACK && kernelBytes <= KERNEL_BYTES + KERNEL_BYTES_SLACK) return
-        let drop = Math.max(0, kernelLog.length - KERNEL_WINDOW)
-        let dropped = 0
-        for (let index = 0; index < drop; index++) dropped += kernelWeights[index]!
-        while (kernelBytes - dropped > KERNEL_BYTES && drop < kernelLog.length - 1) dropped += kernelWeights[drop++]!
-        kernelLog.splice(0, drop)
-        kernelWeights.splice(0, drop)
-        kernelBytes -= dropped
-        kernelFloor = kernelLog[0]!.time.seq
-    }
+    const kernel = KernelWindow()
+    const { keep } = kernel
     const entries: AxonEntry[] = []
     let seq = 0
 
@@ -565,9 +528,9 @@ async function SessionState(opts: SessionStateOpts) {
         id: opts.sessionId,
         log: log as readonly AxonSessionEvent[],
         /** internal tick/phase/system telemetry — devtools/flame-graph material, never rendered to the user. */
-        kernelLog: kernelLog as readonly AxonKernelEvent[],
+        kernelLog: kernel.log as readonly AxonKernelEvent[],
         /** The oldest seq `kernelLog` still holds — 0 until the window first trims. Older events are on disk only. */
-        get kernelFloor() { return kernelFloor },
+        get kernelFloor() { return kernel.floor },
         /** the session's one entry log */
         entries: entries as readonly AxonEntry[],
         /** The next sequence number — see nextSeq(). */
@@ -623,27 +586,6 @@ async function SessionState(opts: SessionStateOpts) {
 }
 
 type SessionStateHandle = Awaited<ReturnType<typeof SessionState>>
-
-/**
- * Roughly the bytes a value holds in memory — for bounding a window, never
- * for accounting. A long run of numbers is judged by its length, not walked:
- * a field is the case that matters, and walking it would cost what holding
- * it does.
- */
-function weigh(value: unknown): number {
-    if (typeof value === "string") return 16 + value.length * 2
-    if (typeof value !== "object" || value === null) return 8
-    if (ArrayBuffer.isView(value)) return 64 + value.byteLength
-    if (Array.isArray(value)) {
-        if (value.length > 16 && typeof value[0] === "number") return 16 + value.length * 8
-        let total = 16
-        for (const item of value) total += weigh(item)
-        return total
-    }
-    let total = 32
-    for (const key in value) total += 16 + weigh((value as Record<string, unknown>)[key])
-    return total
-}
 
 // ── AxonSession ───────────────────────────────────────────────────────────────
 

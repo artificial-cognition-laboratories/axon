@@ -4,7 +4,9 @@ import type { AxonCloudClient, RemoteAgentHandle } from "@arcforge/cloud"
 import type { AxonHost } from "@arcforge/core"
 import type { StoreT } from "../../services/store"
 import type { ProjectT, ProjectsT } from "../project"
+import { randomUUID } from "node:crypto"
 import { Agent, type AgentT, type LinkedRuntime } from "./agent"
+import type { AgentRunner, HeldRuntime } from "./runner"
 import type { BootProgress, UnitTiming } from "./progress"
 import type { ResolveT } from "./resolve"
 import type { EscalationsT } from "./escalations"
@@ -90,6 +92,8 @@ export type AgentSupervisor = {
         job?: string
         /** A control channel this process serves, published for readers. */
         control?: { port: number; token: string }
+        /** The environment of whoever asked for it: its policy may grant from it. */
+        host?: Readonly<Record<string, string | undefined>>
     }): Promise<{
         link: SupervisorToAgent & { close(): void }
         session: AxonSessionT
@@ -118,7 +122,7 @@ export type InstanceSource =
      * with it: a union of one is a type, and three guards over it were three
      * ways to ask a question with one answer.
      */
-    | { kind: "linked"; project: ProjectT; agent: LinkedRuntime }
+    | { kind: "linked"; project: ProjectT; agent: LinkedRuntime | HeldRuntime }
     /**
      * An agent attached over `/_axon/*` — no project, no reload, no bus.
      * Its events arrive on the mirrored session's stream.
@@ -153,6 +157,8 @@ export type SpawnOpts = {
     job?: string
     /** What this invocation says, over the agent's own `.env` — see AgentOpts.env. */
     env?: Readonly<Record<string, string>>
+    /** The environment of whoever asked for it. This process's own when not said. */
+    host?: Readonly<Record<string, string | undefined>>
     /** The folder its work is done in — see AgentOpts.workspace. A child's is its parent's; otherwise where this platform was started. */
     workspace?: string
     /** A local control channel the caller is listening on, published on the running record — see AgentOpts.control. */
@@ -198,6 +204,8 @@ type InstancesOpts = {
      * its arguments. Absent = no decider, which the capsule treats as deny.
      */
     escalations?: EscalationsT
+    /** Runs this platform's agents instead of it: they outlive this process, and others can open them. */
+    runner?: AgentRunner
     /**
      * The control channel this PROCESS is serving, if it serves one.
      *
@@ -230,7 +238,7 @@ type InstancesOpts = {
 export function Instances(opts: InstancesOpts) {
     const instances = new Map<string, InstanceT>()
     const spawnListeners = new Set<(instance: InstanceT) => void>()
-    const stopListeners = new Set<(sessionId: string) => void>()
+    const stopListeners = new Set<(sessionId: string, stopped: boolean) => void>()
     let focusedId: string | null = null
 
     /**
@@ -312,7 +320,8 @@ export function Instances(opts: InstancesOpts) {
         const workspace = spawnOpts.workspace ?? local?.workspace ?? opts.cwd
         // Read at spawn time, not at construction: the TUI starts serving after
         // Platform() exists, so an instance booted later must still get the port.
-        const control = opts.control?.() ?? null
+        const control = spawnOpts.control ?? opts.control?.() ?? null
+        if (opts.runner) return register(await open(opts.runner, project, workspace, control, spawnOpts), lineage, spawnOpts.focus)
         // No prepare() here: Agent() owns the whole pre-runtime sequence
         // now, so it happens inside the build span that reports it. Three
         // call sites used to run it by hand and a caller that forgot got
@@ -376,6 +385,7 @@ export function Instances(opts: InstancesOpts) {
                     depth: lineage?.depth ?? 0,
                     ...(spawnOpts.job ? { job: spawnOpts.job } : {}),
                     ...(control ? { control: control } : {}),
+                    ...(spawnOpts.host ? { host: spawnOpts.host } : {}),
                 })
 
                 /** The blueprint currently live — replaced by reload(). */
@@ -459,7 +469,36 @@ export function Instances(opts: InstancesOpts) {
             ...(spawnOpts?.onTiming ? { onTiming: spawnOpts.onTiming } : {}),
             ...(control ? { control } : {}),
         })
+        return register({ project: project, workspace: workspace, agent: agent }, lineage, spawnOpts.focus)
+    }
 
+    /** Have the runner open an agent, and hold on to this end of it. */
+    async function open(runner: AgentRunner, project: ProjectT, workspace: string, control: { port: number; token: string } | null, spawnOpts: SpawnOpts) {
+        const agent = await runner.open({
+            root: project.root,
+            session: spawnOpts.session ?? randomUUID(),
+            workspace: workspace,
+            ...(spawnOpts.env ? { env: spawnOpts.env } : {}),
+            ...(control ? { control: control } : {}),
+            ...(spawnOpts.onProgress ? { onProgress: spawnOpts.onProgress } : {}),
+            ...(spawnOpts.onTiming ? { onTiming: spawnOpts.onTiming } : {}),
+            ask: (request, signal) => opts.escalations?.ask(request, signal) ?? null,
+        })
+        // The agent reloads where it runs, which must wait while an install here has its folder in pieces.
+        const unlink = project.link({ during: (work, options) => runner.undisturbed(project.root, work, options) })
+        void agent.ended.then(() => {
+            unlink()
+            if (instances.get(agent.sessionId)?.source.agent === agent) forget(agent.sessionId)
+        })
+        return { project: project, workspace: agent.workspace, agent: agent }
+    }
+
+    function register(
+        booted: { project: ProjectT; workspace: string; agent: LinkedRuntime | HeldRuntime },
+        lineage: { parentSessionId: string; rootSessionId: string; depth: number } | null,
+        focus: boolean | undefined,
+    ): InstanceT {
+        const { project, workspace, agent } = booted
         const sessionId = agent.sessionId
         const instance: InstanceT = {
             sessionId: sessionId,
@@ -474,7 +513,7 @@ export function Instances(opts: InstancesOpts) {
             source: { kind: "linked" as const, project: project, agent: agent },
         }
         instances.set(instance.sessionId, instance)
-        if (spawnOpts.focus !== false) stampFocus(instance.sessionId)
+        if (focus !== false) stampFocus(instance.sessionId)
         for (const listener of spawnListeners) listener(instance)
         return instance
     }
@@ -536,15 +575,7 @@ export function Instances(opts: InstancesOpts) {
 
         const instance = instances.get(sessionId)
         if (!instance) return
-        instances.delete(sessionId) // remove first — a failing shutdown() must not leave a caller thinking it's still safely running
-        focusOrder.delete(sessionId)
-        for (const listener of stopListeners) listener(sessionId)
-        if (focusedId === sessionId) {
-            // Where you were before this one, not whatever spawned last — after
-            // any switching at all those differ, and the spawn-order answer
-            // drops you somewhere you never asked for.
-            focusedId = byRecency()[0]?.sessionId ?? null
-        }
+        forget(sessionId) // first — a failing shutdown() must not leave a caller thinking it's still safely running
         // A remote instance owns no runtime here — detaching is dropping the
         // handle. The attached agent keeps running: this process never owned it.
         //
@@ -573,6 +604,31 @@ export function Instances(opts: InstancesOpts) {
             // complaint about a string it does not understand.
             return trimmed
         }
+    }
+
+    /** Let an instance out of the registry. Focus falls to the most recently used survivor. `stopped`: false when it may well go on without us. */
+    function forget(sessionId: string, stopped = true): void {
+        instances.delete(sessionId)
+        focusOrder.delete(sessionId)
+        for (const listener of stopListeners) listener(sessionId, stopped)
+        if (focusedId === sessionId) {
+            // Where you were before this one, not whatever spawned last — after
+            // any switching at all those differ, and the spawn-order answer
+            // drops you somewhere you never asked for.
+            focusedId = byRecency()[0]?.sessionId ?? null
+        }
+    }
+
+    /**
+     * Be done with one instance here. One another process runs goes on if someone else has it open,
+     * or if it was only joined (`detach`: go on whatever); one this process runs stops with it.
+     */
+    async function leave(sessionId: string, how: "quit" | "detach" = "quit"): Promise<void> {
+        const instance = instances.get(sessionId)
+        if (!instance) return
+        if (instance.source.kind !== "linked" || !("talk" in instance.source.agent)) return stop(sessionId)
+        forget(sessionId, false)
+        await instance.source.agent.leave(how)
     }
 
     function children(parentSessionId: string): InstanceT[] {
@@ -604,6 +660,7 @@ export function Instances(opts: InstancesOpts) {
         spawn: spawn,
         attach: attach,
         stop: stop,
+        leave: leave,
         children: children,
         descendants: descendants,
         focused: focused,
@@ -629,9 +686,9 @@ export function Instances(opts: InstancesOpts) {
             stampFocus(sessionId)
         },
 
-        /** Shut down every instance — the exit path. Failures don't stop the sweep. */
+        /** Be done with every instance — the exit path. Failures don't stop the sweep. */
         async shutdown(): Promise<void> {
-            await Promise.allSettled([...instances.keys()].map(id => stop(id)))
+            await Promise.allSettled([...instances.keys()].map(id => leave(id)))
         },
 
         onSpawn(listener: (instance: InstanceT) => void): () => void {
@@ -639,7 +696,7 @@ export function Instances(opts: InstancesOpts) {
             return () => spawnListeners.delete(listener)
         },
 
-        onStop(listener: (sessionId: string) => void): () => void {
+        onStop(listener: (sessionId: string, stopped: boolean) => void): () => void {
             stopListeners.add(listener)
             return () => stopListeners.delete(listener)
         },

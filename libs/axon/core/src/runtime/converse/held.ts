@@ -39,7 +39,7 @@ export function Held(opts: HeldOpts): ConversationsT {
         driver: driver,
         host: thinking(opts.blueprint.cognet.uses?.[role]?.tools ?? true, oversight?.host ?? NOBODY),
         folder: resolve(opts.blueprint.paths.root, opts.blueprint.paths.data, "conversations"),
-        watch: () => oversight?.watch(() => {
+        watch: brief => oversight?.watch(brief, () => {
             const { capability } = opts.engines.get(role).binding
             return { provider: capability.provider, model: capability.id }
         }) ?? (() => {}),

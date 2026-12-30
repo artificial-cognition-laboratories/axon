@@ -36,9 +36,12 @@ async function setup() {
     platform = Platform({ version: TEST_VERSION, ...TEST_FRAMEWORK, store: store, daemon: axond.agents })
     let last: { run(code: string): Promise<unknown> } | null = null
     conversations = Conversations({
-        running: session => axond.agents.list().some(record => record.sessionId === session),
+        machine: { running: session => axond.agents.list().some(record => record.sessionId === session), watch: listener => axond.agents.watch(() => listener()) },
+        places: { of: () => null, keep: () => {}, forget: () => {} },
+        doors: { ready: async asked => ({ asked: asked, world: asked }), again: async place => place },
         // The daemon's own launcher, on a store that is not the user's.
         launcher: {
+            undisturbed: async (ref, work, options) => { await (await platform.agents.resolve(ref)).watcher.during(work, options) },
             escalations: async () => platform.agents.escalations,
             prefer: async (ref, model) => { await (await platform.agents.resolve(ref)).model.set(model) },
             async launch(ref, input = {}): Promise<Launched> {
@@ -46,7 +49,7 @@ async function setup() {
                 if (instance.source.kind !== "linked") throw new Error("expected a linked agent")
                 const agent = instance.source.agent
                 last = agent.link as unknown as typeof last
-                return { session: instance.sessionId, name: "test", root: ref, link: agent.link, bus: agent.bus, engines: agent.engines ?? null, record: agent.session, stop: () => platform.agents.stop(instance.sessionId) }
+                return { session: instance.sessionId, name: "test", root: ref, workspace: ref, pid: agent.pid, tier: agent.tier, blueprint: agent.blueprint, reload: () => agent.reload(), link: agent.link, bus: agent.bus, engines: agent.engines ?? null, record: agent.session, stop: () => platform.agents.stop(instance.sessionId) }
             },
         },
     })

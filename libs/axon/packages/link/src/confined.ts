@@ -33,6 +33,14 @@ type ConfinedOpts = {
      * BUN_OPTIONS and made writable inside the box; absent, nothing profiles.
      */
     profile?: string
+    /**
+     * The environment of whoever asked for this agent, which its policy may grant from. This
+     * process's own when not said: a daemon is started by a login or by nothing at all, and what
+     * a person exported in their terminal is only in that terminal.
+     */
+    host?: Readonly<Record<string, string | undefined>>
+    /** What the agent's code prints, as it does. */
+    onPrinted?(text: string): void
     onError(error: Error): void
 }
 
@@ -149,10 +157,11 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
      * crosses. See confine/env.ts for why the previous `{ ...process.env }`
      * was the single widest hole in the policy layer.
      */
+    const host = opts.host ?? process.env
     const resolved = resolveEnv({
         agentEnv: opts.blueprint.env ?? {},
         policy: opts.policy.env,
-        host: process.env,
+        host: host as NodeJS.ProcessEnv,
     })
 
     if (opts.profile) mkdirSync(opts.profile, { recursive: true })
@@ -187,7 +196,7 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
         // A programmatic Platform consumer may have no CLI at all. In that
         // case this key stays absent and @axon/subagent fails explicitly when
         // invoked; guessing an executable here would silently cross runtimes.
-        ...(process.env.AXON_CLI ? { AXON_CLI: process.env.AXON_CLI } : {}),
+        ...(host.AXON_CLI ?? process.env.AXON_CLI ? { AXON_CLI: (host.AXON_CLI ?? process.env.AXON_CLI)! } : {}),
     }
 
     // Only "auto" and "hardened" build a box. "none" is the explicit opt-out;
@@ -253,7 +262,7 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
          * honest — an `isolation: "none"` agent must not inherit the shell
          * either.
          */
-        env: buildsBox ? { ...process.env, ...wrapperEnv(), ...env } : { ...floorEnv(), ...env },
+        env: buildsBox ? { ...process.env, ...wrapperEnv(), ...env } : { ...floorEnv(host), ...env },
         /**
          * The agent runs in ITS OWN root, never the caller's directory.
          *
@@ -393,10 +402,13 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
     // The tail is kept as well, because a TUI owns this process's stdout and
     // whatever an agent printed before dying is otherwise gone with the frame.
     const stdoutTail = Tail(4_000)
+    const printed = new TextDecoder()
     const stdoutDrained = (async () => {
         for await (const chunk of child.stdout as ReadableStream<Uint8Array>) {
             process.stdout.write(chunk)
-            stdoutTail.push(new TextDecoder().decode(chunk))
+            const text = printed.decode(chunk, { stream: true })
+            stdoutTail.push(text)
+            opts.onPrinted?.(text)
         }
     })().catch(() => { /* the pipe closing with the process is not itself a fault */ })
 
@@ -549,10 +561,10 @@ export async function spawnConfined(opts: ConfinedOpts): Promise<ConfinedAgent> 
  * Exported for its test. Adding a name here widens what an agent can see, so
  * the list is asserted rather than assumed.
  */
-export function floorEnv(): Record<string, string> {
+export function floorEnv(host: Readonly<Record<string, string | undefined>> = process.env): Record<string, string> {
     const out: Record<string, string> = {}
     for (const key of ["PATH", "HOME", "PWD", "SHELL", "TERM", "USER", "LOGNAME", "LANG", "TZ"]) {
-        const value = process.env[key]
+        const value = host[key]
         if (value !== undefined) out[key] = value
     }
     return out

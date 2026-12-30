@@ -1,4 +1,5 @@
 import { join } from "node:path"
+import { terraverse as terraverseWorld } from "../launcher/doors"
 import type { LauncherT } from "../launcher/index"
 import { TerraverseLab } from "./terraverse/index"
 import { LAB_IDS, type LabId, type LabT } from "./types"
@@ -10,6 +11,8 @@ export type LabsOpts = {
     launcher: LauncherT
     /** Which build of axond this is: an installed one runs installed games, one from source their checkouts. */
     build: "production" | "development"
+    /** A world agents may have been in is gone, by the address they were given. */
+    ended: (world: string) => void
 }
 
 /**
@@ -29,7 +32,7 @@ export function Labs(opts: LabsOpts) {
     // Each lab under its own name. Minecraft and Terraria are in the tree,
     // unregistered: MinecraftLab({ root: join(opts.root, "minecraft"), launcher:
     // opts.launcher }) and TerrariaLab({ root: join(opts.root, "terraria") }).
-    const terraverse = TerraverseLab({ root: join(opts.root, "terraverse"), build: opts.build })
+    const terraverse = TerraverseLab({ root: join(opts.root, "terraverse"), build: opts.build, ended: name => opts.ended(terraverseWorld(name)) })
 
     const all: Record<LabId, LabT> = {
         terraverse: terraverse,

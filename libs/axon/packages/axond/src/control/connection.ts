@@ -75,6 +75,8 @@ export function Connection(opts: ConnectionOpts) {
     return {
         /** Bring the daemon up now, without a verb. A host warming up at start. */
         ensure: ensure,
+        /** Something met this on the way to the daemon. If it says the daemon is gone, the next `ensure` brings one up. */
+        failed(cause: unknown): void { if (notRunning(cause)) launched = null },
         /** Run one request against a daemon that is up, relaunching once if it vanished. */
         through: through,
     }

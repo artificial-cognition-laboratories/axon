@@ -39,7 +39,8 @@ export type {
     MachineState,
     MachineUsage,
 } from "./machine/index"
-export type { Change, Conversation, ModelChoice, Picture, Thinking } from "./conversations/index"
+export type { Ask, Change, Conversation, Described, Frame, ModelChoice, Picture, Standing, Thinking } from "./conversations/index"
+export { Runner, Talk, type TalkT } from "./conversations/index"
 export type { Loudness } from "./dictation/index"
 export type { AgentRecord, AgentsState, AxonInstance, Program } from "./agents/index"
 export { RepositoryJobs, RepositoryWork, Workspaces } from "./jobs/index"
@@ -54,7 +55,7 @@ export { parseSpecifier, Artifacts, INSTALLABLE_RUNTIMES, MODEL_PROTOCOL } from 
  * one entry in the daemon rather than an edit in each consumer.
  */
 export { LAB_IDS } from "./labs/contract/index"
-export type { BodyClient, BodyInfo, BodyState, BridgeState, Embodiment, LabAction, LabActionResult, LabIntervention, LabId, LabKind, LabState, LabT, Lease, LeaseInput, MinecraftAction, MinecraftPlace, MinecraftPlayer, Notice, Observer, RunningWorld, StudioOpened, StudioPlace, ScenarioEvent, ScenarioProgress, ScenarioRun, TerrariaAction, WorldInfo } from "./labs/index"
+export type { BodyClient, BodyInfo, BodyState, BridgeState, Embodiment, LabAction, LabActionResult, LabIntervention, LabId, LabKind, LabState, LabT, Lease, LeaseInput, MinecraftAction, MinecraftPlace, MinecraftPlayer, Notice, Observer, OpenWorld, RunningWorld, StudioOpened, StudioPlace, ScenarioEvent, ScenarioProgress, ScenarioRun, TerrariaAction, WorldInfo } from "./labs/index"
 export type { ParsedSpecifier } from "./models/index"
 export { VITALS, VITAL_NAMES, vital } from "./vitals/index"
 export type { Grade, Point, VitalDef, VitalName, VitalView } from "./vitals/index"

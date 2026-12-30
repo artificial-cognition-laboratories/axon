@@ -100,8 +100,12 @@ export type AxonKernelEventMap =
          * model actually saw. Same spanId as the paired kernel:engine:start, so
          * a trace can pull a call's input by shared span without extra plumbing.
          * Devtools-only: never rendered to the user, never part of entry state.
+         *
+         * Of a model that holds its own side of a conversation, only what was
+         * sent for this turn, and so without `bytes`, which is the size of a
+         * whole context. More can be said mid-turn: the last one is all of it.
          */
-        "kernel:engine:input": { messages: AxonEngineMessage[]; bytes: number }
+        "kernel:engine:input": { messages: AxonEngineMessage[]; bytes?: number }
         "kernel:engine:retry": { attempt: number; nextAttempt: number; delayMs: number; fault: AxonEngineFault }
         /**
          * The first provider delta crossed the boundary — the moment an engine

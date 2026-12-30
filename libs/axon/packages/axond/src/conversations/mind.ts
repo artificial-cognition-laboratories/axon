@@ -1,16 +1,20 @@
 import { err, errorMap, isAxonError } from "@arcforge/err"
-import type { AxonEventMap, AxonSessionEvent, EngineCapability, EngineEffort, EngineSelection } from "@arcforge/types"
+import type { AxonEntry, AxonEventMap, AxonKernelEvent, AxonSessionEvent, EngineCapability, EngineEffort, EngineSelection } from "@arcforge/types"
 
 /** A session's log, as its keeper holds it: read as it stands, and written to. */
 export type SessionRecord = {
     readonly log: readonly AxonSessionEvent[]
+    readonly kernelLog: readonly AxonKernelEvent[]
+    /** The first kernel event still held; what came before is only on disk. */
+    readonly kernelFloor: number
+    readonly entries: readonly AxonEntry[]
     commit<K extends keyof AxonEventMap>(type: K, data: AxonEventMap[K]): Promise<unknown>
 }
 
 type MindOpts = {
     engines: EngineSelection
     /** The session's own log: where a change of mind is written, and read back from. */
-    record: SessionRecord
+    record: Pick<SessionRecord, "log" | "commit">
 }
 
 /** A model someone can pick. `pin` is how it is written down: `codex:gpt-5.6-terra`. */

@@ -1,18 +1,35 @@
+import { randomUUID } from "node:crypto"
 import { err } from "@arcforge/err"
-import type { EscalationCall } from "@arcforge/types"
-import type { Launched, LauncherT } from "../launcher/index"
-import { Mind, type Change, type MindT, type Thinking } from "./mind"
+import type { Message } from "@arcforge/platform/build/runtime"
+import type { DuringOptions } from "@arcforge/platform/build/project"
+import type { AxonBlueprint, AxonEventMap, AxonStimulusInput, EscalationCall, PromptRequest, ServeInput } from "@arcforge/types"
+import type { DoorsT, LaunchInput, LauncherT, Place } from "../launcher/index"
+import type { Verdict } from "./asks"
+import { engines, type EngineAnswer, type EngineAsk } from "./engines"
+import type { Following } from "./feed"
+import type { Frame } from "./frames"
+import { CHANNEL, Held, shown, type HeldT, type Started, type Up } from "./held"
+import type { Change, Thinking } from "./mind"
+import type { PlacesT } from "./places"
 
 type ConversationsOpts = {
-    launcher: Pick<LauncherT, "launch" | "escalations" | "prefer">
-    /** Whether any process on this machine is running that session. */
-    running: (session: string) => boolean
+    launcher: Pick<LauncherT, "launch" | "escalations" | "prefer" | "undisturbed">
+    /** The agents running on this machine, whoever runs them, and word of them coming and going. */
+    machine: { running(session: string): boolean; watch(listener: () => void): () => void }
+    /** Which world each session was sent into, and the way back to it. */
+    places: Pick<PlacesT, "of" | "keep" | "forget">
+    doors: Pick<DoorsT, "ready" | "again">
     /** How long an agent nobody speaks to, doing nothing, is kept up. */
     idleMs?: number
 }
 
-/** One agent held for a person, as a client is told of it. */
-export type Conversation = { session: string; booting: boolean }
+/** One agent held here, as a client is told of it. */
+export type Conversation = {
+    session: string
+    booting: boolean
+    /** Its name and project folder, once it is up. */
+    agent?: { name: string; root: string }
+}
 
 /** A picture shown with a message, whole, as a data address. */
 export type Picture = { uri: string; mime: string; bytes: number }
@@ -24,133 +41,125 @@ type Session = {
     workspace?: string
 }
 
-type Verdict = { allow: boolean; always: boolean }
+/** Opening an agent to follow it. What says how to start it counts only if this is what does. */
+export type AttachInput = Session & Pick<LaunchInput, "env" | "host" | "control"> & {
+    /** Who is following: a name of their own making, the same when they come back. */
+    attachment: string
+    /** Everything, or only where things stand. Only the first starts an agent, or keeps one up. */
+    following: Following
+    /** The newest event they have, when they are coming back. */
+    after?: number
+}
 
-/** An agent that is up, and what it thinks with. Null for one with no model to choose. */
-type Up = { agent: Launched; mind: MindT | null }
-
-type Held = {
-    /** The agent, once it is up. Rejects when it could not start. */
-    ready: Promise<Up>
-    booting: boolean
-    /** Approvals waiting on the person, by the id the session log names them with. */
-    asked: Map<string, (verdict: Verdict) => void>
-    /** Wakes under way. */
-    runs: Set<string>
-    /** A mind on its own clock is waiting on something it began: a model at a long step says nothing for as long as it takes. */
-    working: boolean
-    /** When it last did or was told anything. */
-    touched: number
-    unwatch: (() => void) | null
+/** Which world an agent starts in. */
+type Bound = {
+    /** Null for none: its own address is what counts, unless it was `taken out` of one. */
+    place: Place | null
+    /** It was in it before: the way in is found again first. */
+    returning?: boolean
+    /** It was taken out of the world it was in, and goes to none, its own address included. */
+    out?: boolean
+    /** Done once the same session is let go of elsewhere, and can be started. */
+    after?: Promise<void>
 }
 
 const IDLE_MS = 30 * 60_000
 
-/** The surface a chat's words arrive on: the one a person at this machine speaks through. */
-const CHANNEL = "terminal"
-
 /**
- * Conversations — agents held for a person who is not in a terminal: what an
- * editor's chat speaks through.
+ * Conversations — the agents the daemon runs for whoever talks to them: a terminal, an editor, the
+ * game, or all of them at once. Whoever has one open follows the same feed, speaks into the same
+ * queue, and sees the same approvals.
  *
- * Only speaking crosses here. What the agent says and does is in its session
- * log, which every surface already reads, so there is no second stream to
- * disagree with it.
- *
- * An agent left alone stops itself, and speaking to it again carries on from
- * its log. That is why `say` names the agent as well as the session: whether
- * it is up at that moment is not the caller's to know.
+ * An agent left alone stops itself, and speaking to it again carries on from its log. That is why
+ * `say` names the agent as well as the session: whether it is up at that moment is not the
+ * caller's to know. One sent into a world stays for as long as the world does.
  */
 export function Conversations(opts: ConversationsOpts) {
     const idleMs = opts.idleMs ?? IDLE_MS
-    const held = new Map<string, Held>()
+    const held = new Map<string, HeldT>()
     let sweeping: ReturnType<typeof setInterval> | null = null
+    let unwatch: (() => void) | null = null
+    let disposed = false
 
-    function of(session: string): Held {
+    async function of(session: string): Promise<Up> {
         const conversation = held.get(session)
         if (!conversation) throw err("AGENT_NOT_FOUND", { detail: `no conversation with session ${session} is open here`, context: { session: session } })
-        return conversation
-    }
-
-    /** The agent behind a session, booted if it is not up. Asking twice while it boots waits for the one boot. */
-    async function up(input: Session): Promise<Up> {
-        const known = held.get(input.session)
-        if (known && (known.booting || opts.running(input.session))) return known.ready
-        // Its process went without us: stopped from outside, or crashed.
-        if (known) await release(input.session)
-        if (opts.running(input.session)) {
-            throw err("SESSION_ALREADY_RUNNING", { detail: "another process is running this session", context: { session: input.session } })
-        }
-        return boot(input)
-    }
-
-    async function start(input: Session): Promise<Up> {
-        const agent = await opts.launcher.launch(input.agent, { session: input.session, ...(input.workspace !== undefined ? { workspace: input.workspace } : {}) })
-        const mind = agent.engines ? Mind({ engines: agent.engines, record: agent.record }) : null
-        await mind?.restore()
-        return { agent: agent, mind: mind }
-    }
-
-    function boot(input: Session): Promise<Up> {
-        const conversation: Held = {
-            ready: start(input),
-            booting: true,
-            asked: new Map(),
-            runs: new Set(),
-            working: false,
-            touched: Date.now(),
-            unwatch: null,
-        }
-        held.set(input.session, conversation)
-        conversation.ready = conversation.ready.then(
-            launched => {
-                conversation.booting = false
-                conversation.touched = Date.now()
-                conversation.unwatch = launched.agent.bus.onAny((type, event) => observe(conversation, type, event))
-                sweeping ??= setInterval(sweep, Math.min(idleMs, 60_000))
-                sweeping.unref?.()
-                return launched
-            },
-            (cause: unknown) => {
-                held.delete(input.session)
-                throw cause
-            },
-        )
         return conversation.ready
     }
 
-    function observe(conversation: Held, type: string, event: unknown): void {
-        // Sampled on a timer whether or not it does anything.
-        if (type === "axon:usage") return
-        conversation.touched = Date.now()
-        if (type === "cognet:activity") conversation.working = (event as { data: { working: string[] } }).data.working.length > 0
-        if (!type.startsWith("kernel:run:")) return
-        const run = (event as { context?: { runId?: string } }).context?.runId ?? ""
-        if (type === "kernel:run:start") conversation.runs.add(run)
-        else conversation.runs.delete(run)
-    }
-
-    /** Put a question to the person, and wait for as long as they take. */
-    function ask(request: { call: string; sessionId: string }): Promise<Verdict> {
-        const conversation = held.get(request.sessionId)
-        if (!conversation) return Promise.resolve({ allow: false, always: false })
-        return new Promise(settle => { conversation.asked.set(request.call, settle) })
-    }
-
-    function sweep(): void {
-        for (const [session, conversation] of held) {
-            if (conversation.booting) continue
-            const busy = conversation.runs.size > 0 || conversation.working || conversation.asked.size > 0
-            const gone = !opts.running(session)
-            if (!gone && (busy || Date.now() - conversation.touched < idleMs)) continue
-            release(session).catch(cause => console.error(`[axond] conversation ${session} did not close: ${cause instanceof Error ? cause.message : String(cause)}`))
+    /** The agent behind a session, starting it if it is not up. Asking twice while it boots gives the one boot. */
+    async function hold(input: Session & Partial<AttachInput>): Promise<HeldT> {
+        const known = held.get(input.session)
+        if (known && (known.up === null || opts.machine.running(input.session))) return known
+        // Its process went without us: stopped from outside, or crashed.
+        if (known) await release(input.session)
+        if (opts.machine.running(input.session)) {
+            throw err("SESSION_ALREADY_RUNNING", { detail: "another process is running this session", context: { session: input.session } })
         }
-        if (held.size === 0) rest()
+        // Someone else may have started it while that was let go of.
+        return held.get(input.session) ?? boot(input, { place: opts.places.of(input.session), returning: true })
+    }
+
+    async function up(input: Session): Promise<Up> {
+        const conversation = await hold(input)
+        const now = await conversation.ready
+        conversation.touch()
+        return now
+    }
+
+    function boot(input: Started, { place, returning, out, after }: Bound): HeldT {
+        if (disposed) throw err("DAEMON_NOT_RUNNING", { detail: "the daemon is stopping" })
+        const conversation = Held({
+            session: input.session,
+            place: place,
+            started: startedWith(input),
+            async launch(tell) {
+                await after
+                const world = place && returning ? await opts.doors.again(place) : place
+                return opts.launcher.launch(input.agent, {
+                    session: input.session,
+                    ...(input.workspace !== undefined ? { workspace: input.workspace } : {}),
+                    ...(input.env ? { env: input.env } : {}),
+                    ...(input.host ? { host: input.host } : {}),
+                    ...(input.control ? { control: input.control } : {}),
+                    ...(world ? { connect: world.world } : out ? { connect: null } : {}),
+                    ...tell,
+                })
+            },
+        })
+        held.set(input.session, conversation)
+        conversation.ready.then(watch, () => { if (held.get(input.session) === conversation) held.delete(input.session) })
+        return conversation
+    }
+
+    /** Agents are held: notice the ones that go, and stop the ones left alone. */
+    function watch(): void {
+        if (disposed || sweeping) return
+        sweeping = setInterval(sweep, Math.min(idleMs, 60_000))
+        sweeping.unref?.()
+        unwatch = opts.machine.watch(reap)
     }
 
     function rest(): void {
         if (sweeping) clearInterval(sweeping)
         sweeping = null
+        unwatch?.()
+        unwatch = null
+    }
+
+    function letGo(session: string): void {
+        release(session).catch(cause => console.error(`[axond] conversation ${session} did not close: ${cause instanceof Error ? cause.message : String(cause)}`))
+    }
+
+    /** Whoever has a gone agent open is told so now, not when they next speak. */
+    function reap(): void {
+        for (const [session, conversation] of held) if (conversation.up && !opts.machine.running(session)) letGo(session)
+    }
+
+    function sweep(): void {
+        reap()
+        for (const [session, conversation] of held) if (!conversation.wanted() && Date.now() - conversation.touched >= idleMs) letGo(session)
+        if (held.size === 0) rest()
     }
 
     /** Let one go: what it was asking is refused, and it shuts down through its link, which closes its log. */
@@ -158,16 +167,31 @@ export function Conversations(opts: ConversationsOpts) {
         const conversation = held.get(session)
         if (!conversation) return
         held.delete(session)
-        conversation.unwatch?.()
-        for (const answer of conversation.asked.values()) answer({ allow: false, always: false })
-        conversation.asked.clear()
-        await (await conversation.ready).agent.stop()
+        const settled = await conversation.ready.catch(() => null)
+        conversation.end("stopped")
+        await settled?.agent.stop()
+    }
+
+    /** Start one again in another world, or in none: the same session, started as it was. Whoever has it open comes back to it. */
+    async function restart(session: Session, place: Place | null): Promise<void> {
+        const known = held.get(session.session)
+        if (!known && opts.machine.running(session.session)) {
+            throw err("SESSION_ALREADY_RUNNING", { detail: "another process is running this session", context: { session: session.session } })
+        }
+        const { env, ...started }: Started = known?.started ?? session
+        // Where it was sent when it was started no longer counts.
+        const { AXON_CONNECT: _, ...kept } = env ?? {}
+        const stopped = known?.ready.then(({ agent }) => agent.stop(), () => { /* it never came up */ })
+        known?.end("restarting")
+        await boot({ ...started, env: kept }, { place: place, out: place === null, ...(stopped ? { after: stopped } : {}) }).ready
     }
 
     return {
         /** Every agent held here. */
         async list(): Promise<Conversation[]> {
-            return [...held].filter(([session, { booting }]) => booting || opts.running(session)).map(([session, { booting }]) => ({ session: session, booting: booting }))
+            return [...held].filter(([session, { up }]) => up === null || opts.machine.running(session)).map(([session, { up }]) => ({
+                session: session, booting: up === null, ...(up ? { agent: { name: up.agent.name, root: up.agent.root } } : {}),
+            }))
         },
 
         /** Start a session with an agent, or take up a finished one. Resolves once it can be spoken to. */
@@ -175,15 +199,109 @@ export function Conversations(opts: ConversationsOpts) {
             await up(input)
         },
 
-        /** Say something. Joins the turn under way, or starts one; resolves once it is in the agent's log. */
-        async say(input: Session & { text: string; pictures?: Picture[] }): Promise<void> {
-            const launched = await up(input)
-            of(input.session).touched = Date.now()
-            await launched.agent.link.ingest({
-                content: input.text,
-                channel: CHANNEL,
-                ...(input.pictures?.length ? { stimuli: input.pictures.map(shown) } : {}),
-            })
+        /** Start an agent in a world that is ready for it. It stays until the world goes. */
+        async send(input: { agent: string; place: Place }): Promise<{ session: string; name: string }> {
+            const session = randomUUID()
+            const { agent } = await boot({ agent: input.agent, session: session }, { place: input.place }).ready
+            opts.places.keep(session, input.place)
+            return { session: session, name: agent.name }
+        },
+
+        /**
+         * Send an agent into a world, wherever it is now, or out of the one it's in (`to: null`),
+         * in the same session. It only knows its world from its start, so it starts again: what it
+         * is doing is broken off. The world is made ready first, so one that can't be gone into
+         * leaves it as it was. Resolves with the world's address once it can be spoken to there.
+         */
+        async move(input: Session & { to: string | null }): Promise<string | null> {
+            const { to, ...session } = input
+            const place = to === null ? null : await opts.doors.ready(to)
+            const before = opts.places.of(input.session)
+            if (place && before?.world === place.world && opts.machine.running(input.session)) return place.world
+            const settle = (now: Place | null): void => now ? opts.places.keep(input.session, now) : opts.places.forget(input.session)
+            settle(place)
+            try {
+                await restart(session, place)
+            } catch (cause) {
+                settle(before)
+                throw cause
+            }
+            return place?.world ?? null
+        },
+
+        /** The world a session's agent is in, or goes back to when it's spoken to. Null for none. */
+        async world(session: string): Promise<string | null> {
+            return opts.places.of(session)?.world ?? held.get(session)?.started.env?.AXON_CONNECT ?? null
+        },
+
+        /** A world is gone, and with it whoever was sent there. */
+        left(world: string): void {
+            for (const [session, { place }] of held) if (place?.world === world) letGo(session)
+        },
+
+        /**
+         * Follow an agent: its log so far, then everything as it happens, until it stops or the
+         * follower goes. Following all of one starts it if it is not up.
+         */
+        async *attach(input: AttachInput, signal?: AbortSignal): AsyncGenerator<Frame> {
+            const conversation = input.following === "all" ? await hold(input) : held.get(input.session)
+            if (!conversation) return yield { kind: "closed" }
+            yield* conversation.follow(input, signal)
+        },
+
+        /** Someone who started an agent is done with it: it stops, unless anyone else has it open. */
+        async leave(input: { session: string; attachment: string }): Promise<boolean> {
+            const conversation = held.get(input.session)
+            if (!conversation) return false
+            conversation.attached.delete(input.attachment)
+            if (conversation.place || conversation.started.attachment !== input.attachment || conversation.attached.size > 0) return false
+            letGo(input.session)
+            return true
+        },
+
+        /** Say something: it joins the turn under way at its next step, or starts one. Resolves once it is in the agent's log, or in its queue. */
+        async say(input: Session & { text: string; pictures?: Picture[]; stimuli?: AxonStimulusInput[] }): Promise<void> {
+            const { talk } = await up(input)
+            await talk.say({ content: [input.text], stimuli: [...(input.stimuli ?? []), ...(input.pictures ?? []).map(pictured)] })
+        },
+
+        /** Say something to an agent the speaker has open: any number of things at once, with whatever goes along. */
+        async tell(input: { session: string; message: Message }): Promise<void> {
+            await (await of(input.session)).talk.say(input.message)
+        },
+
+        /** Run one of its scripts, after whatever is under way. Resolves with the script. */
+        async script(input: { session: string; name: string; args: Record<string, unknown> }): Promise<void> {
+            await (await of(input.session)).talk.script(input.name, input.args)
+        },
+
+        /** Run code where the agent's own runs, as a person at its console does. */
+        run: async (input: { session: string; code: string }) => (await of(input.session)).agent.link.run(input.code),
+
+        prompts: async (input: { session: string; request: PromptRequest }) => (await of(input.session)).agent.link.prompts(input.request),
+
+        /** Serve the agent on a port of its own, as `axon dev` does. */
+        serve: async (input: { session: string; on: ServeInput }) => (await of(input.session)).agent.link.serve(input.on),
+
+        /** Take up what its project says now, and say what that is. */
+        async reload(session: string): Promise<AxonBlueprint> {
+            const { agent } = await of(session)
+            await agent.reload()
+            return shown(agent.blueprint)
+        },
+
+        /** Write something a surface did to the agent in the agent's log. */
+        async commit(input: { session: string; type: keyof AxonEventMap; data: AxonEventMap[keyof AxonEventMap] }): Promise<unknown> {
+            return await (await of(input.session)).agent.record.commit(input.type, input.data)
+        },
+
+        /** Ask about, or change, what it thinks with, a step at a time: see `rethink` for the whole of it. */
+        async engine(input: { session: string; ask: EngineAsk }): Promise<EngineAnswer> {
+            const { agent } = await of(input.session)
+            const answer = await engines.ask(agent.engines, input.ask)
+            const conversation = held.get(input.session)
+            conversation?.changed()
+            return { answer: answer, engines: conversation?.standing()?.engines ?? null }
         },
 
         /** What the agent thinks with, and what it could. Brings it up, since only it knows what fits. */
@@ -196,7 +314,6 @@ export function Conversations(opts: ConversationsOpts) {
         async rethink(input: Session & Change): Promise<Thinking> {
             const { mind } = await up(input)
             if (!mind) throw err("MODEL_UNAVAILABLE", { detail: "this agent has no model to choose", context: { session: input.session } })
-            of(input.session).touched = Date.now()
             await mind.choose({ ...(input.model !== undefined ? { model: input.model } : {}), ...(input.effort !== undefined ? { effort: input.effort } : {}) })
             return await mind.look()
         },
@@ -206,22 +323,36 @@ export function Conversations(opts: ConversationsOpts) {
             await opts.launcher.prefer(input.agent, input.model)
         },
 
-        /** Stop what it is doing. It stays up. */
-        async interrupt(session: string): Promise<void> {
-            (await of(session).ready).agent.link.interrupt("user")
+        /** Stop what it is doing. It stays up, and what is waiting to be said to it is said now. */
+        async interrupt(session: string): Promise<boolean> {
+            return (await of(session)).talk.interrupt()
         },
 
-        /** Answer an approval. False when it is no longer being asked. */
+        /** Answer an approval. False when it is no longer being asked: the first answer is the answer. */
         async answer(input: { session: string; id: string } & Verdict): Promise<boolean> {
-            const { asked } = of(input.session)
-            const settle = asked.get(input.id)
-            if (!settle) return false
-            asked.delete(input.id)
-            settle({ allow: input.allow, always: input.always })
-            return true
+            await of(input.session)
+            return held.get(input.session)?.asks.answer(input.id, { allow: input.allow, always: input.always }) ?? false
         },
 
+        /** Shut the agent down, whoever has it open. */
         close: release,
+
+        /** Leave an agent's folder be for as long as this is followed: someone is rewriting it. */
+        async *undisturbed(input: { root: string } & DuringOptions, signal?: AbortSignal): AsyncGenerator<"held"> {
+            let done: () => void = () => {}
+            const over = new Promise<void>(resolve => { done = resolve })
+            signal?.addEventListener("abort", done, { once: true })
+            const began = Promise.withResolvers<void>()
+            const resting = opts.launcher.undisturbed(input.root, () => { began.resolve(); return over }, { selfReloads: input.selfReloads === true })
+            resting.catch(began.reject)
+            try {
+                await began.promise
+                yield "held"
+                await over
+            } finally {
+                done()
+            }
+        },
 
         /**
          * Decide an escalation for an agent this daemon supervises.
@@ -230,25 +361,35 @@ export function Conversations(opts: ConversationsOpts) {
          * job, a schedule — is refused, as it is where there is no decider.
          */
         async decide(context: { agent: string; sessionId: string }, call: EscalationCall): Promise<boolean> {
-            const conversation = held.get(context.sessionId)
-            if (!conversation) return false
+            if (!held.has(context.sessionId)) return false
             const escalations = await opts.launcher.escalations()
             // The surface that answers. The same one every time, so registering it again changes nothing.
-            escalations.handle(ask)
+            escalations.handle(request => held.get(request.sessionId)?.asks.put({ id: request.call, agent: request.agent, fn: request.fn, subject: request.subject })
+                ?? Promise.resolve({ allow: false, always: false }))
             return escalations.decide(context, call)
         },
 
-        /** Stop watching for idle agents. The agents themselves are the agents domain's to stop. */
+        /** The daemon is stopping. The agents are the agents domain's to stop; whoever follows one may come back. */
         dispose(): void {
+            disposed = true
             rest()
-            for (const conversation of held.values()) conversation.unwatch?.()
+            for (const conversation of held.values()) conversation.end("cut")
             held.clear()
         },
     }
 }
 
+/** What of a request says how an agent is started, and nothing of what else was asked. */
+function startedWith({ agent, session, attachment, workspace, env, host, control }: Started): Started {
+    return {
+        agent: agent, session: session,
+        ...(attachment !== undefined ? { attachment: attachment } : {}), ...(workspace !== undefined ? { workspace: workspace } : {}),
+        ...(env ? { env: env } : {}), ...(host ? { host: host } : {}), ...(control ? { control: control } : {}),
+    }
+}
+
 /** A picture as the agent sees it, called what the message calls it. */
-function shown(picture: Picture, index: number) {
+function pictured(picture: Picture, index: number): AxonStimulusInput {
     return {
         type: "cognet:stimulus:visual" as const,
         data: { channel: CHANNEL, kind: "image" as const, caption: `[Image #${index + 1}]`, ref: picture },

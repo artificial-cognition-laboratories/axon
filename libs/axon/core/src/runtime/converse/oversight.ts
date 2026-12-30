@@ -1,7 +1,7 @@
 import { err } from "@arcforge/err"
 import { Mediation } from "@arcforge/kernel"
 import type { AxonSessionT } from "@arcforge/session"
-import { Policy, type AxonBlueprint, type AxonEscalate, type ConverseHappened, type ConverseHost, type ConverseServing, type ConverseStep, type ConverseVerdict, type EngineEffort, type ResolvedCapsulePolicy } from "@arcforge/types"
+import { Policy, type AxonBlueprint, type AxonEscalate, type ConverseBrief, type ConverseHappened, type ConverseHost, type ConverseSaid, type ConverseServing, type ConverseStep, type ConverseVerdict, type EngineEffort, type ResolvedCapsulePolicy } from "@arcforge/types"
 import { Turns } from "./turns"
 
 type OversightOpts = {
@@ -124,11 +124,11 @@ export function Oversight(opts: OversightOpts) {
          * in it. A step's closes when what came of it is known — or when its
          * turn ended without it.
          */
-        watch(serving: () => ConverseServing): (happened: ConverseHappened) => void {
-            const turns = Turns({ session: opts.session, serving: serving })
+        watch(brief: ConverseBrief, serving: () => ConverseServing): (happened: ConverseHappened, said?: ConverseSaid) => void {
+            const turns = Turns({ session: opts.session, brief: brief, serving: serving })
             const mine = new Set<string>()
-            return happened => {
-                turns.watch(happened)
+            return (happened, said) => {
+                turns.watch(happened, said)
                 if (happened.kind === "step" && happened.step !== undefined) mine.add(happened.step)
                 if (happened.kind === "result" && happened.step !== undefined) finish(happened.step, happened.ok ? null : (happened.text ?? "").slice(0, 400))
                 if (happened.kind !== "ended") return

@@ -39,6 +39,8 @@ export type SuperviseInput = {
      * it. Stored verbatim — the daemon never speaks this protocol.
      */
     control?: { port: number; token: string }
+    /** The environment of whoever asked for it — see Supervise. */
+    host?: Readonly<Record<string, string | undefined>>
 }
 
 export type AgentsOpts = {
@@ -410,6 +412,7 @@ export function Agents(opts: AgentsOpts) {
                 sessionId: input.sessionId,
                 blueprint: input.blueprint,
                 agent: input.agent,
+                ...(input.host ? { host: input.host } : {}),
             })
             const managed = {
                 ...live,

@@ -309,3 +309,26 @@ describe("a reply that arrives empty", () => {
         expect(contents(model.sent[1]!).at(-1)).toContain("arrived empty")
     })
 })
+
+test("whoever keeps the record is told what a conversation was opened with, and each thing said as it is taken in", async () => {
+    const at = await mkdtemp(join(tmpdir(), "axon-loop-"))
+    folders.push(at)
+    const driver = Loop({ engine: engine(() => "ok"), sees: false })
+    const seen: string[] = []
+    const held = Conversations({ driver: () => driver, host: HOST, folder: at, lost: () => {}, watch: brief => {
+        seen.push(`opened: ${brief.instructions}`)
+        return (happened, said) => { if (happened.kind === "said") seen.push(`said: ${said?.text}`) }
+    } })
+    const { id } = await held.call("open", { brief: { instructions: "be brief" } }) as { id: string }
+    let heard = 0
+    for (const text of ["one", "two"]) {
+        await held.call("say", { id: id, said: { text: text } })
+        for (let over = false; !over;) {
+            const got = await held.call("next", { id: id, heard: heard }) as { heard: number; happened: ConverseHappened[] }
+            heard = got.heard
+            over = got.happened.some(one => one.kind === "ended")
+        }
+    }
+    await held.close()
+    expect(seen).toEqual(["opened: be brief", "said: one", "said: two"])
+})

@@ -70,6 +70,12 @@ process.env.AXON_STORE_ROOT ??= join(
 )
 
 /**
+ * And its own machine daemon. A terminal's agents are run by the daemon, so a test that spawns one
+ * through `usePlatform()` would otherwise do it in the developer's.
+ */
+process.env.AXON_DAEMON_DIR ??= join(process.env.AXON_STORE_ROOT, "daemon")
+
+/**
  * The suite gets its OWN resolved-tree cache, not the developer's.
  *
  * Without this every fixture's install resolves into `~/.axon/cache/trees` and

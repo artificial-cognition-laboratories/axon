@@ -7,7 +7,7 @@ export { detectKind } from "./kinds"
 // Exported because the extension loader watches a PROFILE, which is a project
 // root that nothing calls Project() on — it is scaffolded and loaded rather
 // than opened. The watcher itself is kind-agnostic.
-export { Watcher, type WatcherT } from "./watcher"
+export { Watcher, type WatcherT, type DuringOptions } from "./watcher"
 export type { PrepareResult } from "./prepare"
 // PublishStep is the CLI's progress contract — a publish spends real time in
 // each step, and the renderer needs the union to know what it is showing.

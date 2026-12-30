@@ -14,6 +14,8 @@ export type TerraverseLabOpts = {
     build: "production" | "development"
     /** The `terra` to run; see Terra. */
     terra?: string
+    /** One of its worlds is gone, by name. */
+    ended?: (world: string) => void
 }
 
 /**
@@ -46,6 +48,7 @@ export function TerraverseLab(opts: TerraverseLabOpts) {
         servers: servers,
         processes: processes,
         notice: (world, text) => notice(`${world}: ${text}`),
+        ended: world => opts.ended?.(world),
     })
     const interventions = Interventions({ root: opts.root, execute: action => execute(action) })
 
@@ -61,7 +64,7 @@ export function TerraverseLab(opts: TerraverseLabOpts) {
      */
     async function intended(name: string | undefined): Promise<string> {
         if (!name) return worlds.only()
-        await worlds.start(name)
+        await worlds.start(name, "empty")
         return name
     }
 
@@ -69,14 +72,16 @@ export function TerraverseLab(opts: TerraverseLabOpts) {
         async state(): Promise<LabState> {
             const problem = terra.problem()
             const live = worlds.state()
+            // terra says which worlds there are: without it there are none to show, and `problem` says why
+            const { worlds: saved, open } = problem ? { worlds: [], open: [] } : await worlds.all()
             return {
                 id: "terraverse",
                 title: "Terraverse",
                 controls: [],
                 controlProblem: live.length > 0 ? "Terraverse has no interventions yet" : "no world is running",
                 problem: problem,
-                // terra says which worlds there are: without it there are none to show, and `problem` says why
-                worlds: problem ? [] : await worlds.list(),
+                worlds: saved,
+                open: open,
                 running: live,
                 bodies: worlds.each().flatMap(world => world.bodies.list()),
                 halted: null,
@@ -85,14 +90,14 @@ export function TerraverseLab(opts: TerraverseLabOpts) {
                 bridge: await terra.state(),
             }
         },
-        start: (input: { name: string }): Promise<RunningWorld> => worlds.start(input.name),
+        start: (input: { name: string; until?: "empty" }): Promise<RunningWorld> => worlds.start(input.name, input.until ?? "stopped"),
         /** A world the player opened in the game, by its address: spoken for, so agents can go in. Stopping it lets it go. */
         attach: (input: { address: string }): Promise<RunningWorld> => worlds.attach(input.address),
         stop: (input?: { name: string }): Promise<void> => (input ? worlds.stop(input.name) : worlds.stopAll()),
         async restart(input?: { name: string }): Promise<void> {
             const name = input?.name ?? worlds.only()
             await worlds.stop(name)
-            await worlds.start(name)
+            await worlds.start(name, "stopped")
         },
         logs(input?: { lines?: number }): { server: string[] } {
             return { server: worlds.log(null, input?.lines ?? 200) }

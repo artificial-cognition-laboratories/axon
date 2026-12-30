@@ -28,7 +28,8 @@ input with no output yet, rather than a guess at one.
 ## Reading the document
 
 This is for a cognet that builds its own context. The default cognet talks with its model
-instead, and for one of its turns the pane shows the reply and what it cost.
+instead, and for one of its turns the pane shows what was new — its instructions, the first
+time, and what was said to it — and the reply.
 
 Context is rendered as [AIR](/docs/v2/concepts/air-format), which is tag-structured, so
 the pane slices it by section:

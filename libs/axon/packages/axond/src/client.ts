@@ -1,9 +1,11 @@
-import { Receiver } from "./control/stream"
-import type { AxonEngineRequest } from "@arcforge/types"
+import type { ConnectionT } from "./control/connection"
+import { Follow, Receiver } from "./control/stream"
+import type { AxonBlueprint, AxonEngineRequest, AxonRunResult, PromptRequest, ServeInput } from "@arcforge/types"
 import { Agents, type AttachResult } from "@arcforge/cloud"
 import { Caller, Connection, daemonPaths, Lifecycle, remoteClient, socketFetch, type RemoteClient } from "./control/index"
 import type { AgentRecord, AgentsState, Program } from "./agents/index"
-import type { Change, Conversation, Picture, Thinking } from "./conversations/index"
+import type { Message } from "@arcforge/platform/build/runtime"
+import type { AttachInput, Change, Conversation, EngineAnswer, EngineAsk, Frame, Picture, Thinking } from "./conversations/index"
 import type { InstallableRuntime, ModelRecord, ModelsState } from "./models/index"
 import type { Download } from "./models/downloads"
 import type { Actor, Job, JobsState } from "./jobs/index"
@@ -63,7 +65,8 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
     const caller = Caller({ paths: paths })
     const call: typeof caller = (path, arg) => connection.through(() => caller(path, arg))
     const receiver = Receiver({ socket: paths.socket })
-    const streamed = <T>(open: () => AsyncIterable<T>) => gated(connection.ensure, open)
+    const follow = Follow({ socket: paths.socket })
+    const streamed = <T>(open: () => AsyncIterable<T>) => gated(connection, open)
     /**
      * Whether a daemon is listening, answered WITHOUT one.
      *
@@ -155,19 +158,47 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             /** Stop one agent. False when nothing by that id was running. */
             stop: (sessionId: string) => call(["agents", "stop"], sessionId) as Promise<boolean>,
         },
-        /** Agents held for a person outside a terminal. What they say and do is read from their session log. */
+        /** Agents the daemon runs for whoever talks to them, from anywhere, at once. */
         conversations: {
             /** Every agent held, booting or up. */
             list: () => call(["conversations", "list"]) as Promise<Conversation[]>,
             /** Start a session with an agent (a path, a name), or take up a finished one. */
             open: (input: { agent: string; session: string; workspace?: string }) => call(["conversations", "open"], input) as Promise<void>,
+            /** Send it into a world (`world://…`, `terra://localhost:<port>`), or out of the one it's in, starting it again in the same session. */
+            move: (input: { agent: string; session: string; workspace?: string; to: string | null }) => call(["conversations", "move"], input) as Promise<string | null>,
+            /** The world it's in, or goes back to when it's spoken to. */
+            world: (session: string) => call(["conversations", "world"], session) as Promise<string | null>,
             /** Say something: joins the turn under way or starts one, starting the agent first if it has stopped. */
             say: (input: { agent: string; session: string; workspace?: string; text: string; pictures?: Picture[] }) => call(["conversations", "say"], input) as Promise<void>,
             /** Stop what it is doing. It stays up. */
-            interrupt: (session: string) => call(["conversations", "interrupt"], session) as Promise<void>,
+            interrupt: (session: string) => call(["conversations", "interrupt"], session) as Promise<boolean>,
             /** Answer an approval, by the id its session log names it with. False when it is no longer asked. */
             answer: (input: { session: string; id: string; allow: boolean; always: boolean }) => call(["conversations", "answer"], input) as Promise<boolean>,
-            /** Shut the agent down. */
+            /**
+             * Follow an agent: its log so far, then everything as it happens, until it stops or `signal`.
+             * Following all of one starts it if it is not up. `Attached` holds one of these open as an agent.
+             */
+            attach: (input: AttachInput, signal?: AbortSignal) => streamed(() => follow<Frame>(["conversations", "attach"], input, signal)),
+            /** Be done with an agent this attachment started: it stops, unless anyone else has it open. */
+            leave: (input: { session: string; attachment: string }) => call(["conversations", "leave"], input) as Promise<boolean>,
+            /** Say something to an agent that is open, with whatever goes along. */
+            tell: (input: { session: string; message: Message }) => call(["conversations", "tell"], input) as Promise<void>,
+            /** Run one of its scripts, after whatever is under way. Resolves with the script. */
+            script: (input: { session: string; name: string; args: Record<string, unknown> }) => call(["conversations", "script"], input) as Promise<void>,
+            /** Run code where the agent's own runs. */
+            run: (input: { session: string; code: string }) => call(["conversations", "run"], input) as Promise<AxonRunResult>,
+            prompts: (input: { session: string; request: PromptRequest }) => call(["conversations", "prompts"], input),
+            /** Serve the agent on a port of its own. */
+            serve: (input: { session: string; on: ServeInput }) => call(["conversations", "serve"], input) as Promise<{ port: number }>,
+            /** Take up what its project says now, and say what that is. */
+            reload: (session: string) => call(["conversations", "reload"], session) as Promise<AxonBlueprint>,
+            /** Write something a surface did to the agent in the agent's log. */
+            commit: (input: { session: string; type: string; data: unknown }) => call(["conversations", "commit"], input),
+            /** Ask about, or change, what it thinks with, a step at a time. */
+            engine: (input: { session: string; ask: EngineAsk }) => call(["conversations", "engine"], input) as Promise<EngineAnswer>,
+            /** Leave an agent's folder be for as long as this is followed. Yields once nobody will reload it. */
+            undisturbed: (input: { root: string; selfReloads?: boolean }, signal?: AbortSignal) => streamed(() => follow<"held">(["conversations", "undisturbed"], input, signal)),
+            /** Shut the agent down, whoever has it open. */
             close: (session: string) => call(["conversations", "close"], session) as Promise<void>,
             /** What the agent thinks with, and every model it could. Starts it if it is not up. */
             thinking: (input: { agent: string; session: string; workspace?: string }) => call(["conversations", "thinking"], input) as Promise<Thinking>,
@@ -385,7 +416,13 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
 export type AxonDaemonT = ReturnType<typeof AxonDaemon>
 
 /** A stream that opens only once the daemon is up. Not retried: a stream is not idempotent. */
-async function* gated<T>(ensure: () => Promise<void>, open: () => AsyncIterable<T>): AsyncGenerator<T> {
-    await ensure()
-    yield* open()
+async function* gated<T>(connection: ConnectionT, open: () => AsyncIterable<T>): AsyncGenerator<T> {
+    await connection.ensure()
+    try {
+        yield* open()
+    } catch (cause) {
+        // Whoever opens the next one brings the daemon up again.
+        connection.failed(cause)
+        throw cause
+    }
 }

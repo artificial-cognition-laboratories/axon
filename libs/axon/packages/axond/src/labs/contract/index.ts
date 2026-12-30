@@ -42,12 +42,25 @@ export type LabIntervention = { id: string; at: number; action: LabAction; statu
 /** A persistent world available from a lab. A save may be a file or a directory. */
 export type WorldInfo = {
     name: string
+    /** What its game calls it, when that isn't its name. */
+    title?: string
     path: string
     modifiedAt: string
     /** Lab-managed save, or a personal save offered for import. */
     source?: "lab" | "minecraft" | "prism"
     /** Present when the engine has one meaningful save-file size. */
     bytes?: number
+}
+
+/** A world already open on this machine that the lab doesn't speak for yet: `attach` to its address and it does. */
+export type OpenWorld = {
+    title: string
+    /** Where players join it. */
+    address: string
+    /** Its save, which is one of the lab's worlds or somewhere else altogether. */
+    path: string
+    /** Opened by a player, from inside the game, or served by the game's own tools. */
+    by: "game" | "tools"
 }
 
 /** Something the world saw happen during a scenario run, on the wall clock (`at`, ms) and the game's (`tick`). */
@@ -99,6 +112,8 @@ export type StudioOpened = { on: "desktop" } | { on: "fleet"; url: string }
 /** The lab's currently running world host. */
 export type RunningWorld = {
     name: string
+    /** What its game calls it, when that isn't its name. */
+    title?: string
     path: string
     state: "starting" | "running" | "stopping"
     /** The host humans and managed bodies connect to. */
@@ -260,6 +275,8 @@ export type LabState = {
     /** Null when everything a world needs is installed; otherwise what is missing. */
     problem: string | null
     worlds: WorldInfo[]
+    /** Worlds open on this machine that aren't in `running`. Absent for a lab that can't tell. */
+    open?: OpenWorld[]
     /**
      * The worlds running now, beside each other — a lab serves as many as it
      * is asked for, so two agents can be in two worlds of one lab at once.
@@ -296,8 +313,12 @@ export type LabT = {
      * Serve one of its worlds, beside whatever else it is serving, and give
      * back the world now running. Already running: that one, unchanged —
      * asking for a world that is already up is how an agent joins it.
+     *
+     * `until: "empty"` is for a world started for whoever is about to go in: it closes by itself
+     * some minutes after the last of them, person or agent, has left. Without it the world stays
+     * up until it's stopped, as it does in a lab that can't tell who is in one.
      */
-    start(input: { name: string }): Promise<RunningWorld>
+    start(input: { name: string; until?: "empty" }): Promise<RunningWorld>
     /**
      * Speak for a world already running on this machine, by the address players join it on —
      * one the player opened in the game — so agents can be put in it. Already attached (or

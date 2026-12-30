@@ -1,6 +1,8 @@
 import { err } from "@arcforge/err"
 import type { PlatformT } from "@arcforge/platform"
-import type { EngineSelection, SupervisorToAgent } from "@arcforge/types"
+import type { DuringOptions } from "@arcforge/platform/build/project"
+import type { SpawnOpts } from "@arcforge/platform/build/runtime"
+import type { AxonBlueprint, EngineSelection, SupervisorToAgent } from "@arcforge/types"
 import type { AgentsT } from "../agents/index"
 import type { SessionRecord } from "../conversations/index"
 
@@ -11,16 +13,33 @@ export type Launched = {
     name: string
     /** The agent's project folder — where its sessions are recorded. */
     root: string
-    link: Pick<SupervisorToAgent, "request" | "ingest" | "interrupt">
+    /** The folder its work is done in. */
+    workspace: string
+    pid: number
+    tier: "none" | "auto" | "container" | "hardened"
+    /** What it is running now: a reload replaces it. */
+    readonly blueprint: AxonBlueprint
+    link: Pick<SupervisorToAgent, "request" | "ingest" | "interrupt" | "run" | "prompts" | "serve">
     /** Everything it commits to its session, as it does. */
     bus: { onAny(handler: (type: string, event: unknown) => void): () => void }
     /** What it thinks with. Null for a cognet that asks for no engine. */
     engines: EngineSelection | null
     /** Its session log: read as it stands, and written to by whoever runs it. */
     record: SessionRecord
+    /** Take up what its project says now. */
+    reload(): Promise<void>
     /** Shuts it down through its link, which drains it and closes its session log. */
     stop(): Promise<void>
 }
+
+/** How an agent is started, beyond which one it is. */
+export type LaunchInput = {
+    job?: string
+    /** A world address (`world://…`) the agent embodies in, as `-c` gives one. Null for nowhere, whatever address its own `.env` has. */
+    connect?: string | null
+    /** The id to run under, taken up where it left off if it has a log. */
+    session?: string
+} & Pick<SpawnOpts, "workspace" | "env" | "host" | "control" | "onProgress" | "onTiming">
 
 /**
  * Launcher — boots an agent the daemon was asked to run, by reference (a path,
@@ -48,7 +67,7 @@ export type Launched = {
  * Shared by everything in the daemon that boots agents — a job's run, a lab's
  * scenario run — so there is one platform and one way to do it.
  */
-export function Launcher(opts: { agents: AgentsT; version?: string }) {
+export function Launcher(opts: { agents: AgentsT; version?: string; /** The store whose profile agents run under: the daemon's own. */ store: string }) {
     let platform: PlatformT | null = null
 
     async function current(): Promise<PlatformT> {
@@ -61,6 +80,9 @@ export function Launcher(opts: { agents: AgentsT; version?: string }) {
             // The seam. The daemon holds the credential and owns the process;
             // the platform only builds what gets booted.
             daemon: opts.agents,
+            store: opts.store,
+            // A daemon run from a checkout gives its agents that checkout's framework, as `axonl` does.
+            ...(process.env.AXON_WORKSPACE ? { frameworkSource: "workspace" as const, repoRoot: process.env.AXON_WORKSPACE } : {}),
         })
         return platform
     }
@@ -81,16 +103,23 @@ export function Launcher(opts: { agents: AgentsT; version?: string }) {
             const project = await (await current()).agents.resolve(ref)
             await project.model.set(model)
         },
-        /** `session`: the id to run under, taken up where it left off if it has a log. `connect`: a world address (`world://…`) the agent embodies in, as `-c` gives one. */
-        async launch(ref: string, input: { job?: string; connect?: string; session?: string; workspace?: string } = {}): Promise<Launched> {
+        /**
+         * Leave an agent's folder to someone rewriting it, until `work` ends: a reload half way
+         * through an install finds an agent that isn't there.
+         */
+        async undisturbed(root: string, work: () => Promise<void>, options: DuringOptions): Promise<void> {
+            const project = await (await current()).agents.resolve(root)
+            await project.watcher.during(work, options)
+        },
+        async launch(ref: string, input: LaunchInput = {}): Promise<Launched> {
+            const { connect, workspace, env, ...others } = input
             const host = await current()
             const project = await host.agents.resolve(ref)
             const instance = await host.agents.spawn(project, {
+                ...others,
                 // Never where the daemon happens to have been started, which is nobody's choice.
-                workspace: input.workspace ?? project.root,
-                ...(input.session ? { session: input.session } : {}),
-                ...(input.job ? { job: input.job } : {}),
-                ...(input.connect ? { env: { AXON_CONNECT: input.connect } } : {}),
+                workspace: workspace ?? project.root,
+                env: { ...env, ...(connect === undefined ? {} : { AXON_CONNECT: connect ?? "" }) },
             })
             if (instance.source.kind !== "linked") {
                 throw err("CLI_AGENT_NOT_LOCAL", {
@@ -103,6 +132,11 @@ export function Launcher(opts: { agents: AgentsT; version?: string }) {
                 session: instance.sessionId,
                 name: source.project.name,
                 root: source.project.root,
+                workspace: workspace ?? project.root,
+                pid: source.agent.pid,
+                tier: source.agent.tier,
+                get blueprint() { return source.agent.blueprint },
+                reload: () => source.agent.reload(),
                 link: source.agent.link,
                 bus: source.agent.bus,
                 engines: source.agent.engines ?? null,

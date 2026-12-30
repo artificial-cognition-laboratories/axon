@@ -1,11 +1,11 @@
 import type { AxonHost, AxonT } from "@arcforge/core"
 import type { AxonBlueprint } from "@arcforge/types"
-import type { AxonSessionT } from "@arcforge/session"
 import type { AxonCloudClient } from "@arcforge/cloud"
 import type { StoreT } from "../../services/store"
 import type { ProjectT, ProjectsT } from "../project"
-import type { AgentT } from "./agent"
+import type { AgentT, LinkedRuntime } from "./agent"
 import { type AgentSupervisor, Instances, type InstanceT } from "./instances"
+import type { AgentRunner } from "./runner"
 import { Resolve } from "./resolve"
 import { Requests } from "./requests"
 import { Escalations } from "./escalations"
@@ -24,6 +24,8 @@ type RuntimeOpts = {
      * Optional: see PlatformOpts.daemon. `spawn` refuses without it.
      */
     daemon?: AgentSupervisor
+    /** Runs this platform's agents instead of it — see AgentRunner. */
+    runner?: AgentRunner
     store: StoreT
     projects: ProjectsT
     /** Platform invocation directory inherited by every spawned capsule. */
@@ -63,6 +65,7 @@ export function Runtime(opts: RuntimeOpts) {
 
     const instances = Instances({
         ...(opts.daemon ? { daemon: opts.daemon } : {}),
+        ...(opts.runner ? { runner: opts.runner } : {}),
         store: opts.store,
         projects: opts.projects,
         resolve: resolve,
@@ -109,6 +112,7 @@ export function Runtime(opts: RuntimeOpts) {
         attach: instances.attach,
         focus: instances.focus,
         stop: instances.stop,
+        leave: instances.leave,
         shutdown: instances.shutdown,
         children: instances.children,
         onSpawn: instances.onSpawn,
@@ -221,7 +225,7 @@ export function Runtime(opts: RuntimeOpts) {
          * never rewrite it — so every log projection reads the same record
          * the agent is writing into.
          */
-        get session(): AxonSessionT | null {
+        get session(): LinkedRuntime["session"] | null {
             const instance = instances.focused()
             if (!instance || instance.source.kind === "remote") return null
             return instance.source.agent.session
