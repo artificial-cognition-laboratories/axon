@@ -16,7 +16,7 @@
     </p>
 
     <ul>
-        <li><code>axon.config.ts</code> — your modules, engine, and policy</li>
+        <li><code>axon.config.ts</code> — your model, modules and policy</li>
         <li><code>src/boot.vue</code> — this file: who you are</li>
         <li><code>src/tools/</code> — functions you can call, compiled into your scope</li>
         <li><code>src/prompts/</code> — reusable procedures</li>
@@ -144,7 +144,7 @@
 
     <p>
         An agent is a directory with an <code>axon.config.ts</code> — modules,
-        an engine, and a <code>src/boot.vue</code> that says who it is. Nothing
+        a model, and a <code>src/boot.vue</code> that says who it is. Nothing
         else is required.
     </p>
 

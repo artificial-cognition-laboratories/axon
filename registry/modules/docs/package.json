@@ -1,6 +1,6 @@
 {
   "name": "@axon/docs",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "The Axon platform documentation, installable as agent knowledge.",
   "type": "module",
   "private": false,

@@ -1,7 +1,7 @@
 {
   "name": "@axon/zeno",
   "description": "A general purpose coding agent and Axon's default agent.",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "private": false,
   "type": "module",
   "dependencies": {
