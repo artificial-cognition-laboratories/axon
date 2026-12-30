@@ -1,4 +1,4 @@
-import { onnx } from "@arcforge/platform/build/project"
+import { onnx } from "@arcforge/platform/onnx"
 import { RUNNABLE, SHARD } from "./formats"
 
 /** Plan one supported artifact or one coherent ONNX set. */

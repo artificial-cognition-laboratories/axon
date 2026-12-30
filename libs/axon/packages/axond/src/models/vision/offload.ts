@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads"
-import { workerPath } from "@arcforge/platform"
+import { workerPath } from "@arcforge/platform/packaged"
 import { Calls, type CallsT } from "./calls"
 import type { TaskName } from "./protocol"
 import type { Device, VisionTask } from "./types"

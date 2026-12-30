@@ -1,6 +1,6 @@
 {
     "name": "@arcforge/session",
-    "version": "2.0.255",
+    "version": "2.0.256",
     "license": "Apache-2.0",
     "description": "The Axon session — the durable event log every layer of the stack reads and writes through.",
     "type": "module",
@@ -46,5 +46,5 @@
         "agent-runtime",
         "typescript"
     ],
-    "axonRevision": "beedce29f2951b426f6ed39fe36e311da537ef87"
+    "axonRevision": "c7db66a56fbeab4a7e7de60fe441123852ec4d71"
 }

@@ -1,4 +1,4 @@
-import { workerPath } from "@arcforge/platform"
+import { workerPath } from "@arcforge/platform/packaged"
 import type { LoadedWeight, ModelAdapter } from "../adapter"
 import { Link } from "./link"
 import type { HostedRuntime, Loaded } from "./protocol"
