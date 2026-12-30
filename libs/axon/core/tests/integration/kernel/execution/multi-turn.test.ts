@@ -30,7 +30,7 @@ describe("kernel execution: multi-turn continuation", () => {
 
         const types = runtime.session.entries.map(e => e.type)
 
-        expect(types).toEqual(["cognet:stimulus:text", "cognet:action:typescript", "cognet:action:result", "cognet:output:text", "axon:agent:done"])
+        expect(types).toEqual(["cognet:stimulus:text", "cognet:action:typescript", "cognet:action:result", "cognet:output:text"])
 
         await runtime.shutdown()
     })
@@ -53,7 +53,6 @@ describe("kernel execution: multi-turn continuation", () => {
             "cognet:output:text",
             // The turn boundary the model declared, written down so it reads
             // its own <done/> back on the next call.
-            "axon:agent:done",
         ])
 
         await runtime.shutdown()

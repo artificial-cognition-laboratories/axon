@@ -1,4 +1,5 @@
 import { err } from "@arcforge/err"
+import { faulted } from "@arcforge/kernel"
 import type { AxonSessionT } from "@arcforge/session"
 import type { ConverseHappened, ConverseServing, ConverseUsage } from "@arcforge/types"
 
@@ -38,10 +39,10 @@ export function Turns(opts: TurnsOpts) {
         const durationMs = Date.now() - of.began
         const { usage } = of
         if (happened.why === "failed") {
-            const fault = { code: "UNKNOWN" as const, message: happened.text ?? "the turn failed without saying why", retryable: false, provider: of.provider, model: of.model }
+            const fault = { ...(happened.fault ?? { code: "UNKNOWN" as const, message: happened.text ?? "the turn failed without saying why", retryable: false }), provider: of.provider, model: of.model }
             write(of, () => opts.session.commit("kernel:engine:failed", { attempts: 1, fault: fault, durationMs: durationMs }, { spanId: of.spanId }))
             // No call is waiting to be refused with it, and the person is: it is raised where it is known.
-            opts.session.reportError(err("MODEL_TURN_FAILED", { detail: fault.message, context: { provider: of.provider, model: of.model } }))
+            opts.session.reportError(faulted(fault) ?? err("MODEL_TURN_FAILED", { detail: fault.message, context: { provider: of.provider, model: of.model } }))
             return
         }
         write(of, () => opts.session.commit("kernel:engine:complete", {

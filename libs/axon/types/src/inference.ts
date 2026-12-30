@@ -262,7 +262,7 @@ export type EngineRequirement = {
      * role with no candidate is a hard failure at prepare.
      *
      * This is the whole degradation story: a cognet checks
-     * `kernel.engine.has(name)` and takes a cheaper path when a role is
+     * `available` and takes a cheaper path when a role is
      * unfilled, which is what lets compression, filtering and attention land
      * without breaking a user who has one local model and no network.
      */
@@ -286,7 +286,7 @@ export type EngineRequirement = {
  * What a cognet declares — role name to requirement.
  *
  * A MAP, for the reason `models:` is a map: the key is the brain's own
- * vocabulary. `kernel.engine("percept")` says what the engine is FOR, and
+ * vocabulary. A role's name says what the engine is FOR, and
  * swapping what fills it is the user's business, expressed nowhere in the
  * cognet's source.
  */
@@ -353,7 +353,7 @@ export type EngineCapability = {
  * A resolved binding: the role, and what got put in it.
  *
  * The cognet never sees this. It is what `axon prepare` reports, what the
- * TUI renders, and what the kernel holds so `kernel.engine(name)` is a map
+ * TUI renders, and what the kernel holds so finding a role is a map
  * lookup rather than a query — resolution happens once, at boot, so a call
  * site can never block on it and can never fail differently on the second
  * tick than the first.

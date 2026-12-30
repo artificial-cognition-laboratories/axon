@@ -15,11 +15,6 @@
     "@axon/docs": "^1.0.1",
     "@arcforge/err": "file:/home/cody/git/arclabs/libs/axon/packages/err"
   },
-  "axon": {
-    "trackedFrom": {
-      "@axon/zero": "http://127.0.0.1:3099"
-    }
-  },
   "overrides": {
     "@arcforge/types": "file:/home/cody/git/arclabs/libs/axon/types",
     "@arcforge/engines": "file:/home/cody/git/arclabs/libs/axon/packages/engines",

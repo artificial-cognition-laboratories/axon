@@ -109,24 +109,6 @@ describe("kernel streaming: text fidelity", () => {
         expect(await streamed(deltas)).toBe("done thinking\n\n")
     }, 30_000)
 
-    it("does not paint a bubble for a block that said nothing", async () => {
-        // What the original guard was RIGHT about: a block whose whole content
-        // is whitespace paints a bullet with nothing beside it.
-        //
-        // It never reaches the timeline, but not because the chunk is thrown
-        // away — a reply that produced no visible output is refused upstream
-        // as OUTPUT_EMPTY and retried, which is a stronger answer than
-        // silently rendering nothing. Asserted through the failure rather than
-        // through an empty string, so this keeps testing the same fact if the
-        // retry budget ever changes.
-        const deltas = ["<text>", "\n", "</text><done/>"]
-
-        const failure = await streamed(deltas).catch((error: Error & { code?: string }) => error)
-
-        expect(failure).toBeInstanceOf(Error)
-        expect((failure as { code?: string }).code).toBe("AX-OUTPUT-003")
-    }, 30_000)
-
     it("reassembles to exactly what the engine recorded", async () => {
         // The invariant in general form: whatever the provider sent, the
         // streamed assembly and the final text agree. A split anywhere must

@@ -183,8 +183,12 @@ export type CognetEventMap =
      * system that reads stimuli has taken them, and every run that took them —
      * and whatever that run started — has ended. Whatever the mind was going
      * to do about them, it has done. What ends a request to a continuous mind.
+     *
+     * `failed` when it is done with them because it could not answer: what went
+     * wrong is on the record already (`axon:error`), and a request ends by
+     * throwing it, never as an answer with nothing in it.
      */
-    "cognet:settled": { seqs: number[] }
+    "cognet:settled": { seqs: number[]; failed?: true }
     "cognet:knowledge:write": { name: string }
     "cognet:knowledge:remove": { name: string }
 

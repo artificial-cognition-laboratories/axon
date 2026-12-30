@@ -77,7 +77,7 @@ describe("Event ontology", () => {
             "axon:kernel:start", "axon:kernel:complete",
             "cognet:load:start", "cognet:load:complete",
             "kernel:run:start", "kernel:run:complete",
-            "kernel:engine:start", "kernel:engine:complete",
+            "kernel:service:start", "kernel:service:complete",
             "cognet:tick:start", "cognet:tick:complete",
             "cognet:phase:start", "cognet:phase:complete",
             "cognet:unload:start", "cognet:unload:complete",

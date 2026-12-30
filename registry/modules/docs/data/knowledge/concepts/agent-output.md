@@ -1,127 +1,69 @@
 ---
 title: Agent Output
-description: "Why Axon agents emit executable TypeScript instead of a structured tool-calling protocol, and what that removes from the system."
+description: "Axon agents act by writing TypeScript instead of calling a list of tools one at a time, and what that removes from the system."
 ---
 
 # The agent speaks TypeScript
 
-Most tool-calling systems use a structured protocol: the model emits a JSON object with a
-function name and arguments, the framework deserializes it, looks the function up in a
-registry, calls it, and serializes the result back. There's a translation layer at every
-step.
+Most agents are given a list of tools. The model names one, fills in its arguments as JSON, waits,
+and does it again. An agent with fifty tools carries fifty schemas, and a job that takes ten calls
+takes ten trips.
 
-Axon does not work this way.
+An Axon agent has one way to act: it writes TypeScript, and the agent runs it.
 
-The model emits TypeScript. The capsule runs it. The stdout comes back as the next entry
-in the timeline.
+## Two things it can do
 
-## The output surface
+**Say something.** Ordinary Markdown, streamed to you as it is written.
 
-The agent has exactly two output variants, both defined in the `<contract>` block of the
-AIR context window:
+**Run code.** One tool, `run`, which takes TypeScript and gives back the value of its last expression,
+or its error. A model with no support for tools writes the code between `<run>` tags instead.
 
-**`<typescript>`** — executable code. Emitted when the agent needs to act on the
-environment. Runs immediately in the capsule. The runtime stops and waits for the result
-before continuing the loop.
+A model that comes as a program of its own, like Codex, also has that program's tools for files and
+commands. `run` is how it reaches what only your agent can do.
 
-**`<text>`** — plain language. Emitted when the agent is communicating with the user.
-Not executed. Streamed directly to output.
+## Tools are functions
 
-That's the entire surface. There is no third mode, no hybrid, no escape hatch.
+Every function your agent exports from `src/tools/`, and every one its modules add, is told to the
+model as a TypeScript declaration:
 
-## What happens when the agent acts
-
-When the model emits a `<typescript>` block:
-
-1. The runtime passes the block to the capsule scope
-2. The capsule runs the code against the declared tool namespaces
-3. Stdout is captured and returned as a `<stdout for="..." ok="true|false">` entry
-4. That entry is injected into the next tick's timeline
-5. The loop continues — the model reads the result and decides what to do next
-
-The model never calls functions directly. It writes code that calls functions. The capsule
-executes that code on the user's machine, in the user's filesystem, under the policy
-declared in `axon.config.ts`.
-
-## Tools as TypeScript declarations
-
-Every tool available to the agent is declared as a TypeScript namespace in the `<env>`
-block:
-
-```xml
-<env>
-    <scope lang="ts">
-        declare namespace fs {
-          export declare function read(path: string): Promise<string>;
-          export declare function write(path: string, content: string): Promise<{ bytes: number }>;
-          export declare function list(path: string): Promise<Array<{ name: string; type: "file" | "directory" }>>;
-        }
-
-        declare const process: {
-          run(command: string, opts?: { cwd?: string }): Promise<{ ok: boolean; stdout: string; stderr: string }>
-        }
-    </scope>
-</env>
+```ts
+/** Read a file as UTF-8 text. */
+declare function read(path: string): Promise<string>
 ```
 
-The model sees typed declarations. It writes code against those types. When the code
-runs, the implementations behind the declarations are the actual tool functions you
-defined in `src/tools/` — plus any contributed by installed modules.
+The model writes code against those types. When it runs, those are your functions. There is no
+schema to write or keep in step: the signature, the types and the comment you wrote are what the model
+reads.
 
-The type contract is structural, not bolted on. The model isn't guessing at argument
-shapes from a description. It has the exact signatures, return types, and JSDoc that you
-wrote.
+## Work composes
 
-## High-bandwidth, composable execution
+Because the output is code, one run can do a great deal:
 
-Because the output is code, the agent can compose freely within a single turn. Multiple
-tool calls in one block is the default — not the exception.
-
-```typescript
-// One turn. One stdout. No round-trips.
+```ts
 const [src, pkg, config] = await Promise.all([
     fs.read("src/index.ts"),
     fs.read("package.json"),
     fs.read("axon.config.ts"),
 ])
-// Last expression is the stdout returned to the loop
 src
 ```
 
-Parallel reads, conditional logic, multi-step operations — all in one `<typescript>`
-block. The agent only splits into a new turn when the result of one operation genuinely
-determines what the next operation must be. Everything else can and should compose.
+Reads in parallel, conditions, loops, several steps in one go. The agent only needs another run
+when what comes back decides what to do next. Variables it declares stay for the next run.
 
-This is the high-bandwidth channel. A single turn can read dozens of files, run commands,
-apply edits, and inspect results. The loop doesn't tick again until there's a real data
-dependency.
+## Where it runs
 
-## The capsule runs on the user's machine
+On your machine, in the agent's own process, under the policy in `axon.config.ts`. `fs.read` reads
+a real file and `process.run("bun test")` runs a real command. A call the policy does not allow is refused before
+it happens, and the model is told so in words it can act on.
 
-The capsule runs on the machine running the agent — not a cloud sandbox, not a remote
-interpreter. When the agent calls `fs.read("src/index.ts")`, that's a real file. When it
-calls `process.run("bun test")`, that's a real process.
+## When code fails
 
-For the full picture of what the capsule makes available — processes, subagents, the
-complete Bun runtime — see [The Agent's World](/docs/v2/concepts/agents-world).
-
-## Format violations and self-correction
-
-The `<contract>` block is not a prompt instruction. It is the only output grammar the
-runtime accepts. If the model emits content outside a declared block — any text not
-wrapped in `<typescript>` or `<text>` — the runtime flags it as a format violation.
-
-The violation is injected into the next tick's timeline as an `<error>` entry. The model
-reads it and corrects. The loop does not break — self-correction is built into the cycle.
-
-This is why the contract is part of every context window rather than a one-time setup
-instruction. The model is reminded of its output grammar on every tick. Format discipline
-is structural, not reliant on the model following instructions it received earlier.
+An error is an answer like any other. It goes back to the model, which puts the code right or tries
+something else.
 
 ---
 
-**[AIR Format](/docs/v2/concepts/air-format)** — the full input side: what the model
-receives on every tick, and how that context is assembled.
+**[The Agent's World](/docs/v2/concepts/agents-world)** — everything the code can reach.
 
-**[The Agent's World](/docs/v2/concepts/agents-world)** — the complete execution
-environment: tool namespaces, subprocesses, subagents, and the full Bun runtime.
+**[Structured Output](/docs/v2/concepts/structured-output)** — ask for a value instead of prose.

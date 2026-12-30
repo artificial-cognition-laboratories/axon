@@ -1,7 +1,6 @@
 import { join, relative, sep } from "node:path"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { Frame, type ProjectKind } from "../../frame"
-import type { EngineType } from "@arcforge/types"
 import { writeIfChanged } from "./write"
 import { CognetConfigFile, contractOf, Runtime, SCHEMA_DIR } from "../../blueprint/cognet"
 
@@ -154,13 +153,7 @@ __COGNET_SERVICES__
     }) => Promise<void> | void): void
 
     /** the syscall table — live from load() onward; do work inside loop(), not at module top level */
-    /** Engine role names and call shapes generated from cognet.config.ts. */
-    interface CognetEngineRequirements {
-        [role: string]: { type: EngineType }
-__COGNET_ENGINE_ROLES__
-    }
-
-    const kernel: KernelAbi<CognetEngineRequirements>
+    const kernel: KernelAbi
 
 
     /** a named stage within a tick — cognet:phase:* telemetry */
@@ -240,14 +233,6 @@ export const COGNET_GLOBALS = "cognet-globals.d.ts"
  * declarations into `.agent/types/` — one brain's authoring surface, reached
  * from whichever frame the source happens to live in.
  */
-/** Each engine role the cognet declares: its name, its type, and what it puts out. */
-function readCognetEngineTypes(root: string): Array<[string, EngineType, string]> {
-    const dir = cognetDir(root)
-    if (!dir) return []
-    const engines = CognetConfigFile({ sourceDir: dir }).read()?.engines ?? {}
-    return Object.entries(engines).map(([name, engine]) => [name, engine.type, [engine.out].flat()[0]!])
-}
-
 /**
  * Each use the cognet declares, as a field of CognetServices: its name, typed
  * by the interface it names — imported from the file that defines it, the
@@ -273,11 +258,7 @@ function cognetDir(root: string): string | undefined {
 
 export function generateCognetDts(root: string, kind: ProjectKind = "cognet"): void {
     const types = Frame({ root: root, kind: kind }).ensure("types")
-    const declarations = readCognetEngineTypes(root)
-        .map(([name, type, output]) => `        ${name}: { type: "${type}"; out: "${output}" }`)
-        .join("\n")
     const generated = COGNET_DTS
-        .replace("__COGNET_ENGINE_ROLES__", declarations)
         .replace("__COGNET_SERVICES__", readCognetServices(root, types).join("\n"))
         .replace("__COGNET_COMPONENTS__", components.declare([...components.found(root), ...components.generated(join(Frame({ root: root, kind: kind }).path("cognet"), SCHEMA_DIR))], types))
         .replace("__COGNET_QUERIES__", components.queries(root))

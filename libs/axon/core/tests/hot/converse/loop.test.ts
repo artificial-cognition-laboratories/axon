@@ -123,7 +123,7 @@ describe("a model that holds no conversation", () => {
     })
 
     test("says why a turn failed, after trying again what may pass", async () => {
-        const fault = (retryable: boolean) => Object.assign(new Error("busy"), { fault: { retryable: retryable, retryAfterMs: 1 } })
+        const fault = (retryable: boolean) => Object.assign(new Error("busy"), { fault: { code: "RATE_LIMIT", message: "busy", provider: "p", retryable: retryable, retryAfterMs: 1 } })
         const passing = engine((_, at) => { if (at < 2) throw fault(true); return "made it" })
         const one = await talk(Loop({ engine: passing, sees: false }))
         const first = await one.open()

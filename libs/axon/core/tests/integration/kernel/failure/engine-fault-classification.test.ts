@@ -120,7 +120,6 @@ describe("kernel failure: provider faults become errors the user can act on", ()
         expect(result.context.code).toBe("RATE_LIMIT")
         expect(result.context.provider).toBe("codex")
         expect(result.context.model).toBe("gpt-5.6-luna")
-        expect(result.context.attempts).toBe(1)
     })
 
     describe("failures that are OURS keep the full report", () => {
@@ -129,14 +128,14 @@ describe("kernel failure: provider faults become errors the user can act on", ()
             // frames are what make it debuggable from a pasted log.
             const result = await failWith(fault("EMPTY_RESPONSE", "codex: empty response from model"))
 
-            expect(result.code).toBe("AX-KERNEL-008")
+            expect(result.code).toBe("AX-SERVICE-003")
             expect(result.expected).toBe(false)
         })
 
         it("a protocol violation stays an internal error", async () => {
             const result = await failWith(fault("PROTOCOL", "codex: malformed data frame"))
 
-            expect(result.code).toBe("AX-KERNEL-008")
+            expect(result.code).toBe("AX-SERVICE-003")
             expect(result.expected).toBe(false)
         })
 
@@ -146,7 +145,7 @@ describe("kernel failure: provider faults become errors the user can act on", ()
             // something the user can fix.
             const result = await failWith(fault("UNKNOWN", "codex: something went wrong"))
 
-            expect(result.code).toBe("AX-KERNEL-008")
+            expect(result.code).toBe("AX-SERVICE-003")
             expect(result.expected).toBe(false)
         })
     })

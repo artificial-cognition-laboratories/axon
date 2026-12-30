@@ -48,7 +48,7 @@ Depends on `@arcforge/engines/mock` for `Mock`, `run`, `extractUserText`, and th
 through `Axon()`, because the documented `Axon()` test global is declared but never
 installed — see `libs/axon/platform/debt.md`. When that is fixed these become real runtime
 tests and should assert on `result.entries` (proving `/log` actually executed) rather than
-on the emitted `<script>` block.
+on the code the model asked to run.
 
 The agent resolves `@arcforge/engines` from the Axon cache tree, which holds the
 *published* package. Testing a workspace change to the mock engine requires linking that

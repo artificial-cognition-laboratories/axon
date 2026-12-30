@@ -242,7 +242,7 @@ export const errorMap = {
     ENGINE_ROLE_UNBOUND: {
         code: "AX-ENGINE-002",
         title: "Engine Role Not Bound",
-        description: "The cognet asked for an engine role that resolution did not fill. A required role stops the boot, so reaching this means an OPTIONAL role was used without checking `kernel.engine.has()` first — or the role was never declared in the cognet's `engines:` block.",
+        description: "The cognet asked for an engine role that resolution did not fill. A required role stops the boot, so reaching this means an OPTIONAL role was used without checking it is available first — or the use was never declared in the cognet's `uses:`.",
         source: "runtime",
         severity: "fatal",
     },

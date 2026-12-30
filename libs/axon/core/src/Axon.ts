@@ -53,9 +53,8 @@ type AxonOpts = {
      * the agent asks for a role and receives tokens over the link. Absent
      * everywhere else, where inference is resolved and performed in this heap.
      *
-     * A driver, so nothing above it changes: the Engine manager keeps owning
-     * AIR, retries and the stall guard, and cannot tell the tokens crossed a
-     * process boundary.
+     * A driver, so nothing above it changes: what serves a use cannot tell
+     * the tokens crossed a process boundary.
      */
     remote?: RemoteEngines
 }
@@ -178,7 +177,6 @@ export async function Axon(opts?: AxonOpts) {
 
             const kernel = await session.span("axon:kernel", {}, () => Kernel({
                 blueprint: blueprint,
-                ...(opts?.remote ? { remote: opts.remote } : {}),
                 ...(engines ? { engines } : {}),
                 grants: grants,
                 bus: bus,

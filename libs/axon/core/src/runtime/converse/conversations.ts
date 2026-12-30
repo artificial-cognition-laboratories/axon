@@ -63,7 +63,8 @@ export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(
             const told = one ? recorded(one, happened) : happened
             if (!told) return
             watch(told)
-            heard.add(told)
+            const { fault: _, ...mind } = told
+            heard.add(mind)
         })
         one = { driver: driver, asked: asked, conversation: conversation, transcript: transcript, heard: heard, turning: false, effort: effort, saying: null }
         return one

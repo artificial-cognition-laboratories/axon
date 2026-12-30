@@ -137,7 +137,7 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
         /**
          * What each BOUND role got, as the facts a confined agent may know —
          * type, modalities, context, slots; never a provider or a model. What
-         * lets `kernel.engine.has()` inside the box tell a filled optional
+         * lets a use's `available` inside the box tell a filled optional
          * role from an empty one.
          */
         async facts(): Promise<Record<string, ResolvedEngineFacts>> {

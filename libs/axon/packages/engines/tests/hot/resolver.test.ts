@@ -374,6 +374,11 @@ describe("an unhonoured pin is reported, never swallowed", () => {
         expect(result.unhonoured?.reason).toContain("another route")
     })
 
+    test("a provider that is there is not called missing for want of one model", () => {
+        const result = resolveEngines(requirements, [frontier], { model: `${frontier.provider}:gone` })
+        expect(result.unhonoured?.reason).toBe(`"${frontier.provider}" has no model of that name that can do this`)
+    })
+
     test("says so when nothing supplies the model at all", () => {
         const result = resolveEngines(requirements, [frontier], { model: "nonexistent-model" })
 

@@ -9,12 +9,6 @@
     "@arcforge/engines": "2.0.219",
     "h3": "^1.13.0",
     "@arcforge/cognet": "2.0.219",
-    "@arcforge/air": "2.0.219",
-    "@axon/zero": "^1.0.49"
-  },
-  "axon": {
-    "trackedFrom": {
-      "@axon/zero": "https://axon-api-t53zrgvpga-ew.a.run.app"
-    }
+    "@arcforge/air": "2.0.219"
   }
 }

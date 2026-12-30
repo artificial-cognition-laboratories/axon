@@ -218,6 +218,14 @@
       "window": {
         "number": 10,
         "signature": "uint32|false|false|"
+      },
+      "broken": {
+        "number": 11,
+        "signature": "repeated string|false|false|"
+      },
+      "failed": {
+        "number": 12,
+        "signature": "repeated uint32|false|false|"
       }
     },
     "component/step": {

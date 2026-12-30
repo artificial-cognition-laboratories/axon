@@ -1,17 +1,24 @@
-import type { KernelAbi } from "@arcforge/types"
+import type { CognetUse, KernelAbi } from "@arcforge/types"
 import { KERNEL_ABI_VERSION } from "@arcforge/types"
 import { defineCognet } from "@arcforge/cognet"
 import { Clock, Ticks } from "@arcforge/cognet"
-import { Air } from "@arcforge/air"
+import { Air, type AirBlockEvent } from "@arcforge/air"
+
+/** What TestCognet uses: one model, as raw text — for a blueprint, where the build would have put it. */
+export const TEST_USES: Record<string, CognetUse> = {
+    main: {
+        interface: "chat@1",
+        named: "chat@1",
+        primary: true,
+        methods: { describe: { kind: "describe", params: [] }, request: { kind: "call", params: ["conversation"] }, stream: { kind: "stream", params: ["conversation"] } },
+    },
+}
 
 /**
- * Minimal complete brain used by core integration tests — ABI 8.
+ * Minimal complete brain used by core integration tests.
  *
- * Mirrors the real cognet loop shape closely enough to exercise the kernel
- * end to end: build a prompt from base/scope/session history, stream the
- * engine, commit text/typescript blocks via output(), run pending code via
- * run() (which self-commits cognet:action:typescript/cognet:action:result), stop on
- * engine:stop with nothing left pending.
+ * A whole loop on raw model access: render the session, stream the reply,
+ * speak its text, run its code, and go again until the model hands back.
  */
 export function TestCognet() {
     const air = Air()
@@ -27,14 +34,6 @@ export function TestCognet() {
         version: "1.0.0",
         abi: KERNEL_ABI_VERSION,
         mode: { kind: "invocation" },
-
-        // One cortex role, matching what a real invocation cognet declares.
-        // Deliberately unconstrained beyond its shape: a test asserts kernel
-        // behaviour, and a context floor here would make every fixture pass
-        // or fail on the resolver's arithmetic instead.
-        engines: {
-            main: { type: "generate", in: "text", out: "text", primary: true },
-        },
 
         load(abi) {
             kernel = abi
@@ -56,11 +55,6 @@ export function TestCognet() {
                     throw error
                 }
                 await clock.runTick(async () => {
-                    // Named so a retry can call it again: the kernel commits
-                    // the rejected reply and its correction as entries, then
-                    // re-renders through this so the next attempt reads one
-                    // well-formed document rather than a finished document
-                    // with a correction stapled on after `</timeline>`.
                     const render = async () => {
                         const base = await abi.base()
                         return air.render({
@@ -72,35 +66,40 @@ export function TestCognet() {
 
                     const messages = await clock.runPhase("build", render)
 
-                    // The kernel ran the scripts and interpolated the text.
-                    // What is left here is the only cognitive part: deciding
-                    // that THIS engine's text is what the agent says, and
-                    // whether the turn is over.
+                    // Text is spoken as it arrives, code is run as soon as it
+                    // is whole, and the turn is over when the model says so
+                    // having spoken and done nothing.
                     const done = await clock.runPhase("invoke", async () => {
-                        let finished = false
-
-                        for await (const event of abi.engine("main").stream({ messages, rerender: render })) {
-                            switch (event.type) {
-                                case "engine:text":
-                                    await abi.output("cognet:output:text", {
-                                        channel: "reply",
-                                        content: event.content,
-                                        chunk: event.chunk,
-                                    })
-                                    break
-                                case "engine:script":
-                                    // Running it is the BRAIN's act. The
-                                    // kernel parsed and reported; whether this
-                                    // code runs is cognition's call.
+                        const parser = air.parser()
+                        const chunk = { of: crypto.randomUUID() }
+                        const reply = { yielded: false, spoke: false, acted: false }
+                        // One piece behind: the last of them has to say it is the last.
+                        let held: string | null = null
+                        const speak = async (final: boolean) => {
+                            if (held === null) return
+                            await abi.output("cognet:output:text", { channel: "reply", content: held, chunk: { ...chunk, ...(final ? { final: true } : {}) } })
+                            held = null
+                        }
+                        const take = async (events: AirBlockEvent[]) => {
+                            for (const event of events) {
+                                if (event.type === "text:delta") {
+                                    reply.spoke = true
+                                    await speak(false)
+                                    held = event.content
+                                }
+                                if (event.type === "text:done") await speak(true)
+                                if (event.type === "script:done") {
+                                    reply.acted = true
                                     await abi.run(event.content)
-                                    break
-                                case "engine:done":
-                                    finished = event.yielded && event.spoke && !event.acted
-                                    break
+                                }
+                                if (event.type === "done") reply.yielded = true
                             }
                         }
-
-                        return finished
+                        const system = messages.filter(one => one.role === "system").map(one => one.content).join("\n\n")
+                        const said = messages.filter(one => one.role !== "system").map(one => ({ role: one.role, text: one.content }))
+                        for await (const written of abi.services.stream("main", "stream", { conversation: { system: system, messages: said } })) await take(parser.feed((written as { text: string }).text))
+                        await take(parser.flush())
+                        return reply.yielded && reply.spoke && !reply.acted
                     })
 
                     if (done) stopped = true

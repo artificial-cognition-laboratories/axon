@@ -19,7 +19,7 @@ import { Conversation, type Told } from "../../src/conversation"
 const SCOPE = { modules: [], unavailable: [] }
 const PRESENCE = { state: "embodied" }
 const SERVICES = { depth: { available: true, describe: { maxSide: 518 } }, hear: { available: false, describe: null } }
-const ABI = { emit: () => {}, body: () => null, presence: () => PRESENCE, scope: () => SCOPE, engine: Object.assign(() => { throw new Error("no engines here") }, { has: () => false }), services: { state: () => SERVICES } } as unknown as KernelAbi
+const ABI = { emit: () => {}, body: () => null, presence: () => PRESENCE, scope: () => SCOPE, services: { state: () => SERVICES } } as unknown as KernelAbi
 const IDENTITY = { name: "contract", version: "1.0.0", abi: "4", mode: { kind: "invocation" as const } }
 const FIXTURE = join(import.meta.dir, "..", "contract", "snapshot.json")
 const RAN = join(import.meta.dir, "..", "contract", "ran.json")

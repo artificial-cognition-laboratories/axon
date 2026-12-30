@@ -104,7 +104,8 @@ export type SystemSpec = {
     /**
      * It answers for the stimuli it reads: they are not done with when its
      * run ends, and the mind says when they are — `kernel.emit("cognet:settled",
-     * { seqs })`, by each stimulus's `time.seq`. A caller waiting on a message
+     * { seqs })`, by each stimulus's `time.seq`, with `failed: true` when it is
+     * giving up on them rather than having answered. A caller waiting on a message
      * is waiting for exactly that.
      *
      * For a system that takes a message in and leaves the work it asks for to

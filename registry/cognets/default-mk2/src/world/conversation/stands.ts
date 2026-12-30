@@ -1,4 +1,4 @@
-const NEW: Conversation = { id: "", working: false, heard: 0, round: 0, owed: [], taken: [], over: [], settled: [], held: 0, window: 0 }
+const NEW: Conversation = { id: "", working: false, heard: 0, round: 0, owed: [], taken: [], over: [], broken: [], settled: [], failed: [], held: 0, window: 0 }
 
 /**
  * Where the conversation stands after what was just said and heard.
@@ -10,6 +10,7 @@ const NEW: Conversation = { id: "", working: false, heard: 0, round: 0, owed: []
 export function stands(before: Conversation | undefined, deliveries: readonly Delivery[], batches: readonly Batch[]): Conversation {
     const now = structuredClone(before ?? NEW)
     now.settled = []
+    now.failed = []
     for (const delivery of deliveries) said(now, delivery)
     for (const batch of batches) heard(now, batch)
     now.working = now.owed.length > 0 || now.taken.length > 0
@@ -18,7 +19,7 @@ export function stands(before: Conversation | undefined, deliveries: readonly De
 
 function said(now: Conversation, delivery: Delivery): void {
     if (delivery.outcome !== "said") {
-        now.settled.push(...delivery.seqs)
+        now[delivery.outcome === "failed" ? "failed" : "settled"].push(...delivery.seqs)
         // Whatever it was said in may be gone: the next is said in one opened for it.
         if (delivery.outcome === "failed") now.id = ""
         return
@@ -29,8 +30,9 @@ function said(now: Conversation, delivery: Delivery): void {
         now.owed.push({ ref: delivery.ref, seqs: delivery.seqs })
         return
     }
+    now[now.broken.includes(delivery.ref) ? "failed" : "settled"].push(...delivery.seqs)
     now.over = now.over.filter(ref => ref !== delivery.ref)
-    now.settled.push(...delivery.seqs)
+    now.broken = now.broken.filter(ref => ref !== delivery.ref)
 }
 
 function heard(now: Conversation, batch: Batch): void {
@@ -39,20 +41,22 @@ function heard(now: Conversation, batch: Batch): void {
     for (const one of batch.happened) {
         if (one.kind === "said" && one.ref !== undefined) now.taken.push(one.ref)
         if (one.kind === "usage" && one.usage) Object.assign(now, { held: one.usage.held, window: one.usage.window })
-        if (one.kind === "ended") finish(now, now.taken)
+        if (one.kind === "ended") finish(now, now.taken, one.why === "failed")
     }
     // Nothing more will be heard of any of them.
     if (batch.gone) {
-        finish(now, now.owed.map(one => one.ref))
+        finish(now, now.owed.map(one => one.ref), true)
         now.id = ""
     }
 }
 
 /** The turn that took these in is over. */
-function finish(now: Conversation, refs: readonly string[]): void {
+function finish(now: Conversation, refs: readonly string[], failed: boolean): void {
     const known = now.owed.filter(one => refs.includes(one.ref))
-    now.settled.push(...known.flatMap(one => one.seqs))
-    now.over.push(...refs.filter(ref => !known.some(one => one.ref === ref)))
+    now[failed ? "failed" : "settled"].push(...known.flatMap(one => one.seqs))
+    const early = refs.filter(ref => !known.some(one => one.ref === ref))
+    now.over.push(...early)
+    if (failed) now.broken.push(...early)
     now.owed = now.owed.filter(one => !known.includes(one))
     now.taken = []
 }

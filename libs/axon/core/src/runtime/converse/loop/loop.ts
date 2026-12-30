@@ -1,5 +1,6 @@
 import { PLAIN_CONTRACT, PlainReader, type PlainPiece } from "@arcforge/air"
-import type { AxonConverseDriver, AxonEngineDriver, AxonEngineFault, AxonEngineMessage, AxonEngineResponse, ConverseAnswer, ConverseHost, ConversePast, ConverseSink } from "@arcforge/types"
+import type { AxonConverseDriver, AxonEngineDriver, AxonEngineMessage, AxonEngineResponse, ConverseAnswer, ConverseHost, ConversePast, ConverseSink } from "@arcforge/types"
+import { carriedFault, steady } from "@arcforge/engines"
 import { rendered, type Called } from "./render"
 import { asked, refusal, RUN } from "./tool"
 import { asking, cut, full, weight } from "./shorten"
@@ -75,7 +76,7 @@ export function Loop(opts: LoopOpts): AxonConverseDriver {
                 } catch (cause) {
                     end(mine, mine.stop.signal.aborted
                         ? { kind: "ended", why: "interrupted" }
-                        : { kind: "ended", why: "failed", text: cause instanceof Error ? cause.message : String(cause) })
+                        : { kind: "ended", why: "failed", text: cause instanceof Error ? cause.message : String(cause), ...(carriedFault(cause) ? { fault: carriedFault(cause)! } : {}) })
                 }
             }
 
@@ -141,7 +142,7 @@ export function Loop(opts: LoopOpts): AxonConverseDriver {
                         runs.push(...calling(response))
                         return { runs: runs, wrote: wrote, response: response }
                     } catch (cause) {
-                        silent = faultOf(cause)?.code === "EMPTY_RESPONSE"
+                        silent = carriedFault(cause)?.code === "EMPTY_RESPONSE"
                         const wait = again(cause)
                         if (wrote || wait === null || tried === TRIES || mine.stop.signal.aborted) throw cause
                         await paused(wait * tried, mine.stop.signal)
@@ -152,7 +153,7 @@ export function Loop(opts: LoopOpts): AxonConverseDriver {
             /** One request, counted. */
             async function requested(mine: Turn, messages: AxonEngineMessage[], hear: (event: { type: "text:delta" | "thinking:delta"; content: string }) => void): Promise<AxonEngineResponse> {
                 const effort = host.effort()
-                for await (const event of opts.engine.stream({ messages: messages, ...(calls && brief.runs ? { tools: [RUN] } : {}), signal: mine.stop.signal, ...(effort !== null ? { effort: effort } : {}) })) {
+                for await (const event of steady(opts.engine, { messages: messages, ...(calls && brief.runs ? { tools: [RUN] } : {}), signal: mine.stop.signal, ...(effort !== null ? { effort: effort } : {}) })) {
                     if (event.type !== "done") {
                         hear(event)
                         continue
@@ -226,13 +227,9 @@ export function Loop(opts: LoopOpts): AxonConverseDriver {
 
 /** How long to wait before trying again, or null when trying again would change nothing. */
 function again(cause: unknown): number | null {
-    const fault = faultOf(cause)
+    const fault = carriedFault(cause)
     if (!fault?.retryable) return null
     return Math.min(fault.retryAfterMs ?? RETRY_MS, PATIENCE_MS)
-}
-
-function faultOf(cause: unknown): AxonEngineFault | undefined {
-    return (cause as { fault?: AxonEngineFault } | null)?.fault
 }
 
 function paused(ms: number, signal: AbortSignal): Promise<void> {

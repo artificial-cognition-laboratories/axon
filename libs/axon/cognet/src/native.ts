@@ -400,7 +400,7 @@ const said = {
     },
 
     kernel(value: unknown): value is KernelAbi {
-        return typeof value === "object" && value !== null && "output" in value && "body" in value && "presence" in value && "scope" in value && "engine" in value
+        return typeof value === "object" && value !== null && "output" in value && "body" in value && "presence" in value && "scope" in value
     },
 
     returned(value: unknown): value is Returned {

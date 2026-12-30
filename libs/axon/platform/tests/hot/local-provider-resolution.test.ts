@@ -7,6 +7,33 @@ import { AxonCloud } from "@arcforge/cloud"
 import { KERNEL_ABI_VERSION } from "@arcforge/types"
 import { SupervisorSideServices } from "../../src/link"
 
+test("a model that is not there is said on the session, with what runs in its place", async () => {
+    const root = await mkdtemp(join(tmpdir(), "axon-local-resolution-"))
+    const blueprint = AxonBlueprint({
+        paths: { root: root, data: ".agent/data" },
+        profileProviders: [{ provider: "ollama", url: "http://127.0.0.1:9" }],
+        config: { model: "local:gone" },
+        cognet: { name: "fixture", version: "1.0.0", abi: KERNEL_ABI_VERSION, path: "/unused-resolution-only", hash: "fixture", mode: { kind: "invocation" },
+            uses: { main: { interface: "chat@1", named: "chat@1", methods: {}, primary: true } } },
+    })
+    const services = await SupervisorSideServices({ blueprint: blueprint,
+        cloud: AxonCloud({ reporting: false, environmentCredentials: false }), sessionId: crypto.randomUUID(),
+        local: {
+            catalogue: async () => [{ id: "here", name: "chat", provider: "local", type: "generate", in: ["text"], out: ["text"], local: true }],
+            run: async () => "answer",
+            stream: async function* () { yield { type: "done", response: { text: "answer", stopReason: "end", meta: { provider: "local", model: "here", durationMs: 0 } } } },
+        },
+    })
+    try {
+        for await (const event of services.infer({ role: "main", request: { messages: [{ role: "user", content: "hello" }] } }, new AbortController().signal)) void event
+        const said = services.session.log.find(event => event.type === "axon:error")
+        expect(said?.data).toMatchObject({ error: { code: "AX-ENGINE-004", context: { pin: "local:gone", using: "local:here" } } })
+    } finally {
+        await services.close()
+        await rm(root, { recursive: true, force: true })
+    }
+})
+
 test("an unavailable unrelated provider is diagnostic data while local inference succeeds", async () => {
     const root = await mkdtemp(join(tmpdir(), "axon-local-resolution-"))
     const unavailable = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("offline", { status: 503 }) })
@@ -16,7 +43,7 @@ test("an unavailable unrelated provider is diagnostic data while local inference
         profileProviders: [{ provider: "ollama", url: unavailable.url.origin }],
         config: { model: `local:${id}` },
         cognet: { name: "fixture", version: "1.0.0", abi: KERNEL_ABI_VERSION, path: "/unused-resolution-only", hash: "fixture", mode: { kind: "invocation" },
-            engines: { main: { type: "generate", in: ["text"], out: ["text"], structured: true, context: 100_000, primary: true } } },
+            uses: { main: { interface: "chat@1", named: "chat@1", methods: {}, primary: true } } },
     })
     const services = await SupervisorSideServices({ blueprint: blueprint,
         cloud: AxonCloud({ reporting: false, environmentCredentials: false }), sessionId: crypto.randomUUID(),

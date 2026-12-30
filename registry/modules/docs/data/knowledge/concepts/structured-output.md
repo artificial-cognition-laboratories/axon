@@ -66,7 +66,7 @@ await axon.request({
 ```
 
 This is what makes `output` a guarantee rather than a hint. A typo costs you a stack trace,
-not three model calls and a confusing retry loop.
+not three attempts and a confusing retry loop.
 
 Because the check runs against the agent's live scope, an output type can also reference
 types the agent's own tools declare:
@@ -78,59 +78,59 @@ output: "{ entries: FileEntry[] }"
 
 ## How the agent produces it
 
-The agent builds the object in its `<script>` block as ordinary TypeScript, then hands it
-over whole:
+The agent answers the way it does anything else: it runs code. The type is written into your
+message, and the answer is whatever that code declares as `result`:
 
-```vue
-<script>
+```ts
 const entries = await files.list("src")
 const result = { files: entries.length, issues: [] }
-</script>
-
-<template lang="json">{{ result }}</template>
 ```
 
-The value is **serialised, never typed**. The model never writes JSON syntax by hand — no
-braces, no commas, no quoting — so the result is valid however large or deeply nested it
-gets. A ten-thousand-item array is one interpolation.
+The value is **serialised, never typed**. The model never writes JSON syntax by hand, so the
+result is valid however large or deeply nested it gets. A ten-thousand-item array is one
+variable.
 
-This is why a JSON template must contain exactly one interpolation and nothing else.
-Hand-written syntax around a value would forfeit the guarantee, so the runtime rejects it
-as a format error rather than emitting something that might not parse.
+It can look around first, over as many steps as it needs. Only the run that declares `result` is
+held to your type, and everything the value is built from has to be in that one run.
+
+This is the same for every cognet and every model. The runtime does the checking, so a cognet has
+nothing to implement and no way to skip it.
 
 ## Enforcement and retries
 
-After the model writes its script, the runtime typechecks it against your type — before
-running it. A mismatch comes back to the model as a real TypeScript diagnostic:
+Before the code that declares `result` runs, the runtime typechecks it against your type. A
+mismatch comes back to the model as a real TypeScript diagnostic:
 
 ```
 line 3: Type 'string' is not assignable to type 'number'.
 ```
 
-Models correct that reliably, far more so than schema-validator prose. The model rewrites
-its script and tries again.
+Models correct that reliably, far more so than schema-validator prose. The model puts
+its code right and tries again.
 
 ```ts
 const result = await axon.request({
     prompt: "audit src/",
     output: "{ files: number }",
-    retries: 3,   // default 2 — at most 3 model calls
+    retries: 3,   // default 2
 })
 ```
 
-`retries` counts attempts *after* the first. When the budget runs out the request throws
+`retries` counts attempts *after* the first: code that did not fit, or a turn that ended without
+declaring `result` at all. When the budget runs out the request throws
 with the accumulated diagnostics. It never returns a value that failed its check — a
 caller that asked for a shape gets that shape or an error, never an unvalidated object it
 would treat as validated.
 
 Two details that matter:
 
-**The script is checked before it runs.** The script is real code that touches the world,
-so one that cannot satisfy the contract never executes. Otherwise every retry would
-double its side effects.
+**The code is checked before it runs.** It is real code that touches the world, so code that
+cannot satisfy the type never executes. Otherwise every retry would double its side effects.
 
-**A failed check overrides `<done/>`.** A model that declares itself finished while
-producing the wrong shape has not finished.
+**A model that cannot answer at all is a different failure.** If the provider refuses the call or
+goes away, the request throws that error at once, and no attempts are spent on it.
+
+One typed request runs at a time in an agent. A second waits for the first.
 
 ## What this does and does not guarantee
 
@@ -181,14 +181,12 @@ for await (const entry of run.stream) {
 
 What differs is *when* you learn the contract failed. A stream yields entries as they
 occur, so you watch the agent work; if the budget is then exhausted, the iteration
-**throws** at your `for await`. The failure event is yielded immediately before the
-throw, so a consumer watching the stream sees the cause first.
+**throws** at your `for await`.
 
 That is the tradeoff to weigh:
 
 - **`request`** — one value, or an error. Nothing to handle mid-flight.
 - **`stream`** — live entries, but you must be ready for a throw at the end.
 
-Note the final value itself is not incremental: a JSON template is a single
-interpolation, so the shape arrives whole in one entry rather than assembling across
-several. Streaming buys you the *work*, not a partial object.
+The final value is not incremental: it arrives whole, in one entry. Streaming buys you the
+*work*, not a partial object.

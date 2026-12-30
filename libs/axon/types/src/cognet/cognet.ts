@@ -129,34 +129,6 @@ export type CognetConfig = {
     maxTicksPerWake?: number
 
     /**
-     * The inference this brain needs, by the names IT calls them.
-     *
-     * ```ts
-     * engines: {
-     *     main:    { type: "generate", in: "text", out: "text", context: 100_000 },
-     *     percept: { type: "generate", in: "text", out: "text", parallel: true, optional: true },
-     * }
-     * ```
-     *
-     * The demand half of the same indirection `models:` makes for weights:
-     * the key is the cognet's private vocabulary and the user never types it,
-     * because a user who had to name a brain's roles would be wiring one
-     * specific brain into their setup. `kernel.engine("percept")` says what
-     * the engine is FOR; what fills it is decided at boot against whatever
-     * providers the user declared.
-     *
-     * Constraints are STRUCTURAL — the things that break a brain rather than
-     * slow it down. There is deliberately no way to demand a good model:
-     * quality is the user's tradeoff, and a cognet that could refuse one
-     * would be overruling the person whose machine it is running on.
-     *
-     * A required role with nothing to fill it fails at `axon prepare`, never
-     * at the first tick. An optional one is the degradation path — the cognet
-     * asks `kernel.engine.has(name)` and takes a cheaper route.
-     */
-    engines?: EngineRequirements
-
-    /**
      * The weights this brain needs, by the names IT calls them.
      *
      * ```ts

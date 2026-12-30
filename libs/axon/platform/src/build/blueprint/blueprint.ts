@@ -254,13 +254,6 @@ export function Blueprint(opts: BlueprintOpts) {
             const declared = declaredConfig(cognet, config)
             const models = loadOpts.models ?? await resolveDeclaredModels(declared)
 
-            // The roles this brain needs, read from its own config at build
-            // time so the runtime can resolve them BEFORE loading the bundle.
-            // A required role nothing can fill has to stop the boot, and a
-            // brain that has already loaded is one that will reach for a
-            // missing engine mid-wake.
-            const engines: EngineRequirements = declared?.engines ?? {}
-
             // What can be known of the agent's grants before it runs: each names a use the cognet declares,
             // a provider it wrote, or a route an engine may serve. Whether a route answers is the boot's to find.
             if (brain.entry) checkGrants(brain.entry.uses ?? {}, config.value.services, serviceProviders)
@@ -280,7 +273,6 @@ export function Blueprint(opts: BlueprintOpts) {
                         cognet: {
                             ...brain.entry,
                             ...(Object.keys(models).length ? { models } : {}),
-                            ...(Object.keys(engines).length ? { engines } : {}),
                         },
                     }
                     : {}),

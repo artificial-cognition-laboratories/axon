@@ -86,26 +86,11 @@ describe("cognet.config.ts, read statically", () => {
         await expect(uses(`think: { interface: "chat@1", tools: false }`)).rejects.toThrow(/`uses\.think\.tools` must be left out/)
         await expect(uses(`small: { interface: "chat@1", effort: "fast" }`)).rejects.toThrow(/`uses\.small\.effort` must be one of low, medium, high, xhigh, max/)
         expect((await uses(`small: { interface: "chat@1", effort: "low" }`))?.uses?.small).toEqual({ interface: "chat@1", effort: "low" })
-        await expect(read(`export default defineCognet({ mode: { kind: "invocation" }, engines: { main: { type: "generate", in: "text", out: "text", primary: true } }, uses: { voice: { interface: "chat@1", primary: true } } })`)).rejects.toThrow(/`uses\.voice` must be the only primary — engines\.main already is/)
+        await expect(uses(`main: { interface: "chat@1", primary: true }, voice: { interface: "chat@1", primary: true }`)).rejects.toThrow(/`uses\.voice` must be the only primary — uses\.main already is/)
     })
 
-    it("reads engines with modalities as lists, through comments and nested blocks", async () => {
-        const config = await read(`
-            export default defineCognet({
-                mode: { kind: "invocation" },
-                models: { vad: "hf:onnx-community/silero-vad/onnx/model.onnx" },
-                engines: {
-                    // the cortex
-                    main: { type: "generate", in: "text", prefer: { in: "image" }, out: "text", context: 200_000, primary: true },
-                    vision: { type: "generate", in: ["text", "image"], out: ["text"], optional: true },
-                },
-            })
-        `)
-
-        expect(config?.engines).toEqual({
-            main: { type: "generate", in: ["text"], prefer: { in: ["image"] }, out: ["text"], context: 200_000, primary: true },
-            vision: { type: "generate", in: ["text", "image"], out: ["text"], optional: true },
-        })
+    it("says what to write in place of the engine roles a config used to have", async () => {
+        await expect(read(`export default defineCognet({ mode: { kind: "invocation" }, engines: { main: { type: "generate", in: "text", out: "text" } } })`)).rejects.toThrow(/`engines` must be written as `uses`/)
     })
 
     it("reads the object form of a model, pins included", async () => {
@@ -157,7 +142,7 @@ describe("cognet.config.ts, read statically", () => {
     it("refuses a field of the wrong shape", async () => {
         expect(await read(`export default defineCognet({ mode: { kind: "reactive" } })`)).toEqual({ mode: { kind: "reactive" } })
         await expect(read(`export default defineCognet({ mode: { kind: "continuous" } })`)).rejects.toThrow(/`mode\.hz` must be a number above 0/)
-        await expect(read(`export default defineCognet({ mode: { kind: "invocation" }, engines: { main: { type: "generate", in: "text" } } })`)).rejects.toThrow(/`engines\.main\.out` must be a list/)
+        await expect(read(`export default defineCognet({ mode: { kind: "invocation" }, uses: { main: { interface: "chat" } } })`)).rejects.toThrow(/`uses\.main\.interface` must be an interface/)
         await expect(read(`export default defineCognet({ mode: { kind: "invocation" }, uses: { depth: { interface: "depth-metric" } } })`)).rejects.toThrow(/major version/)
         await expect(read(`export default defineCognet({ mode: { kind: "invocation" }, uses: { main: { interface: "chat@1", requires: { context: { least: 1 } } } } })`)).rejects.toThrow(/`uses\.main\.requires\.context` must be/)
     })

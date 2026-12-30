@@ -22,7 +22,8 @@ export default defineSystem({
         for (const line of lines) kernel.output(line.type, line.data as never)
         ecs.set({ id: "talk", components: { reply: { of: reply } } })
 
-        const { settled } = ecs.get("talk", "conversation")!
+        const { settled, failed } = ecs.get("talk", "conversation")!
         if (settled.length > 0) kernel.emit("cognet:settled", { seqs: settled })
+        if (failed.length > 0) kernel.emit("cognet:settled", { seqs: failed, failed: true })
     },
 })

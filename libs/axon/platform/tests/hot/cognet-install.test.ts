@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { Cognet } from "@arcforge/platform/build/blueprint"
 
-const ZERO_SOURCE = resolve(import.meta.dir, "../../../../../registry/cognets/zero")
+const SOURCE = resolve(import.meta.dir, "../../../../../registry/cognets/default-mk2")
 /**
  * Where a workspace package's source actually lives. Bun links workspace deps
  * into the CONSUMING package's node_modules rather than the repo root, so the
@@ -63,20 +63,20 @@ describe("cognet install", () => {
     }
 
     async function linkDependencies(agent: string): Promise<void> {
-        const manifestPath = join(agent, "node_modules", "@axon", "zero", "package.json")
+        const manifestPath = join(agent, "node_modules", "@axon", "default-mk2", "package.json")
         const manifest = JSON.parse(await readFile(manifestPath, "utf-8")) as { dependencies?: Record<string, string> }
         for (const name of Object.keys(manifest.dependencies ?? {})) {
             await linkPackage(agent, name)
         }
     }
 
-    /** Stage `zero` into <agent>/node_modules/@axon/zero, as an install would. */
-    async function installZero(agent: string): Promise<void> {
-        const target = join(agent, "node_modules", "@axon", "zero")
+    /** Stage the default cognet into <agent>/node_modules, as an install would. */
+    async function installCognet(agent: string): Promise<void> {
+        const target = join(agent, "node_modules", "@axon", "default-mk2")
         await mkdir(target, { recursive: true })
-        // Exactly what the published tarball carries — see zero's package.json "files".
-        for (const entry of ["cognet.config.ts", "src", "plugins", "package.json"]) {
-            await cp(join(ZERO_SOURCE, entry), join(target, entry), { recursive: true })
+        // Exactly what the published tarball carries — see its package.json "files".
+        for (const entry of ["cognet.config.ts", "src", "types", "package.json"]) {
+            await cp(join(SOURCE, entry), join(target, entry), { recursive: true })
         }
     }
 
@@ -86,7 +86,7 @@ describe("cognet install", () => {
         try {
             await mkdir(agent, { recursive: true })
             await writeFile(join(agent, "package.json"), JSON.stringify({ name: "test-agent", version: "0.0.0" }))
-            await installZero(agent)
+            await installCognet(agent)
             // The generated entry imports @arcforge/cognet by bare specifier,
             // so the runtime must resolve from the agent's tree even when the
             // cognet itself doesn't list it.
@@ -97,15 +97,15 @@ describe("cognet install", () => {
             // the workspace, which is the same resolution shape at no cost.
             await linkDependencies(agent)
 
-            const sourceDir = Cognet({ root: agent }).sourceDir({ kind: "registry", specifier: "@axon/zero" })
-            expect(sourceDir).toBe(join(agent, "node_modules", "@axon", "zero"))
+            const sourceDir = Cognet({ root: agent }).sourceDir({ kind: "registry", specifier: "@axon/default-mk2" })
+            expect(sourceDir).toBe(join(agent, "node_modules", "@axon", "default-mk2"))
 
             const { blueprint } = await Cognet({ root: agent }).compile({ kind: "source", dir: sourceDir })
 
             // The SCOPED identity, as the cognet's own package.json declares
-            // it — not the directory it happens to sit in. A bare "zero"
+            // it — not the directory it happens to sit in. A bare "default-mk2"
             // could belong to any publisher.
-            expect(blueprint.name).toBe("@axon/zero")
+            expect(blueprint.name).toBe("@axon/default-mk2")
             expect(blueprint.abi).toBeString()
             expect(blueprint.hash).toBeString()
         } finally {

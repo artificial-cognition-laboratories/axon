@@ -115,10 +115,17 @@ function Invoke(opts: { kernel: AxonKernelT }) {
          * Run to completion. `text` is every text output the wake produced,
          * chunk-folded and joined — the one-line answer a caller usually
          * wants — with the full entry list alongside it for anyone who needs
-         * the causal detail.
+         * the causal detail. Asked for as a type, `text` is the value, as JSON.
          */
         async request(input: AxonRequestInput | string): Promise<AxonResult> {
-            const { entries } = await kernel.request(toKernelInput(input))
+            const asked = toKernelInput(input)
+            const { entries } = await kernel.request(asked)
+            // Asked for as a type, the answer is the value and nothing said around it.
+            if ("output" in asked) {
+                const given = entries.findLast(e => e.type === "cognet:output:text" && (e.data as { format?: string }).format === "json")
+                if (!given) throw err("OUTPUT_UNSATISFIED", { detail: "the request ended without its value in the log" })
+                return { text: (given.data as { content: string }).content, entries: entries }
+            }
             const text = foldChunks(entries)
                 .filter(e => e.type === "cognet:output:text")
                 .map(e => (e.data as { content: string }).content)

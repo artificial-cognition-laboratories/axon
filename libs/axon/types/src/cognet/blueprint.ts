@@ -66,19 +66,6 @@ type CognetSlot = {
     models?: Readonly<Record<string, string>>
 
     /**
-     * The inference roles this brain declared, carried from its own
-     * cognet.config.ts.
-     *
-     * Here rather than read off the loaded definition because resolution has
-     * to happen BEFORE the cognet loads: a required role with nothing to
-     * fill it must stop the boot, and a brain that has already begun running
-     * is a brain that will reach for an engine that is not there. The
-     * bundle's own copy stays authoritative for what it was built against;
-     * this is the copy the runtime plans with.
-     */
-    engines?: EngineRequirements
-
-    /**
      * The services this brain uses, carried from its cognet.config.ts — and
      * each one's interface as compiled: its name, and each method's kind and
      * parameter names. What the kernel grants against before the brain

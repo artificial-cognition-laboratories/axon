@@ -26,7 +26,7 @@ type InferenceOpts = {
     session?: InferenceReporter
 }
 
-/** The slice of the session this needs — commit spans, nothing else. */
+/** The slice of the session this needs: spans, and what went wrong that no caller is told by a throw. */
 export type InferenceReporter = {
     span<K extends AxonSpanName, T>(
         name: K,
@@ -34,6 +34,7 @@ export type InferenceReporter = {
         run: () => Promise<T>,
         complete?: (value: T) => Omit<AxonEventMap[`${K}:complete`], "durationMs">,
     ): Promise<T>
+    reportError(error: AxonEventMap["axon:error"]["error"]): void
 }
 
 /**
@@ -79,27 +80,18 @@ export async function Inference(opts: InferenceOpts): Promise<EnginesT | undefin
 }
 
 /**
- * Every role to resolve: the engines the cognet declares, and one for each use
- * of a standard interface the machine's engines may serve — named as the use
- * is — with the routes the agent granted by name.
- *
- * Two carriers, one answer for the engines. The CLI form stamps requirements
- * onto the blueprint slot at prepare (so resolution can run without importing
- * a bundle); the live-definition form — tests, embedded hosts — has them only
- * on the definition itself.
+ * Every role to resolve: one for each use of a standard interface the
+ * machine's engines may serve — named as the use is, with the routes the
+ * agent granted by name — and what the agent's own providers need.
  */
 function roles(blueprint: AxonBlueprint): { requirements: EngineRequirements; pins: Record<string, string> } {
-    const carried = blueprint.cognet
-    const engines = carried.engines ?? ("definition" in carried ? carried.definition.engines : undefined) ?? {}
-    const uses = carried.uses ?? {}
+    const uses = blueprint.cognet.uses ?? {}
     const services = engineRoles(uses, granted(uses, blueprint.config.services))
-    const clash = Object.keys(services.requirements).find(name => name in engines)
-    if (clash) throw err("SERVICE_INVALID", { detail: `"${clash}" is both an engine role and a use — name one of them something else`, context: { use: clash } })
     // What the agent's own providers need of the machine, each as `<provider>/<engine>`. Optional to the
     // resolver: a provider nothing grants needs nothing, and Grants refuses one that is granted without them.
     const provided = Object.fromEntries((blueprint.serviceProviders ?? []).flatMap(provider =>
         Object.entries(provider.engines).map(([name, requirement]) => [`${provider.name}/${name}`, { ...requirement, optional: true }])))
-    return { requirements: { ...engines, ...services.requirements, ...provided }, pins: services.pins }
+    return { requirements: { ...services.requirements, ...provided }, pins: services.pins }
 }
 
 /**
@@ -119,12 +111,6 @@ type Resolved = {
 }
 
 async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
-    // Two carriers, one answer. The CLI form stamps requirements onto the
-    // blueprint slot at prepare (so resolution can run without importing a
-    // bundle); the live-definition form — tests, embedded hosts — has them
-    // only on the definition itself. Reading both keeps a test cognet and a
-    // published one on the same path, which is the whole point of the
-    // definition escape hatch existing.
     const { requirements, pins } = roles(opts.blueprint)
 
     if (Object.keys(requirements).length === 0) {
@@ -190,14 +176,14 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
     // A pin the pool could not honour is a WARNING, not a failure: the agent
     // runs on what ranking chose and is fully usable. But it must be visible —
     // a user who picked a model and silently got another one has no way to
-    // tell the picker worked at all. err() emits to the session's error
+    // tell the picker worked at all. It goes to the session's error
     // channel, which is what the TUI renders.
     const unhonoured = engines.resolution.unhonoured
     if (unhonoured) {
         const bound = engines.resolution.bound.find(entry => entry.requirement.primary)
             ?? engines.resolution.bound[0]
 
-        err("ENGINE_PIN_UNAVAILABLE", {
+        const unavailable = err("ENGINE_PIN_UNAVAILABLE", {
             detail: `"${unhonoured.pin}" — ${unhonoured.reason}.`
                 + (bound ? ` Running on ${bound.capability.provider}:${bound.capability.id} instead.` : ""),
             context: {
@@ -205,6 +191,8 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
                 ...(bound ? { using: `${bound.capability.provider}:${bound.capability.id}` } : {}),
             },
         })
+        // Said on the session by name: the daemon resolves for an agent outside any error scope, where building the error alone tells no one.
+        opts.session?.reportError(unavailable)
     }
 
     return {

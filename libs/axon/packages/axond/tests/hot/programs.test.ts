@@ -18,3 +18,9 @@ test("a model offered held and raw is one choice, and a program that is missing 
         { provider: "codex", models: [], why: "Codex is not installed on this machine" },
     ])
 })
+
+test("only a build from source offers the person's own Claude sign-in", () => {
+    const offered = (build: "production" | "development") => Programs({ build: build }).providers.map(one => one.name)
+    expect(offered("development")).toEqual(["claude", "codex"])
+    expect(offered("production")).toEqual(["codex"])
+})

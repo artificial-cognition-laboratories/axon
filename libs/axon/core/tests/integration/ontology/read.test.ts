@@ -65,7 +65,7 @@ describe("Session reader", () => {
         expect(phase).toBeDefined()
 
         // three levels deep, reconstructed purely from seq ordering
-        const engine = findSpan(tree, "kernel:engine")
+        const engine = findSpan(tree, "kernel:service")
         expect(engine).toBeDefined()
         expect(engine!.outcome).toBe("complete")
     })

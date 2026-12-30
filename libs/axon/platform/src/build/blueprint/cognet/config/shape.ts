@@ -22,7 +22,6 @@ const FIELDS: { [K in keyof Required<CognetConfig>]: Field<K> } = {
     stimuli: (value, path) => is.object(value, path) as CognetConfig["stimuli"] & {},
     maxTicksPerWake: (value, path) => is.positive(value, path),
     threads: (value, path) => value === "auto" ? "auto" : is.count(value, path),
-    engines: (value, path) => record(value, path, (one, at) => engine(one, at)),
     models: (value, path) => record(value, path, (one, at) => model(one, at)),
     uses: (value, path) => record(value, path, (one, at) => use(one, at)),
     suggests: (value, path) => record(value, path, (one, at) => is.string(one, at)),
@@ -42,14 +41,12 @@ function fields(value: Literal): CognetConfig {
     const fields = is.object(value, "")
     const config: Record<string, unknown> = {}
     for (const [key, field] of Object.entries(fields)) {
+        if (key === "engines") wrong(key, "written as `uses` — `main: { interface: \"chat@1\", primary: true }` — which is how a cognet reaches a model now")
         if (!(key in FIELDS)) wrong(key, `a field of cognet.config.ts — it has ${Object.keys(FIELDS).join(", ")}`)
         config[key] = FIELDS[key as keyof CognetConfig](field, key)
     }
     if (!("mode" in config)) wrong("mode", "present — every cognet says how it wakes")
-    const primaries = [
-        ...Object.entries((config.engines ?? {}) as Record<string, EngineRequirement>).filter(([, one]) => one.primary).map(([name]) => `engines.${name}`),
-        ...Object.entries((config.uses ?? {}) as Record<string, ServiceUse>).filter(([, one]) => one.primary).map(([name]) => `uses.${name}`),
-    ]
+    const primaries = Object.entries((config.uses ?? {}) as Record<string, ServiceUse>).filter(([, one]) => one.primary).map(([name]) => `uses.${name}`)
     if (primaries.length > 1) wrong(primaries[1]!, `the only primary — ${primaries[0]} already is; the user's model picker changes one`)
     for (const name of Object.keys(config.suggests ?? {})) {
         if (!(config.uses as Record<string, unknown> | undefined)?.[name]) wrong(`suggests.${name}`, "a use declared in `uses`")

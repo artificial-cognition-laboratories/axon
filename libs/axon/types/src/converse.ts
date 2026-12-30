@@ -12,7 +12,7 @@
  * it does goes unasked: every step is put to `ConverseHost.allow` first.
  */
 
-import type { EngineEffort } from "./engine"
+import type { AxonEngineFault, EngineEffort } from "./engine"
 
 /** What a conversation is opened with. */
 export type ConverseBrief = {
@@ -109,6 +109,8 @@ export type ConverseHappened = {
     kept?: number
     /** "done": it finished. "interrupted": it was stopped. "failed": it could not go on. */
     why?: "done" | "interrupted" | "failed"
+    /** With "failed": what the provider said was wrong, where it said so in terms a machine reads. For the record; a mind is not told. */
+    fault?: AxonEngineFault
 }
 
 export type ConverseUsage = {

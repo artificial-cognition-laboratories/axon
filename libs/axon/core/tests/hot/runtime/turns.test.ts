@@ -39,6 +39,15 @@ describe("a conversation's turns on the record", () => {
         expect(raised).toMatchObject([{ code: "AX-PROVIDER-007", message: "out of credit" }])
     })
 
+    test("a failure the provider named is raised as that, for a person to put right", async () => {
+        const { turns, lines, raised } = record()
+        turns.watch({ kind: "said", ref: "a" })
+        turns.watch({ kind: "ended", why: "failed", text: "limit reached", fault: { code: "RATE_LIMIT", message: "limit reached", retryable: true, provider: "p" } })
+        await Bun.sleep(1)
+        expect(lines.at(-1)!.data).toMatchObject({ fault: { code: "RATE_LIMIT", provider: "claude", model: "haiku" } })
+        expect(raised).toMatchObject([{ code: "AX-PROVIDER-003", message: "limit reached" }])
+    })
+
     test("a turn the person stopped went no wrong", async () => {
         const { turns, lines, raised } = record()
         turns.watch({ kind: "said", ref: "a" })

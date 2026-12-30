@@ -1,6 +1,8 @@
 import { err, isAxonError } from "@arcforge/err"
 import type { AxonError } from "@arcforge/err"
 import type { CognetUse, KernelServices, ProviderSession, ServiceGrants, ServiceProvider, ServiceState } from "@arcforge/types"
+import { carriedFault } from "@arcforge/engines"
+import { faulted } from "../faulted"
 import { Handles } from "./handles"
 
 /** The span of one service call, as the session records it. */
@@ -200,5 +202,6 @@ function since(began: number): number {
 /** A provider's failure as the cognet sees it: its own code when it has one, SERVICE_FAILED when it does not. */
 function refused(cause: unknown, use: string, method: string): AxonError {
     if (isAxonError(cause)) return cause
-    return err("SERVICE_FAILED", { detail: `${use}.${method}: ${cause instanceof Error ? cause.message : String(cause)}`, cause: cause, context: { use: use, method: method } })
+    const fault = carriedFault(cause)
+    return (fault && faulted(fault, cause)) ?? err("SERVICE_FAILED", { detail: `${use}.${method}: ${cause instanceof Error ? cause.message : String(cause)}`, cause: cause, context: { use: use, method: method } })
 }

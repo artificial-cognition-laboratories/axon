@@ -14,7 +14,7 @@ import { PROTOCOL, type NativeModule, type NativeSnapshot } from "../../src"
  */
 
 const SCOPE = { modules: [], unavailable: [] }
-const ABI = { emit: () => {}, body: () => null, presence: () => null, scope: () => SCOPE, engine: Object.assign(() => { throw new Error("no engines here") }, { has: () => false }), services: { state: () => ({}) } } as unknown as KernelAbi
+const ABI = { emit: () => {}, body: () => null, presence: () => null, scope: () => SCOPE, services: { state: () => ({}) } } as unknown as KernelAbi
 const IDENTITY = { name: "native", version: "1.0.0", abi: "4", mode: { kind: "invocation" as const } }
 const wake = () => ({ stimuli: [], signal: new AbortController().signal })
 

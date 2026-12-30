@@ -64,7 +64,8 @@ type Survey = { lab: LabId; worlds: string[]; running: Set<string>; problem: str
             const survey = surveys.find(found => found.lab === lab)
             if (!survey) throw new Error(`${lab} was not surveyed`)
             if (survey.failure !== null) throw err("WORLD_NOT_FOUND", { detail: `${lab} did not answer: ${survey.failure}` })
-            if (!survey.worlds.includes(parts[1]!)) {
+            // A world attached to is there without being saved: one opened in the game, or served from a folder.
+            if (!survey.worlds.includes(parts[1]!) && !survey.running.has(parts[1]!)) {
                 // World names are exact — a folder on disk — so a near miss is named, not taken.
                 const near = survey.worlds.find(world => world.toLowerCase() === parts[1]!.toLowerCase())
                 throw err("WORLD_NOT_FOUND", { detail: near

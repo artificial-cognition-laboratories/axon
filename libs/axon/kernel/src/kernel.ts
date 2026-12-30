@@ -1,10 +1,8 @@
 import { err } from "@arcforge/err"
-import type { AxonBlueprint, AxonDriver, AxonEngineCall, AxonEngineDriver, RemoteEngines, CapsulePolicy, ResolvedCapsulePolicy, AxonEngineEvent, AxonEntry, AxonEntryEvent, AxonEventMap, AxonRunResult, CapsuleCommandOrigin, EngineSession, KernelAbi, TransformOptions, AxonStimulusInput, ServiceGrants } from "@arcforge/types"
+import type { AxonBlueprint, AxonEngineCall, ResolvedCapsulePolicy, AxonEntry, AxonEntryEvent, AxonEventMap, AxonRunResult, CapsuleCommandOrigin, KernelAbi, AxonStimulusInput, ServiceGrants } from "@arcforge/types"
 import { EMPTY_CAPSULE_SCOPE } from "@arcforge/types"
 import type { AxonCloudClient } from "@arcforge/cloud"
 import type { KernelBus } from "./contracts"
-import { Engine } from "./engine"
-import { asEngineFault } from "@arcforge/engines"
 import type { EnginesT } from "@arcforge/engines/catalogue"
 import type { AxonSessionT } from "@arcforge/session"
 import { AxonCapsule, defaultPolicy, type AxonCapsuleT } from "./capsule"
@@ -16,6 +14,7 @@ import { Memory } from "./memory"
 import { Knowledge } from "./knowledge"
 import { Body } from "./body"
 import { Services } from "./services"
+import { Shape } from "./shape"
 import type { AxonEscalate, AxonHost } from "@arcforge/types"
 
 type KernelOpts = {
@@ -38,14 +37,6 @@ type KernelOpts = {
      * exactly one continuous stream.
      */
     session: AxonSessionT
-    /**
-     * Inference lives outside this process — see EngineOpts.remote.
-     *
-     * Threaded through rather than reached for, so the kernel never learns
-     * whether it is confined. Ring 0 asks for a driver by role and gets one;
-     * where that driver's tokens come from is the boundary's business.
-     */
-    remote?: RemoteEngines
     /**
      * The agent's base identity text, rendered fresh per call — backs the
      * ABI's base(). Injected because rendering it is a PRESENTATION concern
@@ -108,8 +99,8 @@ type KernelInput = {
     /**
      * The structured shape this invocation must produce, already compiled by
      * the caller (Axon's handle) so a bad type throws at the call site,
-     * before a wake is ever scheduled. Enforced by the engine; invisible to
-     * the cognet.
+     * before a wake is ever scheduled. Held to on every run the mind makes
+     * (see Shape); invisible to the cognet.
      */
     output?: AxonEngineCall["output"]
     /** Attempts after a response fails `output`. Ignored without one. */
@@ -458,19 +449,6 @@ export async function Kernel(opts: KernelOpts) {
         commandId: () => capsule.current.commandId,
     })
 
-    const engine = Engine({
-        ...(opts.engines ? { engines: opts.engines } : {}),
-        ...(opts.remote ? { remote: opts.remote } : {}),
-        blueprint: opts.blueprint,
-        session,
-        cloud: opts.cloud,
-        // Reporting a format violation is the kernel's to commit — the
-        // engine describes the fault, the session records it. Injected
-        // rather than reached for, so the engine never learns what a session
-        // is. Hoisted declaration; live before the first call.
-        fault: input => recordFault(input, scheduler.active()).then(() => {}),
-    })
-
     const store = Store({
         blueprint: opts.blueprint,
         cognet: cognet,
@@ -607,9 +585,15 @@ export async function Kernel(opts: KernelOpts) {
 
         const id = Bun.randomUUIDv7()
         await session.commitEntry("cognet:action:typescript", { id, content: code }, run)
+        const answer = shape.admit(code)
+        if (answer && "refused" in answer) {
+            const error = { kind: "exception" as const, message: answer.refused }
+            await session.commitEntry("cognet:action:result", { for: id, ok: false, content: "", error: error }, run)
+            return { ok: false, stdout: [], scope: EMPTY_CAPSULE_SCOPE, error: error }
+        }
         // The entry id IS the capsule command id — one id for one execution,
         // so capsule:cmd/fn/activity spans join the visible tool call directly.
-        const result = await runOne(capsule, code, { ...runOpts, id })
+        const result = await runOne(capsule, answer?.code ?? code, { ...runOpts, id })
         await session.commitEntry("cognet:action:result", {
             for: id,
             ok: result.ok,
@@ -618,24 +602,10 @@ export async function Kernel(opts: KernelOpts) {
             ),
             ...(result.error ? { error: result.error } : {}),
         }, run)
+        await answer?.ran(result)
         return result
     }
 
-    /**
-     * The engine stream, with format violations recorded as system facts.
-     *
-     * A violation is the KERNEL's observation, not the cognet's speech: the
-     * AIR parser detected it, and a cognet paraphrasing it through output()
-     * would put runtime diagnostics in the agent's own voice — indistinguishable
-     * from something the agent said, both to a reader and to the next render.
-     * Committing it here as axon:system:message keeps the provenance honest,
-     * renders it dimmed rather than as a message, and still puts it in front of
-     * the model next tick (AIR renders <system>), which is what makes the
-     * self-correction loop work.
-     *
-     * The event still reaches the cognet — a loop may want to react — but it
-     * no longer has to launder it to make it visible.
-     */
     /**
      * Record one format violation as a system fact.
      *
@@ -687,333 +657,11 @@ export async function Kernel(opts: KernelOpts) {
         }, run)
     }
 
-    /**
-     * The cognet's engine calls, with the invocation's output contract folded
-     * in.
-     *
-     * A caller that declared `output` on request() demanded a shape of THIS
-     * invocation, and the engine is what enforces it — so the contract is
-     * attached here rather than passed through cognition, which has no
-     * business knowing a shape was asked for. A cognet renders context and
-     * reads facts; it never carries the caller's requirements.
-     */
-    /**
-     * The ABI's inference surface — a role name in, a handle out.
-     *
-     * Callable with `has` attached, so using an engine reads as one verb and
-     * checking for one reads as a question. Every handle routes through the
-     * same recording path, so a percept call is as traced as a cortex call —
-     * an untraced second model would be exactly the observability hole this
-     * whole layer is supposed to close.
-     */
-    /**
-     * What the cognet DECLARED for a role.
-     *
-     * The authority when inference is remote: role resolution happened in the
-     * supervisor, so this process has no `bound` entry to read capability
-     * facts from. The declaration is the honest answer to "what did this role
-     * ask for" — and it is all a confined agent may know, since the resolved
-     * capability names a provider and a model the boundary exists to hide.
-     */
-    function declaredRole(role: string) {
-        return cognet.engines?.[role]
-    }
-
-    /**
-     * Whether a declared role was filled, for a confined agent. A REQUIRED
-     * role always was — an unfillable one fails the supervisor's resolution
-     * before this process exists. An OPTIONAL one may legitimately be empty,
-     * and only the supervisor's resolved facts can say; without them it is
-     * treated as empty, so a brain degrades instead of calling into nothing.
-     */
-    function filled(role: string): boolean {
-        if (!declaredRole(role)?.optional) return true
-        return live.cognet.resolvedEngines?.[role] !== undefined
-    }
-
-    /**
-     * A declared requirement, as the ABI's EngineFacts.
-     *
-     * `in`/`out` accept a single modality as shorthand for one, so both are
-     * widened to arrays here — the ABI promises arrays and a consumer that had
-     * to test which it got would be reading the shorthand, not the fact.
-     *
-     * `slots` defaults to 1: the contract says at least one, and one is what a
-     * role gets unless resolution granted more. Claiming more than the
-     * supervisor actually allocated would let a cognet fan out past what its
-     * roles can serve.
-     */
-    function factsFromDeclaration(declared: NonNullable<ReturnType<typeof declaredRole>>) {
-        const list = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value])
-        return {
-            context: declared.context,
-            modalities: { in: list(declared.in), out: list(declared.out) },
-            slots: 1,
-        }
-    }
-
-    const engineAbi = Object.assign(
-        (role: string) => {
-            const bound = opts.engines?.resolution.bound.find(entry => entry.role === role)
-            const declared = declaredRole(role)
-
-            // Remote inference has no local binding — and must not need one.
-            // The role's existence is settled by the cognet's own declaration;
-            // what fills it was settled by the supervisor before this process
-            // started.
-            if (!bound && !(opts.remote && declared && filled(role))) {
-                throw err("ENGINE_ROLE_UNBOUND", {
-                    detail: `no engine bound to "${role}" — declare it in engines: and check kernel.engine.has() for optional roles`,
-                })
-            }
-
-            // What the role ACTUALLY got, shared by every handle shape.
-            //
-            // Resolved facts when there is a local binding; the DECLARATION
-            // otherwise. A confined agent reads what it asked for rather than
-            // what it was given, which is the same indirection that keeps
-            // cognition from learning which model is behind a role.
-            const resolved = live.cognet.resolvedEngines?.[role]
-            const facts = bound
-                ? {
-                    get context() { return bound.capability.context },
-                    get modalities() { return { in: bound.capability.in, out: bound.capability.out } },
-                    get slots() { return bound.slots },
-                }
-                : resolved
-                    ? {
-                        get context() { return resolved.context },
-                        get modalities() { return resolved.modalities },
-                        get slots() { return resolved.slots },
-                    }
-                    : factsFromDeclaration(declared!)
-            const kind = bound?.requirement.type ?? declared?.type
-
-            // The handle follows the DECLARED type, because that is what the
-            // cognet's code was written against: a loop calling `.transform()`
-            // cannot run against a `.stream()` handle however substitutable
-            // the model behind it is. Resolution already refused anything
-            // whose type disagrees, so this never has to reconcile them.
-            if (kind === "transform") {
-                return {
-                    ...facts,
-                    type: "transform" as const,
-                    transform: (input: unknown, transformOpts?: TransformOptions) =>
-                        transformAndRecord(role, input, transformOpts),
-                }
-            }
-
-            if (kind === "stream") {
-                return {
-                    ...facts,
-                    type: "stream" as const,
-                    open: () => openSession(role),
-                }
-            }
-
-            return {
-                ...facts,
-                type: "generate" as const,
-                stream: (req: AxonEngineCall) => streamAndRecord({ ...req, role }),
-                async request(req: AxonEngineCall) {
-                    for await (const event of streamAndRecord({ ...req, role })) {
-                        if (event.type === "engine:done") return event.response
-                    }
-                    throw err("ENGINE_NO_DONE")
-                },
-            }
-        },
-        {
-            // A role EXISTS if something can serve it. Locally that means a
-            // binding; remotely it means the cognet declared it and the
-            // supervisor accepted the blueprint — an unfillable role would
-            // have failed the supervisor's own resolution before this process
-            // was ever spawned.
-            has: (role: string): boolean =>
-                (opts.engines?.resolution.bound.some(entry => entry.role === role) ?? false)
-                || Boolean(opts.remote && declaredRole(role) && filled(role)),
-        },
-    )
-
-    /**
-     * The driver bound to a role, narrowed to the kind the role declared.
-     *
-     * Resolution already matched the declared type against the capability, so
-     * a mismatch here means a provider's create() disagreed with the
-     * capability it was handed — a wiring fault, and loud rather than coerced.
-     */
-    function driverFor<K extends "transform" | "stream">(role: string, kind: K) {
-        // Confined: the engine is on the supervisor's side of the link, and
-        // resolution happened there. Nothing is bound in this heap to check.
-        if (opts.remote) {
-            if (kind === "transform") return { driver: opts.remote.transform(role) as Extract<AxonDriver, { kind: K }>, bound: undefined }
-            throw err("ENGINE_ROLE_UNBOUND", {
-                detail: `role "${role}" is a stream engine, and stream engines are not wired across the confinement boundary yet`,
-                context: { role, kind },
-            })
-        }
-        const bound = opts.engines?.resolution.bound.find(entry => entry.role === role)
-        const driver = opts.engines?.get(role).driver
-        if (!driver || driver.kind !== kind) {
-            throw err("ENGINE_ROLE_UNBOUND", {
-                detail: `role "${role}" is not bound to a ${kind} engine`,
-                context: { role, kind, ...(bound ? { provider: bound.capability.provider } : {}) },
-            })
-        }
-        return { driver: driver as Extract<AxonDriver, { kind: K }>, bound }
-    }
-
-    /**
-     * One transform call, bracketed with the same span family a generate call
-     * uses.
-     *
-     * Traced for the reason every mediated resource is: an untraced second
-     * engine is exactly the observability hole this whole layer was supposed
-     * to close. A depth estimation that takes four seconds must be as visible
-     * in the flame graph as a model call that takes four seconds.
-     *
-     * The PAYLOAD is never logged — it is a tensor, an image, a waveform, and
-     * the log is a record of what happened rather than a copy of what moved.
-     */
-    async function transformAndRecord(role: string, input: unknown, transformOpts?: TransformOptions): Promise<unknown> {
-        const run = scheduler.active()
-        const { driver, bound } = driverFor(role, "transform")
-        const span = { runId: run.runId, spanId: Bun.randomUUIDv7() }
-        const started = Date.now()
-
-        const correlation = {
-            role,
-            provider: bound?.capability.provider ?? (opts.remote ? "supervisor" : "unknown"),
-            ...(bound?.capability.id ? { model: bound.capability.id } : {}),
-        }
-        await session.commit("kernel:transform:start", correlation, span)
-
-        try {
-            const result = await driver.transform(input, { ...transformOpts, signal: run.signal })
-            await session.commit("kernel:transform:complete", { role, durationMs: Date.now() - started }, span)
-            return result
-        } catch (cause) {
-            const failure = err(cause)
-            await session.commit("kernel:transform:failed", {
-                role,
-                fault: asEngineFault(cause, { provider: correlation.provider }),
-                durationMs: Date.now() - started,
-            }, span)
-            throw failure
-        }
-    }
-
-    /**
-     * Open one session on a stateful engine.
-     *
-     * Deliberately NOT traced per push: a VAD at 30Hz is 1800 pushes a
-     * minute, and committing a span for each would drown the log the way
-     * nothing else in this system does. The open and close are the events
-     * worth having — they bracket the resource's lifetime, which is the thing
-     * a reader actually wants to see.
-     */
-    function openSession(role: string): EngineSession {
-        const { driver, bound } = driverFor(role, "stream")
-        const inner = driver.open()
-
-        const span = { runId: scheduler.active().runId, spanId: Bun.randomUUIDv7() }
-        const opened = Date.now()
-        void session.commit("kernel:transform:start", {
-            role,
-            provider: bound?.capability.provider ?? "unknown",
-            ...(bound?.capability.id ? { model: bound.capability.id } : {}),
-        }, span)
-
-        return {
-            push: input => inner.push(input),
-            reset: () => inner.reset(),
-            close: () => {
-                inner.close()
-                void session.commit("kernel:transform:complete", { role, durationMs: Date.now() - opened }, span)
-            },
-        }
-    }
-
-    async function* streamAndRecord(req: Parameters<typeof engine.stream>[0]): AsyncGenerator<AxonEngineEvent> {
-        const run = scheduler.active()
-        // The wake's cancellation is applied here, not passed in: an
-        // inference call is a mediated resource like the capsule, and a
-        // program that forgot to thread a signal made one unkillable.
-        const call = { ...req, ...activeContract, signal: run.signal }
-
-        for await (const event of engine.stream(call, run)) {
-            // A call that could not produce a usable response THROWS rather
-            // than arriving as an event a cognet might ignore. Yielding it
-            // and trusting every loop to check would make "the model never
-            // satisfied its contract" look identical to a completed wake —
-            // exactly the silent degradation the caller asked for a shape to
-            // avoid. The event is still yielded first so a consumer watching
-            // the stream sees the cause before the throw.
-            if (event.type === "engine:failure") {
-                yield event
-                throw event.error
-            }
-
-            // The turn the model declared over, written down.
-            //
-            // `<done/>` was parsed as a signal and dropped, so it was the one
-            // block absent from the model's own record: it read the rule every
-            // call and never once saw itself having followed it. Committing it
-            // puts the turn boundary in the history the model reads back, which
-            // is where every other block already earns its reinforcement.
-            //
-            // Committed HERE rather than by the cognet: a cognet reads
-            // `yielded` to decide whether to keep looping, which is a
-            // cognition decision. Writing the fact down is the kernel's, the
-            // same as every other entry.
-            if (event.type === "engine:done" && event.yielded) {
-                await session.commitEntry("axon:agent:done", {}, run)
-            }
-
-            yield event
-        }
-    }
-
-    /**
-     * The output contract for the wake currently running, if any.
-     *
-     * Wake-scoped, not kernel-scoped: it belongs to ONE invocation, and a
-     * value that outlived its wake would silently impose the previous
-     * caller's shape on the next request. Never reaches the ABI — the cognet
-     * has no idea a shape was demanded, which is the whole point.
-     */
-    let activeContract: { output: NonNullable<KernelInput["output"]>; retries?: number } | null = null
-
-    /**
-     * One wake, with its output contract live for exactly the wire's
-     * lifetime.
-     *
-     * Both public verbs route through here — `request()` is `stream()`
-     * drained — so a contract can never be installed for one and skipped for
-     * the other. Wrapping the wire rather than setting the contract beside
-     * the call makes teardown total: a normal end, a throw, an interrupt, or
-     * a consumer that abandons the stream all run the generator's finally.
-     */
-    function streamWithContract(input: KernelInput = {}) {
-        const run = scheduler.stream(input)
-        if (!input.output) return run
-
-        activeContract = {
-            output: input.output,
-            ...(input.retries === undefined ? {} : { retries: input.retries }),
-        }
-        const inner = run.stream
-        return {
-            ...run,
-            stream: (async function* () {
-                try {
-                    yield* inner
-                } finally {
-                    activeContract = null
-                }
-            })(),
-        }
-    }
+    /** The type a caller asked an answer in, held to on every run — see Shape. */
+    const shape = Shape<KernelInput>({
+        ask: input => scheduler.stream(input),
+        give: (json, input) => session.commitEntry("cognet:output:text", { channel: input.channel ?? "terminal", format: "json", content: json }, scheduler.active()),
+    })
 
     const services = Services({
         uses: () => blueprintNow().cognet?.uses ?? {},
@@ -1038,9 +686,6 @@ export async function Kernel(opts: KernelOpts) {
             // it's asserted at this one key, not across the union.
             return session.commitEntry(type, data as AxonEntryEvent[typeof type], run).then(() => {})
         },
-
-        // llm surface — by role, resolved at boot against the user's providers
-        engine: engineAbi,
 
         // what the cognet uses, by its own names — served by whatever the agent granted
         services: services,
@@ -1104,7 +749,7 @@ export async function Kernel(opts: KernelOpts) {
                 .commit(type, data as AxonEventMap[typeof type], scheduler.current() ?? undefined)
                 .catch(() => {})
             // The one cognet event the kernel acts on: the mind saying it is done with a request's message.
-            if (type === "cognet:settled") scheduler.settled((data as { seqs: number[] }).seqs)
+            if (type === "cognet:settled") scheduler.settled(data as AxonEventMap["cognet:settled"])
         },
 
         // persistence surface — private cognitive state + read-only episodic
@@ -1213,7 +858,7 @@ export async function Kernel(opts: KernelOpts) {
         mediation,
 
         /** Invoke on a stimulus arrival — invocation-mode cognets only; throws for continuous-mode. */
-        stream: streamWithContract,
+        stream: shape.stream,
 
         /**
          * Deliver a stimulus into the wake that is ALREADY running.
@@ -1268,7 +913,7 @@ export async function Kernel(opts: KernelOpts) {
          */
         async request(input: KernelInput = {}): Promise<{ ok: true; entries: AxonEntry[] }> {
             const entries: AxonEntry[] = []
-            for await (const entry of streamWithContract(input).stream) {
+            for await (const entry of shape.stream(input).stream) {
                 entries.push(entry) // the wire carries entries, full stop — chunks included
             }
             return { ok: true, entries }
@@ -1317,7 +962,6 @@ export async function Kernel(opts: KernelOpts) {
          */
         async update(next: AxonBlueprint) {
             live = next
-            engine.update(next)
             opts.onUpdate?.(next)
             await cognet.update(next)
             scheduler.begin()

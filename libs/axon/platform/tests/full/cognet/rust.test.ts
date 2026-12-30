@@ -63,7 +63,6 @@ describe("a Rust system", () => {
             body: () => null,
             presence: () => PRESENCE,
             scope: () => SCOPE,
-            engine: Object.assign(() => { throw new Error("no engines here") }, { has: () => false }),
             services: { state: () => ({}) },
             output: async (type: string, data: unknown) => { outputs.push([type, data]) },
         } as unknown as KernelAbi)

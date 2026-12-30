@@ -106,7 +106,6 @@ export async function Cognet(opts: CognetOpts) {
          * take capability facts from, so the declaration is what the ABI
          * reports for a role.
          */
-        get engines() { return current.engines },
         /** How the scheduler should invoke this cognet — read live, so a reload that changes mode takes effect on the next attach. */
         get mode() { return current.mode },
 

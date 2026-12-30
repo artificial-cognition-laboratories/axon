@@ -1,7 +1,7 @@
 import { Axon as AxonRuntime } from "@arcforge/core"
 import type { AxonPartialBlueprint, ProviderEntry } from "@arcforge/types"
 import { KERNEL_ABI_VERSION } from "@arcforge/types"
-import { TestCognet } from "./cognet"
+import { TestCognet, TEST_USES } from "./cognet"
 import { Mock } from "@arcforge/engines"
 
 type TestAxonOpts = {
@@ -41,7 +41,7 @@ export function Axon(opts?: TestAxonOpts) {
     return AxonRuntime({
         ...opts,
         blueprint: {
-            cognet: { name: "test", version: "1.0.0", abi: KERNEL_ABI_VERSION, definition: TestCognet() },
+            cognet: { name: "test", version: "1.0.0", abi: KERNEL_ABI_VERSION, uses: TEST_USES, definition: TestCognet() },
             ...blueprint,
             // Inference the harness supplies so a test need not.
             //

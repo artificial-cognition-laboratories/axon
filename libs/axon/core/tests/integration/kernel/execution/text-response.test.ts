@@ -38,7 +38,7 @@ describe("kernel execution: text responses", () => {
 
         const types = runtime.session.entries.map(e => e.type)
 
-        expect(types).toEqual(["cognet:stimulus:text", "cognet:output:text", "axon:agent:done"])
+        expect(types).toEqual(["cognet:stimulus:text", "cognet:output:text"])
 
         await runtime.shutdown()
     })

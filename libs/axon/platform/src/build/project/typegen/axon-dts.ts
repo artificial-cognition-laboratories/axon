@@ -111,7 +111,7 @@ const SHARED_BODY = `\
      * \`\`\`ts
      * const { stream } = axon.stream("explain the build system")
      * for await (const entry of stream) {
-     *     if (entry.type === "engine:text") {
+     *     if (entry.type === "cognet:output:text") {
      *         process.stdout.write(entry.content)
      *     }
      * }

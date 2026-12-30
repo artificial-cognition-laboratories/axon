@@ -158,8 +158,8 @@ export type AxonConfig<EventMap extends Record<string, unknown> = Record<string,
      *
      * Two forms, exactly like a module:
      *
-     * - `"@axon/zero"` — a scoped registry specifier, optionally
-     *   version-pinned (`"@axon/zero@^0.2.0"`). Installed as a package.json
+     * - `"@axon/default-mk2"` — a scoped registry specifier, optionally
+     *   version-pinned (`"@axon/default-mk2@^0.2.0"`). Installed as a package.json
      *   dependency at `axon prepare` and compiled into the agent, so versions
      *   resolve and lock through Bun like any other dependency.
      * - `Vehicle` — a direct source import of a `cognet.config.ts`, compiled

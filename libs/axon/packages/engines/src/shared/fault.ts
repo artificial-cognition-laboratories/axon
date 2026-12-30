@@ -55,6 +55,11 @@ export function asEngineFault(error: unknown, fallback: { provider: string; mode
     }
 }
 
+/** The fault an error carries, where it is a provider's — null for any other, which is nobody's to guess at. */
+export function carriedFault(error: unknown): AxonEngineFault | null {
+    return hasEngineFault(error) ? error.fault : null
+}
+
 function hasEngineFault(error: unknown): error is { fault: AxonEngineFault } {
     if (!error || typeof error !== "object" || !("fault" in error)) return false
     const fault = (error as { fault?: unknown }).fault

@@ -92,9 +92,10 @@ A pin naming something you cannot supply is recorded rather than swallowed — t
 runs on whatever ranking chose, and tells you the pin was not honoured and why:
 
 - `no "anthropic" provider is declared — the model exists on another route`
+- `"anthropic" has no model of that name that can do this`
 - `no declared provider supplies "some-model"`
 
-The distinction is the actionable part: one means connect a provider, the other means the
+The distinction is the actionable part: the first means connect a provider, the others mean the
 id is wrong.
 
 This is what keeps a published agent runnable by someone who does not share its author's
@@ -106,7 +107,7 @@ suggestion.
 A role with no surviving candidate is **unmet**. What that means depends on the role:
 
 - **Required** (the default) — the agent cannot run. `axon prepare` stops and reports it.
-- **Optional** — ordinary. The cognet checks `kernel.engine.has(name)` and takes a cheaper
+- **Optional** — ordinary. The cognet sees that the use is not `available` and takes a cheaper
   path, which is how compression, filtering and attention degrade on a machine with one
   local model and no network.
 

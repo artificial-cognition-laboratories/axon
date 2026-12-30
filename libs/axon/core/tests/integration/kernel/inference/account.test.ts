@@ -3,6 +3,7 @@ import { KERNEL_ABI_VERSION, type EngineCloud, type CloudModelCatalog } from "@a
 import { AxonCloud } from "../../../../../../cloud/src"
 import { withIdentity, backendUrl } from "../../../../../../cloud/tests/full/setup"
 import { Inference } from "../../../../src"
+import { TEST_USES } from "../../../setup/cognet"
 import { AxonBlueprint } from "../../../../src/platform"
 
 describe("account connections reach runtime resolution", () => {
@@ -16,7 +17,7 @@ describe("account connections reach runtime resolution", () => {
         const blueprint = AxonBlueprint({
             config: { providers: [{ provider: "groq", key: "explicit-fixture-key" }] },
             cognet: { name: "fixture", version: "1.0.0", abi: KERNEL_ABI_VERSION, path: "/unused-resolution-only", hash: "fixture",
-                engines: { main: { type: "generate", in: ["text"], out: ["text"], context: 4096, primary: true } } },
+                uses: { main: { ...TEST_USES.main!, requires: { context: { min: 4096 } } } } },
         })
         const engines = await Inference({ blueprint: blueprint, cloud: cloud })
         expect(engines?.get("main").binding.capability.provider).toBe("groq")
@@ -30,7 +31,7 @@ describe("account connections reach runtime resolution", () => {
             const cloud: EngineCloud = { user: second.user, registry: { models: { all: async () => catalogue } }, cloud: second.cloud }
             const blueprint = AxonBlueprint({
                 cognet: { name: "fixture", version: "1.0.0", abi: KERNEL_ABI_VERSION, path: "/unused-resolution-only", hash: "fixture",
-                    engines: { main: { type: "generate", in: ["text"], out: ["text"], context: 4096, primary: true } } },
+                    uses: { main: { ...TEST_USES.main!, requires: { context: { min: 4096 } } } } },
             })
             const engines = await Inference({ blueprint: blueprint, cloud: cloud })
             expect(engines?.get("main").binding.capability.provider).toBe("zai")

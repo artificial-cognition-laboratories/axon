@@ -27,6 +27,13 @@ describe("where a conversation stands", () => {
         expect(stands(landed, [], []).settled).toEqual([])
     })
 
+    test("a turn that failed gives up on its message, whichever is known of first", () => {
+        const failed: Happened = { kind: "ended", why: "failed", text: "no" }
+        expect(stands(undefined, [delivery("a", 7)], [batch([took("a"), failed])])).toMatchObject({ settled: [], failed: [7] })
+        const early = stands(undefined, [], [batch([took("a"), failed])])
+        expect(stands(early, [delivery("a", 7)], [])).toMatchObject({ settled: [], failed: [7], over: [] })
+    })
+
     test("a message the turn did not take in is still owed when it ends", () => {
         const both = stands(undefined, [delivery("a", 1), delivery("b", 2)], [batch([took("a"), ENDED])])
         expect(both).toMatchObject({ working: true, settled: [1], owed: [{ ref: "b", seqs: [2] }] })
@@ -34,13 +41,13 @@ describe("where a conversation stands", () => {
 
     test("a message that could not be said is finished with, and the next opens the conversation again", () => {
         const open = stands(undefined, [delivery("a", 1)], [batch([took("a"), ENDED])])
-        expect(stands(open, [delivery("b", 2, { id: "", outcome: "failed" })], [])).toMatchObject({ id: "", working: false, settled: [2] })
+        expect(stands(open, [delivery("b", 2, { id: "", outcome: "failed" })], [])).toMatchObject({ id: "", working: false, settled: [], failed: [2] })
         expect(stands(open, [delivery("b", 2, { id: "", outcome: "stopped" })], [])).toMatchObject({ id: "c1", working: false, settled: [2] })
     })
 
     test("nothing is left waiting on a conversation that is gone", () => {
         const asked = stands(undefined, [delivery("a", 1), delivery("b", 2)], [batch([took("a")])])
-        expect(stands(asked, [], [batch([], { gone: true })])).toMatchObject({ id: "", working: false, settled: [1, 2] })
+        expect(stands(asked, [], [batch([], { gone: true })])).toMatchObject({ id: "", working: false, settled: [], failed: [1, 2] })
     })
 
     test("a conversation opened again is heard from its beginning", () => {

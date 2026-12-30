@@ -175,7 +175,7 @@ export function Engines(opts: EnginesOpts) {
             if (!entry) {
                 throw new EngineFailure({
                     code: "INVALID_REQUEST",
-                    message: `ENGINE_ROLE_UNBOUND: no engine bound to "${role}" — declare it in engines:, and check kernel.engine.has() before using an optional role`,
+                    message: `ENGINE_ROLE_UNBOUND: no engine bound to "${role}" — declare it in uses:, and check it is available before using an optional role`,
                     retryable: false,
                     provider: "unbound",
                 })

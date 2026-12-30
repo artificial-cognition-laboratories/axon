@@ -209,26 +209,6 @@ function run(code: string | string[]) {
     return kernelOrThrow().run(code)
 }
 
-/**
- * The `engine` verb, delegating like every other syscall.
- *
- * A FACADE rather than a captured reference, for the same reason the rest of
- * this table delegates: the bound ABI is resolved at the moment a call is
- * made, never at module scope, so nothing here can outlive or precede a
- * load(). Written twice-over as one helper because the two facades below
- * (bound-kernel and ambient) differ only in how they reach the ABI.
- *
- * `has` hangs off the callable so the common case reads as one verb and the
- * degradation check reads as a question — which is the shape the ABI
- * declares, and a shim that flattened it would quietly change the contract.
- */
-function engineFacade(resolve: () => KernelAbi): KernelAbi["engine"] {
-    return Object.assign(
-        (role: string) => resolve().engine(role),
-        { has: (role: string) => resolve().engine.has(role) },
-    )
-}
-
 /** The services, delegated per call to whichever kernel `resolve` finds — never captured before load(). */
 function servicesFacade(resolve: () => KernelAbi): KernelAbi["services"] {
     return {
@@ -247,7 +227,6 @@ function servicesFacade(resolve: () => KernelAbi): KernelAbi["services"] {
 const localKernel = {
     // Effects go through `effects`: held while a sync run is running, made when it lands.
     output: (type: keyof AxonOutputEvent, data: never) => effects.send(() => kernelOrThrow().output(type, data)),
-    engine: engineFacade(() => kernelOrThrow()),
     services: servicesFacade(() => kernelOrThrow()),
     run,
     scope: () => kernelOrThrow().scope(),
@@ -311,7 +290,6 @@ const localScope: CognetAmbientScope = scopeFor(null, null)
 globals.loop = (body: LoopBody): void => ambientOrThrow().loop(body)
 globals.kernel = {
     output: (type: keyof AxonOutputEvent, data: never) => ambientOrThrow().kernel.output(type, data),
-    engine: engineFacade(() => ambientOrThrow().kernel),
     services: servicesFacade(() => ambientOrThrow().kernel),
     run: ((code: string | string[]) => ambientOrThrow().kernel.run(code as never)) as KernelAbi["run"],
     scope: () => ambientOrThrow().kernel.scope(),

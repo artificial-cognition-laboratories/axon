@@ -13,6 +13,7 @@ import type {
     SoundData,
 } from "@arcforge/types"
 import { err } from "@arcforge/err"
+import { steady } from "@arcforge/engines"
 import { decide } from "./decide"
 import { png, type RawPicture } from "./png"
 
@@ -61,7 +62,7 @@ export const STANDARD: Readonly<Record<string, Adapter>> = {
                 async call(method, args, signal) {
                     if (method !== "request") throw unknown(name, "chat@1", method)
                     let text = ""
-                    for await (const event of generate.stream(await request(args, name, facts, signal))) {
+                    for await (const event of steady(generate, await request(args, name, facts, signal))) {
                         if (event.type === "text:delta") text += event.content
                         if (event.type === "done") return reply(event.response, text)
                     }
@@ -69,7 +70,7 @@ export const STANDARD: Readonly<Record<string, Adapter>> = {
                 },
                 async *stream(method, args, signal) {
                     if (method !== "stream") throw unknown(name, "chat@1", method)
-                    for await (const event of generate.stream(await request(args, name, facts, signal))) {
+                    for await (const event of steady(generate, await request(args, name, facts, signal))) {
                         if (event.type === "text:delta") yield { text: event.content }
                         if (event.type === "done") {
                             const { stop, usage } = reply(event.response, "")

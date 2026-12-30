@@ -102,12 +102,10 @@ export function Supervise(opts: SuperviseOpts) {
                 } : {}),
             })
 
-            // A brain that declares roles — or uses, which may be served by
-            // engines — learns, before it starts, which of them were filled:
+            // A brain that declares uses, which may be served by engines, learns, before it starts, which of them were filled:
             // the only way the box can tell a filled optional role from an
             // empty one. Brains with neither pay nothing.
-            const declared = Object.keys(input.blueprint.cognet.engines ?? {}).length > 0
-                || Object.keys(input.blueprint.cognet.uses ?? {}).length > 0
+            const declared = Object.keys(input.blueprint.cognet.uses ?? {}).length > 0
                 || (input.blueprint.serviceProviders ?? []).some(provider => Object.keys(provider.engines).length > 0)
             const blueprint = declared
                 ? { ...input.blueprint, cognet: { ...input.blueprint.cognet, resolvedEngines: await services.engines.facts() } }

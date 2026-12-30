@@ -112,8 +112,12 @@ export interface Conversation {
     taken: string[]
     /** Refs whose turn was over before their delivery had landed. */
     over: string[]
+    /** Those of them whose turn failed. */
+    broken: string[]
     /** The messages this change finished with. */
     settled: u32[]
+    /** The messages it gave up on: the model could not answer them. */
+    failed: u32[]
     /** Tokens the model's context holds, and can. */
     held: u32
     window: u32

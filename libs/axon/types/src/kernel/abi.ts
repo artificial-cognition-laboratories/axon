@@ -1,11 +1,8 @@
-import type { AxonEngineCall, AxonEngineResponse } from "../engine"
-import type { AxonEngineEvent } from "../session/events/engine"
 import type { AxonEntry } from "../session/session"
 import type { AxonOutputEvent } from "../session/events/stdio/output"
 import type { AxonStimulusEntry } from "../session/events/stdio/stimuli"
 import type { CognetEventMap } from "../session/events/cognet"
 import type { AxonScope } from "../scope"
-import type { EngineRequirements, EngineType, Modality } from "../inference"
 import type { CapsuleScope } from "../capsule-scope"
 import type { Manifest, Presence } from "../body/body"
 
@@ -17,8 +14,7 @@ import type { Manifest, Presence } from "../body/body"
  *
  * THE VERSIONED SURFACE IS MORE THAN THE FUNCTION SHAPES. A cognet is a
  * prebuilt bundle: it compiled against a snapshot of every payload type
- * this file references — AxonOutputEvent (output), AxonEngineCall /
- * AxonEngineEvent (stream), CognetEventMap (emit), AxonEntry
+ * this file references — AxonOutputEvent (output), CognetEventMap (emit), AxonEntry
  * (the wake wire). A breaking change to ANY of those is a breaking change to the
  * ABI and requires a version bump, even though no signature here moved —
  * otherwise a stale bundle loads cleanly under a matching version number
@@ -26,7 +22,7 @@ import type { Manifest, Presence } from "../body/body"
  * the rule is the enforcement. (Additive changes — new event types, new
  * optional fields — are compatible, like new syscalls.)
  */
-export const KERNEL_ABI_VERSION = "11"
+export const KERNEL_ABI_VERSION = "12"
 
 /**
  * The cognet's own store schema — EMPTY here by design. A cognet declares
@@ -319,170 +315,6 @@ export type AxonRunResult = {
  *   It guards the user's base identity and reports the capsule's executable
  *   scope; the program alone decides how either enters model context.
  */
-/**
- * What a cognet may ask of an engine.
- *
- * AxonEngineCall minus the fields the KERNEL owns. `signal` is the wake's
- * cancellation, applied by the kernel unconditionally — a program never
- * passes one and so can never omit one. `output`/`retries` are the caller's
- * structured-output contract, attached from the invocation; a cognet has no
- * business knowing a shape was demanded.
- */
-export type CognetEngineCall = Omit<AxonEngineCall, "output" | "retries">
-
-/**
- * One bound role, as the cognet holds it.
- *
- * A HANDLE, not a driver: what fills a role can be swapped while the agent
- * runs (a user picks a different model), and a cognet holding the inner
- * thing would be stranded by that. Calls dispatch through the manager, so a
- * rebind is invisible here.
- *
- * `context` and `modalities` report what the role ACTUALLY got, which is how
- * a brain that declared a floor decides how hard to push against it. `slots`
- * is the concurrency granted: 1 on a laptop, more on a hosted route, never
- * zero — a fanned-out role always degrades to sequential rather than absent.
- */
-export type KernelEngine = GenerateEngine | TransformEngine | StreamEngine
-
-/** The engine handle implied by one declared requirement. */
-type EnginePayload<M> =
-    M extends "text" ? string
-    : M extends "audio" ? Int16Array
-    : M extends "score" ? number
-    : unknown
-
-export type EngineForRequirement<R> =
-    R extends { type: "generate"; out: infer M } ? GenerateEngine<EnginePayload<M>>
-    : R extends { type: "generate" } ? GenerateEngine
-    : R extends { type: "transform"; out: infer M } ? TransformEngine<EnginePayload<M>>
-    : R extends { type: "transform" } ? TransformEngine
-    : R extends { type: "stream"; out: infer M } ? StreamEngine<EnginePayload<M>>
-    : R extends { type: "stream" } ? StreamEngine
-    : R extends { type: EngineType } ? KernelEngine
-    : never
-
-/** What every engine handle reports about what it actually got. */
-type EngineFacts = {
-    /** Usable context window of the bound model. Undefined when the source does not report one. */
-    readonly context: number | undefined
-    /** What the bound model accepts and produces. */
-    readonly modalities: { in: readonly Modality[]; out: readonly Modality[] }
-    /** Concurrent calls this role may run. At least 1. */
-    readonly slots: number
-}
-
-/**
- * Autoregressive generation over MESSAGES — the AIR protocol.
- *
- * `generate` is defined by its call shape, not by whether the model happens
- * to sample autoregressively: a handle here takes a conversation and yields
- * parsed blocks. That is why text-to-speech is a `transform` even though the
- * model behind it generates token by token — it takes a string, not a
- * timeline, and nothing about the grammar applies.
- */
-export type GenerateEngine<Response = AxonEngineResponse> = EngineFacts & {
-    readonly type: "generate"
-    /** Stream block events in real time, terminated by a single engine:done. */
-    stream(req: CognetEngineCall): AsyncGenerator<AxonEngineEvent>
-    /** Single-shot completion. Same response shape as the stream's done event. */
-    request(req: CognetEngineCall): Promise<Response>
-}
-
-/**
- * One shot in, one shot out — ASR, embeddings, classifiers, depth, TTS.
- *
- * The kernel does NOT interpret either side. A depth map is a shaped array, a
- * transcript is text with timings, an embedding is a vector; what the bytes
- * MEAN is the cognet's business, exactly as the weights behind `models:` were.
- * The one thing this contract guarantees is that the call happened and the
- * result came back.
- *
- * `onProgress` exists because "one shot" is about SHAPE, not duration: an
- * image generation is thirty seconds of denoising steps, and a bare promise
- * makes that indistinguishable from a hang. Absent for the many transforms
- * that finish in milliseconds and report nothing.
- */
-export type TransformEngine<Output = unknown> = EngineFacts & {
-    readonly type: "transform"
-    transform(input: unknown, opts?: TransformOptions): Promise<Output>
-}
-
-export type TransformOptions = {
-    /**
-     * Progress for a long transform, when the binding reports any.
-     *
-     * `fraction` is 0..1 where the model knows its own total (denoising
-     * steps); absent where it does not, so a caller renders a spinner rather
-     * than a bar that lies.
-     */
-    onProgress?: (progress: { fraction?: number; message?: string }) => void
-}
-
-/**
- * A stateful sequential feed — VAD, streaming ASR, trackers.
- *
- * Distinct from `transform` because the model carries hidden state ACROSS
- * calls: Silero's LSTM is what lets it tell a pause mid-sentence from
- * silence, and feeding frames out of order or through two sessions destroys
- * exactly that. So a caller opens one session and pushes into it, rather than
- * making N independent calls.
- *
- * The session is the cognet's to hold — it is resident memory of precisely
- * the kind a brain keeps.
- */
-export type StreamEngine<Output = unknown> = EngineFacts & {
-    readonly type: "stream"
-    /** Begin one sequence. Every push into it shares the model's hidden state. */
-    open(): EngineSession<Output>
-}
-
-export type EngineSession<Output = unknown> = {
-    /** Feed one item. Order is significant — that is what makes this not a transform. */
-    push(input: unknown): Promise<Output>
-    /**
-     * Forget the sequence so far, keeping the session.
-     *
-     * Every stateful model has some version of "this is a new utterance" —
-     * reopening instead would rebuild the graph, which is the expensive part
-     * and exactly what a session exists to amortise.
-     */
-    reset(): void
-    /** Release the session. The engine stays loaded; only this sequence ends. */
-    close(): void
-}
-
-/**
- * The cognet's whole inference vocabulary: name a role, get a handle.
- *
- * Callable, with `has` hanging off it, so the common case reads as one verb
- * (`kernel.engine("main")`) and the degradation check reads as a question
- * (`kernel.engine.has("percept")`).
- */
-export type KernelEngines<Requirements extends EngineRequirements = EngineRequirements> = {
-    /**
-     * The handle for a declared role.
-     *
-     * Throws for an unbound one. Deliberately loud: a REQUIRED role that
-     * could not be filled already stopped the boot, so reaching here means a
-     * cognet called an OPTIONAL engine without asking `has()` first — a
-     * cognet bug, and a null handle would only move the crash one frame
-     * later with less to say about it.
-     */
-    <Name extends keyof Requirements & string>(role: Name): EngineForRequirement<Requirements[Name]>
-    (role: string): KernelEngine
-
-    /**
-     * Is this role filled?
-     *
-     * The entire degradation contract. A cognet asks before using anything
-     * it declared optional and takes a cheaper path when the answer is no —
-     * which is what lets one brain run against a frontier account and
-     * against a single local model without knowing which it got.
-     */
-    has(role: string): boolean
-}
-
 /** One use, as it stands: whether something fills it, and what that reports of itself. */
 export type ServiceState = {
     available: boolean
@@ -523,7 +355,7 @@ export type KernelServices = {
     release(handle: string): Promise<void>
 }
 
-export type KernelAbi<Requirements extends EngineRequirements = EngineRequirements> = {
+export type KernelAbi = {
     /**
      * Emit a fact to the world — text, audio, visual, or a declared field
      * reading. Unmediated: the kernel commits it durably to the session's
@@ -533,27 +365,6 @@ export type KernelAbi<Requirements extends EngineRequirements = EngineRequiremen
      * path, never as a gate this call has to pass through.
      */
     output<K extends keyof AxonOutputEvent>(type: K, data: AxonOutputEvent[K]): Promise<void>
-
-    /**
-     * Inference, by ROLE — the names this cognet declared in `engines:`.
-     *
-     * ```ts
-     * const main = kernel.engine("main")
-     * for await (const event of main.stream({ messages })) { }
-     * ```
-     *
-     * Replaces the old flat `stream()`, which could only ever reach one
-     * model because an agent could only configure one. A cognet now names
-     * what an engine is FOR and the kernel hands over whatever the user's
-     * declared providers could fill it with — so a compression pass, a
-     * critic and a cortex are three roles rather than three reasons to
-     * couple a brain to a provider.
-     *
-     * The kernel still mediates every call (auth, metering, the grammar the
-     * reply is parsed with); what it no longer decides is WHICH model, and
-     * the cognet still never learns.
-     */
-    engine: KernelEngines<Requirements>
 
     /**
      * Execute code in the capsule — ring 3, policy-mediated. The only

@@ -1,13 +1,13 @@
 ---
 title: The Agent's World
-description: "An Axon agent touches the world through one boundary: a TypeScript block executed in the capsule. Everything else is communication."
+description: "An Axon agent touches the world through one boundary: TypeScript executed in the capsule. Everything else is communication."
 ---
 
 # The agent's world is the capsule
 
-The agent has one way to interact with the world: a `<typescript>` block that executes in
+The agent has one way of its own to act on the world: TypeScript that runs in
 the capsule. Everything it can read, write, run, or delegate flows through that boundary.
-`<text>` communicates with the user. Everything else is code.
+What it writes outside of code is for you to read.
 
 That boundary is not a limitation — it's a complete runtime. The capsule runs on the
 user's machine, in a full Bun process, with access to the filesystem, the shell, and the
@@ -16,8 +16,7 @@ Below them is the full TypeScript language.
 
 ## The tool namespaces
 
-Every `<typescript>` block executes with these namespaces in scope, declared in the
-`<env>` block of the AIR context:
+Code runs with these namespaces in scope, where the agent has the modules that bring them:
 
 **`fs`** — filesystem operations. Read, write, list, edit, search. The edit operations
 are typed and atomic — multiple ops applied in one call, each reporting success or failure
@@ -60,7 +59,7 @@ const issues = src.split("\n")
 await fs.write("issues.json", JSON.stringify(issues, null, 2))
 ```
 
-No round-trips. No separate tool calls for each file. One block, one stdout, one tick.
+No round-trips. No separate tool calls for each file. One run, one result.
 
 The agent splits into a new turn only when it genuinely needs to observe a result before
 knowing what to do next. Everything that can be determined ahead of time runs together.
@@ -81,9 +80,7 @@ await server.waitFor("ready in")
 const output = server.stdout()
 ```
 
-Spawned processes appear in the `<env>` block on subsequent ticks. The agent can see
-their current output and status without querying — they're part of the context it
-receives.
+The handle stays in scope for the agent's next run, so it can come back to the process later.
 
 ## Subagents
 
@@ -110,9 +107,6 @@ const [coverage, deps, types] = await Promise.all([
 Each subagent runs independently. They don't share state, don't see each other's
 timelines, and don't coordinate. The parent agent receives their text output and decides
 what to do with it.
-
-A running subagent appears in the parent's `<env>` block with its current status and
-partial output. The parent can see work in progress without waiting for it to finish.
 
 ## What this means in practice
 

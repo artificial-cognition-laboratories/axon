@@ -6,7 +6,7 @@ import type {
     EngineUnmet,
 } from "@arcforge/types"
 import { preference, reject, type ProviderOrder } from "./match"
-import { matchesPin, parsePin } from "./pin"
+import { matchesPin, parsePin, type ModelPin } from "./pin"
 
 /** How many preferred modalities one candidate supplies. Admission never reads this. */
 function preferredCoverage(requirement: EngineRequirements[string], capability: EngineCapability): number {
@@ -150,15 +150,7 @@ export function resolveEngines(
         // what makes the message actionable: one means connect a provider,
         // the other means the id is wrong.
         if (pin && role === pinned && !preferred) {
-            const sameModel = catalogue.some(candidate => candidate.id === pin.model)
-            unhonoured = {
-                pin: opts.model ?? pin.model,
-                reason: pin.provider !== undefined && sameModel
-                    ? `no "${pin.provider}" provider is declared — the model exists on another route`
-                    : pin.provider !== undefined
-                        ? `no "${pin.provider}" provider is declared, and no candidate matches "${pin.model}"`
-                        : `no declared provider supplies "${pin.model}"`,
-            }
+            unhonoured = { pin: opts.model ?? pin.model, reason: unavailable(pin, catalogue) }
         }
 
         const best = preferred ?? ranked[0]
@@ -197,4 +189,12 @@ export function primaryRole(requirements: EngineRequirements): string | null {
     if (declared) return declared[0]
     if (requirements.main) return "main"
     return null
+}
+
+/** Why nothing answers to a pin. */
+function unavailable(pin: ModelPin, catalogue: readonly EngineCapability[]): string {
+    if (pin.provider === undefined) return `no declared provider supplies "${pin.model}"`
+    if (catalogue.some(candidate => candidate.provider === pin.provider)) return `"${pin.provider}" has no model of that name that can do this`
+    const elsewhere = catalogue.some(candidate => candidate.id === pin.model)
+    return `no "${pin.provider}" provider is declared${elsewhere ? " — the model exists on another route" : `, and no candidate matches "${pin.model}"`}`
 }

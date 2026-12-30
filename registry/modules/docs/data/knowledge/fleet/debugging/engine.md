@@ -27,6 +27,9 @@ input with no output yet, rather than a guess at one.
 
 ## Reading the document
 
+This is for a cognet that builds its own context. The default cognet talks with its model
+instead, and for one of its turns the pane shows the reply and what it cost.
+
 Context is rendered as [AIR](/docs/v2/concepts/air-format), which is tag-structured, so
 the pane slices it by section:
 
@@ -48,8 +51,7 @@ fastest way to find where context went bad.
 
 ## The response, unparsed
 
-**OUTPUT**, below the document: what came back, before the runtime parsed it. On a
-structured run that is the raw `<template>…</template><done/>` the agent emitted, not the
+**OUTPUT**, below the document: what came back, before the runtime parsed it. It is not always the
 message the conversation ended up showing.
 
 Two fields there are worth reading every time. **`stopReason: length`** means the model

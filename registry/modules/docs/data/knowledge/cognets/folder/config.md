@@ -35,7 +35,8 @@ the systems are written in.
 
 ```ts
 mode: { kind: "continuous", hz: 20 }   // ticks on its own clock — a body, a robot
-mode: { kind: "invocation" }           // ticks when something arrives, until it settles — a chat agent
+mode: { kind: "reactive" }             // ticks when something arrives or its work comes back — hears while it thinks
+mode: { kind: "invocation" }           // ticks when something arrives, until it settles — one message at a time
 ```
 
 Set `hz` by the fastest sense worth reacting to. Slower rhythms are the mind's own, written as
