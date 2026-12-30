@@ -440,6 +440,13 @@ export const errorMap = {
         source: "cognet",
         severity: "fatal",
     },
+    COGNET_SCHEMA_COMPILER_MISSING: {
+        code: "AX-COGNET-033",
+        title: "Cognet Schema Compiler Missing",
+        description: "The program that compiles a cognet's components was not installed with Axon, or is not built for this machine. Reinstall Axon with optional dependencies allowed.",
+        source: "cognet",
+        severity: "fatal",
+    },
     COGNET_NATIVE_FAILED: {
         code: "AX-COGNET-024",
         title: "Cognet Native Systems Failed To Build",

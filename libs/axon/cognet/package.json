@@ -1,6 +1,6 @@
 {
   "name": "@arcforge/cognet",
-  "version": "2.0.256",
+  "version": "2.0.257",
   "license": "Apache-2.0",
   "description": "The cognet authoring surface for Axon — an agent's brain, compiled, versioned and swappable.",
   "type": "module",
@@ -62,5 +62,5 @@
     "agent-runtime",
     "typescript"
   ],
-  "axonRevision": "c7db66a56fbeab4a7e7de60fe441123852ec4d71"
+  "axonRevision": "4c8e6081b903839746058dacf1bea7afda2d6dad"
 }

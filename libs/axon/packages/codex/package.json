@@ -1,6 +1,6 @@
 {
     "name": "@arcforge/codex",
-    "version": "2.0.256",
+    "version": "2.0.257",
     "license": "Apache-2.0",
     "type": "module",
     "exports": {
@@ -37,5 +37,5 @@
         "url": "git+https://github.com/artificial-cognition-laboratories/axon.git",
         "directory": "libs/axon/packages/codex"
     },
-    "axonRevision": "c7db66a56fbeab4a7e7de60fe441123852ec4d71"
+    "axonRevision": "4c8e6081b903839746058dacf1bea7afda2d6dad"
 }

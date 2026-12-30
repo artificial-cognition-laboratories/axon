@@ -4,6 +4,7 @@ import { createFileRegistry, fromBinary, type FileRegistry } from "@bufbuild/pro
 import { FileDescriptorSetSchema } from "@bufbuild/protobuf/wkt"
 import { err } from "@arcforge/err"
 import { Runtime } from "../runtime"
+import { buf } from "./buf"
 
 /** One schema of the cognet's: where it is, and the path it is imported and named by. */
 export type Source = { absPath: string; named: string; content?: string }
@@ -49,9 +50,4 @@ export const compile = {
         }
         return createFileRegistry(fromBinary(FileDescriptorSetSchema, readFileSync(out)))
     },
-}
-
-/** The `buf` this platform was installed with. */
-function buf(): string {
-    return Bun.resolveSync("@bufbuild/buf/bin/buf", import.meta.dir)
 }
