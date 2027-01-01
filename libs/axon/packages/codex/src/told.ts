@@ -1,4 +1,5 @@
 import type { ConverseSink } from "@arcforge/types"
+import { faultOf, type Failure, type Limits } from "./faults"
 import { changed, described, patched, type CodexChange } from "./steps"
 
 /** The most of what a step answered that is passed on. Codex has all of it; this is for whoever is watching. */
@@ -6,7 +7,6 @@ const SHOWN = 32_000
 
 type Params = Readonly<Record<string, unknown>>
 type Tokens = { totalTokens: number; inputTokens: number; outputTokens: number }
-type Failure = { message: string; codexErrorInfo: unknown }
 type Turn = { id: string; status: "completed" | "interrupted" | "failed" | "inProgress"; error: Failure | null }
 
 /** The things that happen in a conversation, of the kinds told of here. */
@@ -35,6 +35,8 @@ export function Told(opts: { tell: ConverseSink }) {
     let held: Turn | null = null
     let gone: string | null = null
     let spent = { input: 0, output: 0 }
+    /** What it last said of what the person's plan allows. */
+    let limits: Limits = {}
     /** Whether its last words were words: two messages in a row are two paragraphs. */
     let speaking = false
 
@@ -75,7 +77,10 @@ export function Told(opts: { tell: ConverseSink }) {
         speaking = false
         spent = { input: 0, output: 0 }
         if (over.status === "interrupted") tell({ kind: "ended", why: "interrupted", ...mark })
-        else if (over.status === "failed") tell({ kind: "ended", why: "failed", text: plainly(over.error), ...mark })
+        else if (over.status === "failed") {
+            const fault = faultOf(over.error, limits)
+            tell({ kind: "ended", why: "failed", text: fault.message, fault: fault, ...mark })
+        }
         else tell({ kind: "ended", why: "done", ...mark })
     }
 
@@ -96,6 +101,10 @@ export function Told(opts: { tell: ConverseSink }) {
         },
         "item/reasoning/summaryTextDelta": params => tell({ kind: "thinking", text: params.delta as string }),
         "item/reasoning/summaryPartAdded": params => { if (params.summaryIndex !== 0) tell({ kind: "thinking", text: "\n\n" }) },
+        "account/rateLimits/updated": params => {
+            const { primary, secondary } = params.rateLimits as Limits
+            limits = { primary: primary ?? limits.primary, secondary: secondary ?? limits.secondary }
+        },
         "thread/tokenUsage/updated": params => {
             const usage = params.tokenUsage as { last: Tokens; modelContextWindow: number | null }
             // It says so again on going on with a conversation, of a turn long over.
@@ -163,10 +172,4 @@ function plain(command: string): string {
 /** The words of what a tool gave back. */
 function written(content: Array<{ type?: string; text?: string }> = []): string {
     return content.map(part => part.text ?? `[${part.type ?? "something"}]`).join("\n")
-}
-
-/** What went wrong, where the person can do something about it and Codex's own words assume its own screen. */
-function plainly(failure: Failure | null): string {
-    if (failure?.codexErrorInfo === "unauthorized") return "Codex is not signed in on this machine. Run `codex` in a terminal and sign in, then try again."
-    return failure?.message ?? "Codex could not finish, and did not say why"
 }

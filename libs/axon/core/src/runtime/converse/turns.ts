@@ -1,7 +1,7 @@
 import { err } from "@arcforge/err"
 import { faulted } from "@arcforge/kernel"
 import type { AxonSessionT } from "@arcforge/session"
-import type { AxonEngineMessage, ConverseBrief, ConverseEntry, ConverseHappened, ConverseSaid, ConverseServing, ConverseUsage } from "@arcforge/types"
+import type { AxonEngineMessage, AxonEventMap, ConverseBrief, ConverseEntry, ConverseHappened, ConverseSaid, ConverseServing, ConverseUsage } from "@arcforge/types"
 import { rendered } from "./loop/render"
 
 type TurnsOpts = {
@@ -28,12 +28,39 @@ type Turn = { spanId: string; began: number; firstAt: number | null; provider: s
  */
 export function Turns(opts: TurnsOpts) {
     let turn: Turn | null = null
+    /** When the model began summing up what is old in the conversation, while it is. */
+    let compacting: number | null = null
+    let compactions: Promise<unknown> = Promise.resolve()
     /** What it is told once, with the first thing said to it. */
     let opening: AxonEngineMessage[] = [{ role: "system", content: opts.brief.instructions }, ...worded(opts.brief.past.missed)]
 
     /** One line of a turn's record, after the ones before it. Nobody awaits a record: one that cannot be written is raised. */
     function write(of: Turn, commit: () => Promise<unknown>): void {
-        of.written = of.written.then(commit).catch(cause => { err("SESSION_WRITE_FAILED", { cause: cause, context: { type: "kernel:engine", spanId: of.spanId } }) })
+        of.written = of.written.then(commit).catch(cause => { opts.session.reportError(err("SESSION_WRITE_FAILED", { cause: cause, context: { type: "kernel:engine", spanId: of.spanId } })) })
+    }
+
+    /** A line of a compaction's record, after the ones before it. */
+    function compaction<K extends "axon:compact:start" | "axon:compact:complete" | "axon:compact:failed">(type: K, data: AxonEventMap[K]): void {
+        compactions = compactions.then(() => opts.session.commit(type, data)).catch(cause => { opts.session.reportError(err("SESSION_WRITE_FAILED", { cause: cause, context: { type: type } })) })
+    }
+
+    /** The conversation grew too long for the model, and what is old in it is being summed up: begun, done, or cut off by the turn ending. */
+    function compacted(happened: ConverseHappened): void {
+        if (happened.kind === "compacting") {
+            compacting = Date.now()
+            compaction("axon:compact:start", {})
+            return
+        }
+        if (compacting === null) return
+        const durationMs = Date.now() - compacting
+        if (happened.kind === "compacted") {
+            compacting = null
+            compaction("axon:compact:complete", { durationMs: durationMs, ...(happened.before !== undefined ? { before: happened.before } : {}), ...(happened.after !== undefined ? { after: happened.after } : {}) })
+        } else if (happened.kind === "ended") {
+            compacting = null
+            const detail = happened.why === "interrupted" ? "the turn was stopped while it was being summed up" : happened.text ?? "the turn ended while it was being summed up"
+            compaction("axon:compact:failed", { durationMs: durationMs, error: err("CONVERSATION_COMPACT_FAILED", { detail: detail }) })
+        }
     }
 
     function begin(): void {
@@ -80,9 +107,11 @@ export function Turns(opts: TurnsOpts) {
 
     return {
         watch(happened: ConverseHappened, said?: ConverseSaid): void {
-            if (happened.kind === "said" && !turn) begin()
+            compacted(happened)
+            if ((happened.kind === "said" || happened.kind === "began") && !turn) begin()
             if (!turn) return
             if (said) give(turn, said)
+            if (happened.kind === "began" && happened.text) give(turn, { text: happened.text })
             if (happened.kind === "text" || happened.kind === "thinking") {
                 turn.firstAt ??= Date.now()
                 turn[happened.kind] += happened.text ?? ""

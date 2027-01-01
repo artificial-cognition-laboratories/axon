@@ -5,9 +5,10 @@ import type {
     EngineRequirements,
     EngineResolution,
 } from "@arcforge/types"
-import { resolveEngines, primaryRole, preference, reject, serves, matchesPin, parsePin } from "../resolver"
+import { absent, resolveEngines, primaryRole, preference, reject, serves, matchesPin, parsePin } from "../resolver"
 import { EngineFailure } from "../shared"
 import type { AxonProvider } from "./provider"
+import { Refusing } from "./refusing"
 
 type EnginesOpts = {
     requirements: EngineRequirements
@@ -25,7 +26,7 @@ type EnginesOpts = {
     /**
      * The user's cortex choice — `"codex:gpt-5.6-terra"` or `"gpt-5.6-terra"`.
      *
-     * Applied to the primary role as a preference. Absent means rank normally.
+     * The primary role is this model or none. Absent means rank normally.
      */
     model?: string
     /** Roles the agent granted a provider by name — bound to what they name, or missing. See resolveEngines. */
@@ -58,6 +59,17 @@ type Live = {
 export function Engines(opts: EnginesOpts) {
     let capabilities = [...opts.capabilities]
     const unasked = new Set(opts.unasked)
+    /**
+     * The sources found on the machine rather than asked for, asked once and only
+     * when somebody needs what they have: to choose from it, or to pick one of
+     * theirs by name. One that cannot answer has nothing to offer, and nobody is
+     * owed a reason.
+     */
+    let asking: Promise<void> | null = null
+    function answered(): Promise<void> {
+        asking ??= Promise.allSettled([...unasked].map(refresh)).then(() => { unasked.clear() })
+        return asking
+    }
     const order = [...opts.providers.keys()]
     const resolution = resolveEngines(opts.requirements, opts.capabilities, {
         ...(opts.model !== undefined ? { model: opts.model } : {}),
@@ -102,7 +114,8 @@ export function Engines(opts: EnginesOpts) {
         }
 
         const driver = build(capability)
-        live.set(role, { binding: { ...entry.binding, capability }, driver })
+        const { absent: _, ...binding } = entry.binding
+        live.set(role, { binding: { ...binding, capability }, driver })
     }
 
     function build(capability: EngineCapability): AxonDriver {
@@ -119,8 +132,13 @@ export function Engines(opts: EnginesOpts) {
         return provider.create(capability)
     }
 
+    function serving(binding: EngineBinding): Live {
+        const { absent: reason } = binding
+        return { binding: binding, driver: reason === undefined ? build(binding.capability) : Refusing({ ...binding, absent: reason }) }
+    }
+
     for (const binding of resolution.bound) {
-        live.set(binding.role, { binding, driver: build(binding.capability) })
+        live.set(binding.role, serving(binding))
 
         // Ranked the same way resolution ranked, not left in catalogue
         // order: these are what a picker offers and what a failed binding
@@ -220,9 +238,7 @@ export function Engines(opts: EnginesOpts) {
             const requirement = role ? opts.requirements[role] : undefined
             if (!requirement) return []
             if (opts.providers.has("local")) await refresh("local")
-            // Found on the machine rather than asked for: one that cannot answer has nothing to offer, and nobody is owed a reason.
-            await Promise.allSettled([...unasked].map(refresh))
-            unasked.clear()
+            await answered()
             // A provider may supply one model two ways — as its own program, and raw. It is one choice, taken the way made for the role.
             const offered = new Map<string, EngineCapability>()
             for (const candidate of capabilities) {
@@ -262,13 +278,18 @@ export function Engines(opts: EnginesOpts) {
          * matched exactly, and a caller reimplementing that would drift from
          * how the SAME string is honoured at boot.
          *
+         * Asks the sources found on the machine first, as `choices()` does: a
+         * session resumed after a restart re-picks its model before anyone has
+         * listed choices, and found nothing it hadn't been asked yet, so it
+         * quietly fell back to the model its config names.
+         *
          * Returns what it bound so the caller can render it, or null when the
-         * pin names nothing this user has. Null rather than throwing: a pin
-         * PREFERS and never requires (see `resolveEngines`), so a model the
-         * pool cannot supply is a choice that could not be honoured, not an
-         * error — exactly the reading boot already takes via `unhonoured`.
+         * pin names nothing this user has, and then nothing has changed: the
+         * caller knows whether to refuse the choice or `withhold()` the role.
          */
-        select(model: string): EngineCapability | null {
+        async select(model: string): Promise<EngineCapability | null> {
+            // A session taken up again picks the model it was on by name, before anybody has opened a picker.
+            await answered()
             const role = primaryRole(opts.requirements)
             if (!role || !live.has(role)) return null
 
@@ -286,13 +307,28 @@ export function Engines(opts: EnginesOpts) {
 
             // Already serving this role — nothing to do, and rebuilding the
             // driver would drop a warm connection for no change.
-            if (live.get(role)!.binding.capability.id === match.id
+            if (live.get(role)!.binding.absent === undefined
+                && live.get(role)!.binding.capability.id === match.id
                 && live.get(role)!.binding.capability.provider === match.provider) {
                 return match
             }
 
             rebindRole(role, match)
             return match
+        },
+
+        /**
+         * Hold the primary role for a model that is not to be had.
+         *
+         * For a session that was on it: what the agent's config names instead
+         * may be another provider, which nobody chose for this conversation.
+         */
+        withhold(model: string): void {
+            const role = primaryRole(opts.requirements)
+            const entry = role ? live.get(role) : undefined
+            const pin = parsePin(model)
+            if (!role || !entry || !pin) throw new EngineFailure({ code: "INVALID_REQUEST", message: `ENGINE_ROLE_UNBOUND: there is no primary role to hold for "${model}"`, retryable: false, provider: "unbound" })
+            live.set(role, serving(absent(role, entry.binding.requirement, pin, capabilities)))
         },
     }
 }

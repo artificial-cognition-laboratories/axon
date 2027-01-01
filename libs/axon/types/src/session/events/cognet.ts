@@ -172,7 +172,7 @@ export type CognetEventMap =
     "cognet:system:overrun": { tick: number; system: string; lag: number; waitedMs: number }
     /**
      * What the mind is working on, beside its ticks: the async systems with a
-     * run in flight, by name. Emitted as a tick ends, when that set is not
+     * run in flight, by name, but for those only waiting. Emitted as a tick ends, when that set is not
      * what it was — so a client can show a mind as busy without asking it
      * anything, and a system that starts again the tick it lands in is never
      * a gap. Empty: nothing is in flight.
@@ -189,6 +189,13 @@ export type CognetEventMap =
      * throwing it, never as an answer with nothing in it.
      */
     "cognet:settled": { seqs: number[]; failed?: true }
+    /**
+     * What it was told has reached the model that answers it: read, not yet
+     * answered. Something said while the model works can wait to be read —
+     * until a command finishes, say — and is not part of the conversation
+     * until then. By the seq each stimulus was received at, as `settled` is.
+     */
+    "cognet:taken": { seqs: number[] }
     "cognet:knowledge:write": { name: string }
     "cognet:knowledge:remove": { name: string }
 

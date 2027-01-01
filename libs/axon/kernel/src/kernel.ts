@@ -741,13 +741,13 @@ export async function Kernel(opts: KernelOpts) {
             //
             // The catch is required, not defensive: emit() is sync by
             // contract (the cognet never awaits its own telemetry), so a
-            // rejected commit has nowhere to go. Without it a disk failure
+            // rejected commit has nowhere to go but the session's errors. Without it a disk failure
             // during a fast-ticking wake would surface as an unhandled
             // rejection and kill the runtime — a telemetry write must never
             // be able to take down the thing it is observing.
             void session
                 .commit(type, data as AxonEventMap[typeof type], scheduler.current() ?? undefined)
-                .catch(() => {})
+                .catch(cause => { session.reportError(err("SESSION_WRITE_FAILED", { cause: cause, context: { type: type } })) })
             // The one cognet event the kernel acts on: the mind saying it is done with a request's message.
             if (type === "cognet:settled") scheduler.settled(data as AxonEventMap["cognet:settled"])
         },

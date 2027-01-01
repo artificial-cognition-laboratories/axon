@@ -383,6 +383,8 @@ export type EngineBinding = {
     capability: EngineCapability
     /** Concurrency actually granted — what the handle reports as `slots`. */
     slots: number
+    /** Why the model named here is not to be had. Every call to the role is refused with it until another is chosen. */
+    absent?: string
 }
 
 /** Why a role could not be filled — one entry per unmet requirement. */
@@ -407,16 +409,6 @@ export type EngineUnmet = {
  */
 export type EngineResolution = {
     bound: EngineBinding[]
-    /**
-     * The model the agent pinned, when nothing available could supply it.
-     *
-     * A pin is a preference, so an unsatisfiable one is not an error — the
-     * agent still runs on whatever ranking chose. But it must not be SILENT:
-     * a user who picked a model and got a different one has to be told which,
-     * and why, or the picker looks broken. Absent when there was no pin, or
-     * when the pin was honoured.
-     */
-    unhonoured?: { pin: string; reason: string }
     /** Unfilled roles, both optional and required. */
     unmet: EngineUnmet[]
     /** Unfilled roles that were NOT optional — non-empty means the agent cannot run. */
@@ -485,6 +477,8 @@ export type EngineSelection = {
     get(role: string): { binding: EngineBinding }
     refresh(provider: string): Promise<void>
     select(model: string): EngineCapability | null | Promise<EngineCapability | null>
+    /** Hold the primary role for a model that is not to be had: calls are refused, by its name, until another is selected. */
+    withhold(model: string): void | Promise<void>
     /** Every model this user has that the primary role could run on. */
     choices(): Promise<readonly EngineCapability[]>
     /** How hard the primary role is asked to think. Null leaves it to the model. */

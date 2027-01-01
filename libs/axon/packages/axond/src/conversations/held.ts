@@ -65,6 +65,7 @@ export function Held(opts: HeldOpts) {
             ingest: message => agent.link.ingest({ ...words(message), channel: CHANNEL }),
             script: (name, args) => script(agent, name, args),
             interrupt: () => agent.link.interrupt("user"),
+            background: () => agent.background(),
             newest: () => agent.record.entries.at(-1)?.time.seq,
             changed: changed,
         })
@@ -125,7 +126,7 @@ export function Held(opts: HeldOpts) {
 
         /** Whether it is doing something, or someone would miss it. */
         wanted(): boolean {
-            return opts.place !== null || up === null || up.talk.state().busy || asks.list().length > 0 || [...attached.values()].some(({ following }) => following === "all")
+            return opts.place !== null || up === null || up.talk.state().busy || up.talk.state().background > 0 || asks.list().length > 0 || [...attached.values()].some(({ following }) => following === "all")
         },
 
         /**

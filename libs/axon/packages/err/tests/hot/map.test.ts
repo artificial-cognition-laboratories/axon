@@ -68,6 +68,7 @@ describe("the provider namespace", () => {
         const names = providers.map(([name]) => name).sort()
 
         expect(names).toEqual([
+            "ENGINE_ALLOWANCE_SPENT",
             "ENGINE_AUTH_FAILED",
             "ENGINE_NOT_CONNECTED",
             "ENGINE_QUOTA_EXHAUSTED",

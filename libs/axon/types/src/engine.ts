@@ -508,6 +508,10 @@ export type AxonEngineFaultCode =
     | "EMPTY_RESPONSE"
     | "TRANSPORT"
     | "RATE_LIMIT"
+    /** A plan's allowance is used up until it resets. Asking again before then is refused again. */
+    | "ALLOWANCE"
+    /** The model asked for by name is not among those there are. */
+    | "MODEL_UNAVAILABLE"
     | "AUTH"
     | "AUTH_NOT_CONNECTED"
     | "QUOTA"
@@ -525,4 +529,6 @@ export type AxonEngineFault = {
     model?: string
     status?: number
     retryAfterMs?: number
+    /** With "ALLOWANCE": when there is more of it, unix ms, where the provider says. */
+    resetsAt?: number
 }

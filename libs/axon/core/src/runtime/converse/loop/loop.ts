@@ -187,11 +187,14 @@ export function Loop(opts: LoopOpts): AxonConverseDriver {
                 if (!full(Math.max(held, weight(entries)), opts.window)) return
                 const at = cut(entries, opts.window)
                 if (at === 0) return
+                const before = Math.max(held, weight(entries))
+                tell({ kind: "compacting" })
                 let text = ""
                 await requested(mine, asking(messages(entries.slice(0, at))), event => { if (event.type === "text:delta") text += event.content })
                 if (text.trim() === "") throw new Error("This conversation is too long for the model, and it could not sum it up.")
                 // Counted now: more may have been said while it was being written.
                 tell({ kind: "summary", text: text.trim(), kept: brief.past.entries().length - at })
+                tell({ kind: "compacted", before: before, after: weight(brief.past.entries()) })
                 held = 0
             }
 
@@ -215,6 +218,8 @@ export function Loop(opts: LoopOpts): AxonConverseDriver {
                 },
 
                 async interrupt() { turn?.stop.abort() },
+                // All it waits on is code it runs in the agent, which its next request needs the answer to.
+                background: async () => false,
                 async close() {
                     turn?.stop.abort()
                     // Its end belongs in the record; a provider that will not let go does not hold everything up.

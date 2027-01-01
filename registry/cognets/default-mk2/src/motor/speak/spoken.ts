@@ -35,7 +35,7 @@ export function spoken(heard: Heard): { reply: string; lines: Line[] } {
             lines.push({ type: "cognet:output:text", data: { channel: CHANNEL, content: one.text!, chunk: { of: reply } } })
             return
         }
-        if (one.kind === "thinking" || one.kind === "usage" || one.kind === "said") return
+        if (one.kind === "thinking" || one.kind === "usage" || one.kind === "said" || one.kind === "background") return
         finish()
         if (one.kind === "step" && one.activity !== undefined) lines.push(step(one))
         if (one.kind === "result" && activities.get(one.step!)) lines.push(result(one, activities.get(one.step!)!))

@@ -83,8 +83,8 @@ export function isControlFrame(value: unknown): value is ControlFrame {
 /** Called BY the tui, implemented BY the editor extension. */
 export type EditorSurface = {
     /**
-     * Bring the Axon console panel forward, optionally landing on a
-     * specific instance and tab. This is the verb that motivated the whole
+     * Bring a session's chat forward, or one of its views when `tab` names
+     * one. This is the verb that motivated the whole
      * channel: the agent decides something is worth watching and puts it
      * in front of the human.
      */

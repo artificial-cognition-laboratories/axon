@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, statSync } from "node:fs"
-import { readFile, rename, writeFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { err } from "@arcforge/err"
+import { header, type SessionHeader } from "@arcforge/session"
 import type { StoreT } from "../../../services/store"
 import { Frame } from "../../frame"
 import { sessionHasEntries, sessionHead, type SessionRecord } from "./record"
@@ -160,88 +161,65 @@ export function Sessions(opts: SessionsOpts) {
                 throw err("SESSION_NOT_FOUND", { detail: filePath, context: { filePath } })
             }
 
-            const source = await readFile(filePath, "utf-8")
-            const newline = source.indexOf("\n")
-            if (newline < 0) {
-                throw err("SESSION_UNREADABLE", {
-                    detail: `${filePath} has no header line`,
-                    context: { filePath },
-                })
-            }
-
-            let head: Record<string, unknown>
-            try {
-                head = JSON.parse(source.slice(0, newline)) as Record<string, unknown>
-            } catch (cause) {
-                throw err("SESSION_UNREADABLE", { detail: filePath, context: { filePath }, cause })
-            }
-            if (head.type !== "session:header") {
-                throw err("SESSION_UNREADABLE", {
-                    detail: `${filePath} does not start with a session:header`,
-                    context: { filePath },
-                })
-            }
+            const { head, bytes } = await headerOf(filePath)
+            const events = (await readFile(filePath)).toString("utf-8", bytes)
 
             const sessionId = crypto.randomUUID()
-            const forked = {
+            const line = lineOf({
                 ...head,
-                sessionId,
+                sessionId: sessionId,
                 startedAt: new Date().toISOString(),
                 ...(input.title ? { title: input.title } : {}),
                 forkedFrom: { sessionId: head.sessionId, at: new Date().toISOString() },
-            }
+            }, filePath)
 
             const target = join(dirname(filePath), `${sessionId}.jsonl`)
             // Written whole rather than appended: the copy has no reader yet,
             // so there is nothing to observe a partial write, and one write is
             // atomic enough for a file nothing is tailing.
-            const events = source.slice(newline)
-            await writeFile(target, JSON.stringify(forked) + (input.before === undefined ? events : upTo(events, input.before, filePath)))
+            await writeFile(target, line + (input.before === undefined ? events : upTo(events, input.before, filePath)))
             return { sessionId, filePath: target }
         },
 
         /**
-         * Name a session, by rewriting its header's title.
+         * Name a session, by changing the title in its header.
          *
-         * Same temp-then-rename dance `identify()` uses in @arcforge/session:
-         * a reader tailing the log must never observe it half-written, and a
-         * crash mid-write must not truncate it. Unlike identify(), this may run
-         * against a large log — the rewrite is proportional to the file, which
-         * is the price of keeping the name IN the log rather than beside it.
+         * Usually asked for by one process while another writes the log, so
+         * the line is changed where it stands and the file stays the file it
+         * was. A log from before that line had room is put in place again
+         * with some, which is only safe when nobody is writing it.
          */
         async rename(filePath: string, title: string): Promise<void> {
             if (!existsSync(filePath)) {
                 throw err("SESSION_NOT_FOUND", { detail: filePath, context: { filePath } })
             }
 
-            const current = await readFile(filePath, "utf-8")
-            const newline = current.indexOf("\n")
-            if (newline < 0) {
-                throw err("SESSION_UNREADABLE", { detail: filePath, context: { filePath } })
+            const { head, bytes } = await headerOf(filePath)
+            const line = lineOf({ ...head, title: title }, filePath)
+            if (header.roomy(bytes)) return await header.write(filePath, line)
+            if (opts.isRunning(basename(filePath, ".jsonl"))) {
+                throw err("SESSION_HELD", { detail: filePath, context: { filePath } })
             }
-
-            let head: Record<string, unknown>
-            try {
-                head = JSON.parse(current.slice(0, newline)) as Record<string, unknown>
-            } catch (cause) {
-                throw err("SESSION_UNREADABLE", { detail: filePath, context: { filePath }, cause })
-            }
-            if (head.type !== "session:header") {
-                throw err("SESSION_UNREADABLE", {
-                    detail: `${filePath} does not start with a session:header`,
-                    context: { filePath },
-                })
-            }
-
-            const rewritten = JSON.stringify({ ...head, title }) + current.slice(newline)
-            const tmp = `${filePath}.${Math.random().toString(36).slice(2, 10)}.tmp`
-            await writeFile(tmp, rewritten)
-            await rename(tmp, filePath)
+            await header.replace(filePath, line, bytes)
         },
     }
 }
 
 export type SessionsT = ReturnType<typeof Sessions>
+
+async function headerOf(filePath: string): Promise<{ head: SessionHeader; bytes: number }> {
+    const found = await header.read(filePath)
+    if (!found) {
+        throw err("SESSION_UNREADABLE", { detail: `${filePath} does not start with a session:header`, context: { filePath } })
+    }
+    return found
+}
+
+function lineOf(head: SessionHeader, filePath: string): string {
+    const line = header.line(head)
+    if (line === null) throw err("SESSION_NAME_TOO_LONG", { detail: filePath, context: { filePath } })
+    return line
+}
 
 /** The lines before the message said at a moment. */
 function upTo(events: string, moment: number, filePath: string): string {

@@ -1,6 +1,7 @@
 import type { AxonError } from "../../error"
 import type { AgentUsage } from "../../usage"
 import type { EngineEffort } from "../../engine"
+import type { ConverseTask } from "../../converse"
 import type { Manifest } from "../../body/body"
 import type { AxonLogEvents } from "./log"
 import type { AxonCancellableSpan, AxonSpan } from "./span"
@@ -48,7 +49,7 @@ export type ArtifactInstalled = "module" | "extension" | "cognet"
 export type AxonRuntimeEvent =
     & AxonLogEvents<"axon">
     // ── Runtime lifecycle ────────────────────────────────────────────────────
-    & AxonSpan<"axon:boot", { version: string; agentRoot: string; mode: "local" | "cloud" }>
+    & AxonSpan<"axon:boot", { version: string; agentRoot: string; /** The folder its work is done in. Absent from logs written before 2026-12-30. */ workspace?: string; mode: "local" | "cloud" }>
     & AxonSpan<"axon:shutdown", { reason?: string }>
 
     // ── Boot's interior ──────────────────────────────────────────────────────
@@ -88,7 +89,11 @@ export type AxonRuntimeEvent =
     & AxonSpan<
         "axon:inference",
         { roles: string[] },
-        { bound: number; providers: number; failures: number; cached: boolean }
+        {
+            bound: number; providers: number; failures: number; cached: boolean
+            /** The model asked for by name that is not to be had, and why. */
+            absent?: { provider: string; model: string; reason: string }
+        }
     >
 
     /**
@@ -314,6 +319,15 @@ export type AxonRuntimeEvent =
         { name: string; changed: boolean; dropped: string[]; effort?: EngineEffort | null },
         { name: string; error: AxonError }
     >
+    // ── Compaction: the model's conversation grew too long to hold, and what is
+    //    old in it is summed up. `before`/`after` are the tokens it held either
+    //    side, where the model says so.
+    & AxonSpan<
+        "axon:compact",
+        {},
+        { before?: number; after?: number },
+        { error: AxonError }
+    >
     // ── Module setup/teardown (boot-time defineModule() setup execution) ─────
     //    The determinism ledger: one start/complete (or failed) per module,
     //    in blueprint order, carrying the config content hash so two boots of
@@ -364,6 +378,17 @@ export type AxonRuntimeEvent =
      */
     "axon:body:presence": { state: "embodied" | "held" | "overridden"; why?: string }
 
+    // ── Lent senses ──────────────────────────────────────────────────────────
+    /**
+     * Someone lent the agent a sense, beside whatever body it wears: a screen
+     * they share. What it senses is on `channel` from here on. A screen is
+     * measured in pixels, and is nowhere in particular: it has no lens and no
+     * place in the world, as a body's camera has.
+     */
+    "axon:sense:lent": { channel: string; kind: "screen"; width: number; height: number }
+    /** It was taken back, or what it sensed is gone. */
+    "axon:sense:returned": { channel: string; why: string }
+
     // ── Cost ─────────────────────────────────────────────────────────────────
     /**
      * What this agent is costing the machine, part by part — sampled by its
@@ -372,6 +397,12 @@ export type AxonRuntimeEvent =
      * was doing.
      */
     "axon:usage": AgentUsage
+    /**
+     * How many commands and helpers the agent's model has going beside the
+     * conversation, when that changes. They outlive the turn that started
+     * them, so an agent at rest with some is not one that can be stopped.
+     */
+    "axon:background": { running: number; /** What each is, where the model says. */ tasks?: ConverseTask[] }
 
     // ── Server ───────────────────────────────────────────────────────────────
     "axon:server:request": { method: string; path: string; status: number; durationMs: number }

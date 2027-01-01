@@ -112,9 +112,12 @@ export async function inBox(
         // make every boxed test fail with a dbus error rather than a verdict.
         env: process.env as Record<string, string>,
         stdout: "pipe",
-        stderr: "ignore",
+        stderr: "pipe",
     })
-    const out = await new Response(child.stdout).text()
+    const [out, complaint] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+    // A box that never started asserts nothing, and an empty answer from one reads as a denial.
+    const refused = complaint.split("\n").find(line => line.startsWith("bwrap: "))
+    if (refused) throw new Error(`the box did not start — ${refused}`)
     return { code: await child.exited, out: out.trim() }
 }
 

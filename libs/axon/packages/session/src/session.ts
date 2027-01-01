@@ -158,13 +158,20 @@ function ErrorQueue(persist = true) {
  * derived state during that wake — the queue gives no second chance, same
  * as a brain doesn't get to re-fetch a sensation after the moment passes.
  */
-function Stimuli() {
+function Stimuli(opts: { takes: (entry: AxonStimulusEntry) => boolean }) {
     let queue: AxonStimulusEntry[] = []
 
     return {
-        /** @internal called only from ingest() below, after the entry commit lands */
-        _push(entry: AxonStimulusEntry): void {
+        /** @internal called only from ingest() below, after the entry commit lands. False for one the mind doesn't take, which is not queued. */
+        _push(entry: AxonStimulusEntry): boolean {
+            if (!opts.takes(entry)) return false
             queue.push(entry)
+            return true
+        },
+
+        /** What the mind takes is different now: let go of what waits here and no longer is. */
+        sift(): void {
+            queue = queue.filter(opts.takes)
         },
 
         /** everything queued since the last drain, in order — clears the queue */
@@ -187,6 +194,8 @@ type SessionStateOpts = {
     bus: SessionBus
     /** Whether this session appends to the file. See AxonSessionOpts.persist. */
     persist?: boolean
+    /** Whether the mind takes a stimulus: only then does it wait here to be drained. */
+    takes: (entry: AxonStimulusEntry) => boolean
 }
 
 /**
@@ -209,7 +218,7 @@ async function SessionState(opts: SessionStateOpts) {
     const writer = Writer(persist)
     const errorQueue = ErrorQueue(persist)
     const reportedErrors = new WeakSet<object>()
-    const stimuli = Stimuli()
+    const stimuli = Stimuli({ takes: opts.takes })
     // The bounded window for dense sense streams — see sensory.ts. Its own
     // write chain, deliberately not the log's Writer: a 30Hz sensor must
     // never be able to delay a durable commit, and the two orderings are
@@ -404,7 +413,7 @@ async function SessionState(opts: SessionStateOpts) {
         type: K,
         data: AxonStimulusEvent[K],
         ctx?: CommitContext,
-    ): Promise<AxonEntry> {
+    ): Promise<{ entry: AxonEntry; queued: boolean }> {
         // A transient stimulus is STAMPED and ANNOUNCED but never written: it
         // gets a real envelope (id, seq, context) so the cognet receives an
         // entry indistinguishable from any other, it reaches live observers
@@ -442,8 +451,7 @@ async function SessionState(opts: SessionStateOpts) {
         // commitEntry returns the general AxonEntry shape (shared machinery
         // for every commit); K constrained to AxonStimulusType guarantees
         // this specific entry is stimulus-shaped.
-        stimuli._push(entry as AxonStimulusEntry)
-        return entry
+        return { entry: entry, queued: stimuli._push(entry as AxonStimulusEntry) }
     }
 
     /**
@@ -503,8 +511,9 @@ async function SessionState(opts: SessionStateOpts) {
 
     // The header, before anything else can append. No-ops when the file
     // already exists, so a resumed session keeps the header it opened with
-    // and a build-created file gets one on the runtime's first touch.
-    await home.data.sessions.open(opts.root, opts.sessionId, opts.agentId)
+    // and a build-created file gets one on the runtime's first touch. A
+    // projection has no business writing to the file at all.
+    if (persist) await home.data.sessions.open(opts.root, opts.sessionId, opts.agentId)
 
     /**
      * Only the session that OWNS the file narrates its beginning.
@@ -552,6 +561,7 @@ async function SessionState(opts: SessionStateOpts) {
             drain(): AxonStimulusEntry[] {
                 return stimuli.drain()
             },
+            sift: stimuli.sift,
         },
 
         media: media,
@@ -580,7 +590,7 @@ async function SessionState(opts: SessionStateOpts) {
             // settled, so the bytes are durable and only the descriptors
             // remain. A long-lived host (the TUI, which opens many sessions)
             // would otherwise leak one fd per session it has ever loaded.
-            await home.close(opts.root)
+            await home.close(opts.root, opts.sessionId)
         },
     }
 }
@@ -608,14 +618,18 @@ export async function AxonSession(opts: AxonSessionOpts) {
 
     const persist = opts.persist !== false
 
+    /** Whether the mind takes a stimulus, as the kernel last said: see `stimuli.only`. */
+    let takes: (entry: AxonStimulusEntry) => boolean = () => true
+
     let current = await SessionState({
         sessionId: opts.blueprint.session.id,
         agentId,
         root,
         bus: opts.bus,
         persist,
+        takes: entry => takes(entry),
     })
-    const queued = new Set<(entry: AxonStimulusEntry) => void>()
+    const listeners = new Set<(entry: AxonStimulusEntry) => void>()
 
     return {
         get id() { return current.id },
@@ -701,14 +715,19 @@ export async function AxonSession(opts: AxonSessionOpts) {
          */
         stimuli: {
             async ingest<K extends AxonStimulusType>(type: K, data: AxonStimulusEvent[K]) {
-                const entry = await current.stimuli.ingest(type, data)
-                for (const listener of queued) listener(entry as AxonStimulusEntry)
+                const { entry, queued } = await current.stimuli.ingest(type, data)
+                if (queued) for (const listener of listeners) listener(entry as AxonStimulusEntry)
                 return entry
+            },
+            /** Queue only what the mind takes, from here on and of what waits already. The rest is recorded and announced, and goes no further. */
+            only(next: (entry: AxonStimulusEntry) => boolean): void {
+                takes = next
+                current.stimuli.sift()
             },
             /** Told of each stimulus once it is there to drain — the bus announces it before that. Returns an unsubscribe function. */
             onQueued(listener: (entry: AxonStimulusEntry) => void): () => void {
-                queued.add(listener)
-                return () => queued.delete(listener)
+                listeners.add(listener)
+                return () => listeners.delete(listener)
             },
             drain() { return current.stimuli.drain() },
         },
@@ -747,7 +766,7 @@ export async function AxonSession(opts: AxonSessionOpts) {
 
         /** swap to a different session: load next fully, go live, drain the old writer */
         async switch(sessionId: string) {
-            const next = await SessionState({ sessionId, agentId, root, bus: opts.bus, persist })
+            const next = await SessionState({ sessionId, agentId, root, bus: opts.bus, persist, takes: entry => takes(entry) })
             const previous = current
             current = next
             await previous.close()

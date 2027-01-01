@@ -23,6 +23,7 @@ function setup(continuous = false) {
         },
         script(name) { heard.push(`script: ${name}`); script = Promise.withResolvers(); return script.promise },
         interrupt() { heard.push("interrupt"); turn?.resolve({ interrupted: true }) },
+        background: async () => { heard.push("background"); return true },
         newest: () => seq,
         changed: () => {},
     })
@@ -134,6 +135,16 @@ describe("talking to one agent", () => {
         await say("hey")
         expect(heard).toEqual(["joined: hey"])
         expect(talk.state()).toMatchObject({ busy: true, queued: [] })
+    })
+
+    test("what it waits on goes on in the background, only when it is waiting", async () => {
+        const { talk, heard, say } = setup()
+        expect(await talk.background()).toBe(false)
+        await say("go")
+        expect(await talk.background()).toBe(true)
+        expect(heard).toEqual(["turn: go", "background"])
+        talk.heard("axon:background", { data: { running: 2 } })
+        expect(talk.state().background).toBe(2)
     })
 
     test("a script waiting when the agent goes is told so", async () => {

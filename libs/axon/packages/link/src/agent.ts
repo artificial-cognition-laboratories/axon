@@ -8,6 +8,7 @@ import type {
     AxonCommitContext,
     AxonEngineRequest,
     AxonIngest,
+    AxonSight,
     AxonStimulusEntry,
     AxonStimulusInput,
     ConverseCalls,
@@ -35,6 +36,8 @@ export type AgentServices = {
     stimulus(entry: AxonStimulusEntry): Promise<{ admitted: boolean }>
     /** Add a message to the wake already running — no reservation, no verdict. */
     ingest(input: AxonIngest): Promise<void>
+    /** Take in one picture from a sense it was lent. */
+    sense(input: AxonSight): Promise<void>
     /** Hot reload. */
     update(blueprint: AxonBlueprint): Promise<void>
     /** Abort the active wake. */
@@ -78,6 +81,7 @@ export function agentHandlers(services: AgentServices) {
                 switch (verb) {
                     case VERB.stimulus: return services.stimulus(arg as AxonStimulusEntry)
                     case VERB.ingest: return services.ingest(arg as AxonIngest)
+                    case VERB.sense: return services.sense(arg as AxonSight)
                     case VERB.update: return settled(services.update(arg as AxonBlueprint))
                     case VERB.shutdown: return services.shutdown()
                     case VERB.request: return settled(services.request(arg as Parameters<AgentServices["request"]>[0]))

@@ -105,6 +105,17 @@ export type CognetConfig = {
     wakeOn?: Array<keyof AxonEntryEvent>
 
     /**
+     * The streams this mind takes, by channel: `["/screen"]`, which is also
+     * every channel under it, like `/screen/2`. Absent = all of them; `[]` = none.
+     *
+     * A stream is what a sense publishes, on a channel beginning with `/`.
+     * What someone says or shows to the agent is on any other channel, and
+     * always arrives. A stream that isn't taken is still recorded, and never
+     * reaches the mind: it isn't queued, and doesn't wake it.
+     */
+    streams?: string[]
+
+    /**
      * Input modalities this brain has an explicit cognitive path for.
      *
      * This is distinct from engine capability: a multimodel brain may accept
@@ -329,4 +340,10 @@ export type CognetUse = ServiceUse & {
     methods: Readonly<Record<string, { kind: "describe" | "call" | "stream" | "session"; params: readonly string[] }>>
     /** Where its conformance cases are, on this machine — absent for an interface that ships none. */
     conformance?: string
+}
+
+/** Whether a mind that declared `streams` takes what arrives on a channel: anything said to it, and the streams it asked for. */
+export function takesStream(streams: readonly string[] | undefined, channel: string): boolean {
+    if (!streams || !channel.startsWith("/")) return true
+    return streams.some(stream => channel === stream || channel.startsWith(`${stream}/`))
 }

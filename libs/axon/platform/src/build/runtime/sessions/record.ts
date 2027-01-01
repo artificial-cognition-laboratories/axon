@@ -63,8 +63,23 @@ export type SessionHead = {
  * One function for both fields rather than one per field: they come off the
  * same parsed object, and a second reader would open, read and JSON-parse the
  * same bytes again for every session on every listing.
+ *
+ * Read again only when the file has changed. By its ctime, not its mtime: a
+ * session that is renamed has its mtime put back (naming it is not using it),
+ * and its header is changed in place, so neither that nor its size would say.
  */
 export function sessionHead(file: string): SessionHead {
+    const { ino, ctimeMs } = statSync(file)
+    const known = heads.get(file)
+    if (known && known.ino === ino && known.ctimeMs === ctimeMs) return known.head
+    const head = readHead(file)
+    heads.set(file, { ino: ino, ctimeMs: ctimeMs, head: head })
+    return head
+}
+
+const heads = new Map<string, { ino: number; ctimeMs: number; head: SessionHead }>()
+
+function readHead(file: string): SessionHead {
     const fd = openSync(file, "r")
     const buffer = Buffer.allocUnsafe(8 * 1024)
     try {
@@ -110,7 +125,7 @@ const NO_HEAD: SessionHead = { title: null, forkedFrom: null }
  * every listing that asks this question. Deriving costs one map() and makes
  * the next family added to the registry impossible to miss.
  */
-const ENTRY_TYPE_MARKERS = ENTRY_EVENT_PREFIXES.map(prefix => `"type":"${prefix}`)
+const ENTRY_TYPE_MARKERS = ENTRY_EVENT_PREFIXES.map(prefix => Buffer.from(`"type":"${prefix}`))
 
 /** Session files are compact JSONL authored by core; stop scanning as soon as the first entry appears. */
 export function sessionHasEntries(file: string): boolean {
@@ -126,18 +141,22 @@ export function sessionHasEntries(file: string): boolean {
 
 const answered = new Map<string, { size: number; entries: boolean }>()
 
+/** Searched as bytes: a log nobody spoke in is read to its end, and may be tens of megabytes. */
 function findsEntry(file: string): boolean {
     const fd = openSync(file, "r")
-    const buffer = Buffer.allocUnsafe(64 * 1024)
     const overlap = Math.max(...ENTRY_TYPE_MARKERS.map(marker => marker.length)) - 1
-    let carry = ""
+    const buffer = Buffer.allocUnsafe(overlap + 1024 * 1024)
+    /** The end of the last piece, kept at the front of this one: a marker may be cut in two. */
+    let kept = 0
     try {
         while (true) {
-            const bytes = readSync(fd, buffer, 0, buffer.length, null)
+            const bytes = readSync(fd, buffer, kept, buffer.length - kept, null)
             if (bytes === 0) return false
-            const chunk = carry + buffer.toString("utf-8", 0, bytes)
-            if (ENTRY_TYPE_MARKERS.some(marker => chunk.includes(marker))) return true
-            carry = chunk.slice(-overlap)
+            const piece = buffer.subarray(0, kept + bytes)
+            if (ENTRY_TYPE_MARKERS.some(marker => piece.includes(marker))) return true
+            const from = Math.max(0, piece.length - overlap)
+            kept = piece.length - from
+            buffer.copyWithin(0, from, piece.length)
         }
     } finally {
         closeSync(fd)

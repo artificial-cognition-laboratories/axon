@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process"
 import { rm } from "node:fs/promises"
-import { existsSync } from "node:fs"
+import { existsSync, realpathSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { err } from "@arcforge/err"
 import type { CapsulePolicy } from "@arcforge/types"
@@ -194,12 +194,16 @@ export type ConfinementT = ReturnType<typeof Confinement>
 
 // ─── Mechanics ────────────────────────────────────────────────────────────────
 
-/** Absolute path to the bun interpreter — the box references it by full path. */
+/**
+ * Absolute path to the bun interpreter — the box references it by full path.
+ * The binary itself, never a link to it: the links on the way need not exist
+ * inside the box.
+ */
 function resolveBun(): string {
     const out = spawnSync("which", ["bun"], { windowsHide: true, encoding: "utf8" })
     const path = out.status === 0 ? out.stdout.trim() : ""
     // Fall back to the running interpreter if `which` is unavailable in this env.
-    return path || process.execPath
+    return realpathSync(path || process.execPath)
 }
 
 /**

@@ -39,6 +39,7 @@
         "@arcforge/err": "workspace:*",
         "@arcforge/link": "workspace:*",
         "@arcforge/platform": "workspace:*",
+        "@arcforge/session": "workspace:*",
         "@arcforge/types": "workspace:*",
         "@arcforge/vstr": "workspace:*",
         "@huggingface/transformers": "^4.2.0",

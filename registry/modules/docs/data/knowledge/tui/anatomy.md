@@ -45,7 +45,7 @@ about — the point of the interface is that you can see what the agent did.
 ## Status row
 
 Appears only while something is happening. It carries the spinner and a label for the
-current activity — booting, working, rebooting, shutting down — and the update notice
+current activity — working, rebooting, shutting down — and the update notice
 when a newer Axon is available.
 
 When nothing is in flight the row is empty, so the interface is quiet by default. It is
@@ -97,14 +97,14 @@ or `Escape`, to come back.
 You never have to remember them. `?` opens the same list, in the terminal, with the
 symbol beside what it does:
 
-::TerminalImage{src="/tui/anatomy-modes.webp" alt="The help palette listing the mode keys with descriptions: colon for command, slash for instance, asterisk for model, caret for session and tilde for agent"}
+::TerminalImage{src="/tui/anatomy-modes.webp" alt="The help palette listing the mode keys with descriptions: colon for command, slash for subagent, asterisk for model, caret for session and tilde for agent"}
 ::
 
 | Key | Mode | What it opens |
 |---|---|---|
 | `:` | command | The `:` command tree |
-| `~` | agent | Start an agent |
-| `/` | instance | Switch to a running conversation |
+| `~` | agent | Switch to an agent |
+| `/` | subagent | Watch the agents yours has started |
 | `^` | session | Reopen a past conversation |
 | `*` | model | Set the focused agent's model |
 | `%` | module | The agent's modules, and the registry |
@@ -121,7 +121,7 @@ path over its own trigger. The rest stay literal characters once you have starte
 A few keys are the terminal's and cannot be rebound: `ctrl+c`, `ctrl+d`, `Escape`,
 `Enter`, `Tab`, the arrows, and backspace.
 
-### Agents, instances, sessions
+### Agents, subagents, sessions
 
 Three of those keys look similar and are not. They address three different nouns,
 separated by tense:
@@ -129,47 +129,39 @@ separated by tense:
 | Key | Noun | Tense | What it is |
 |---|---|---|---|
 | `~` | **agent** | timeless | The project — config, tools, prompts |
-| `/` | **instance** | present | A live process you can talk to |
+| `/` | **subagent** | present | An agent yours has started, at work |
 | `^` | **session** | past | A recorded conversation on disk |
 
-One agent can have many instances running at once. One instance writes one session.
+The terminal has one agent on screen at a time, and each conversation with it is one session.
 
-**`~` always spawns.** Every agent in your profile, with a count beside any that are
-already running. Selecting one starts a *new* instance and focuses it — it never
-navigates you back to something already going.
+**`~` switches agent.** Every agent in your profile, with the one on screen marked. Selecting one stops the agent you are on and starts the new one in a
+fresh conversation. If it won't start, you are handed back to the conversation you came
+from. To leave an agent running instead, `:detach` closes the terminal around it.
 
-::TerminalImage{src="/tui/anatomy-agents.webp" alt="The agent palette listing @axon/zeno marked '1 running', with @cody/barry.mk3, @cody/dave, @axon/fragcheck and others beneath"}
-::
-
-**`/` is how you go back.** Live conversations only, in spawn order — a list you navigate
-must not reorder under the cursor. Each row carries its state and instance id, so two
-instances of the same agent are still tellable apart.
-
-::TerminalImage{src="/tui/anatomy-instances.webp" alt="The instance palette showing two instances of @axon/zeno, one 'active' and one 'exited just now', each with its instance id"}
-::
+**`/` shows who is working for it.** The agents yours has started, and any those have started,
+each under whoever started it. Moving over one shows its conversation as it happens, Enter
+stays on it, and Escape brings your own agent back. You watch a subagent rather than talk to
+it: a message always goes to your agent. One that finishes stays listed for five minutes.
 
 **`^` reopens the past.** The focused agent's sessions, newest last, with age and token
-count. If a session is still live it focuses it; otherwise it boots an instance over the
-log. Sessions can be renamed, and a fork shows as a branch off the one it came from.
+count. The agent you are on stops, as it does with `~`. A session still running somewhere,
+left by `:detach` or open in an editor, is joined where it is. Sessions can be renamed, and a fork shows as a branch off the one it came from.
 
 ::TerminalImage{src="/tui/anatomy-sessions.webp" alt="The session palette listing sessions by age and token count, including a renamed session 'mysessionname', a running session, and a forked session shown as a branch beneath its parent"}
 ::
 
 The rule that makes all of this safe to explore: **nothing reachable from a palette
-destroys a conversation.** `:agent close` is the only verb that ends one. Without that,
-every key needs its own memorised answer to "does this replace what I'm on?"
+destroys a conversation.** `~` and `^` stop the agent you leave, and what was said stays in
+`^`, to be taken up again.
 
 ### The command tree
 
 `Space` descends into a group and the breadcrumb tracks where you are. Rows that have a
-faster keystroke say so:
-
-::TerminalImage{src="/tui/anatomy-command-tree.webp" alt="The command palette descended into the agent group, breadcrumb reading 'agent › spawn ›', listing spawn, switch, close, reboot and clear with descriptions"}
-::
+faster keystroke say so.
 
 | Group | Commands |
 |---|---|
-| `:agent` | `spawn` `switch` `close` `reboot` `clear` `model` |
+| `:agent` | `close` `detach` `boot` `reboot` `clear` `model` `config` `thinking` |
 | `:session` | `pick` `fork` `rename` `open` |
 | `:module` | `install` `update` `uninstall` |
 | `:ext` | `install` `update` `uninstall` |

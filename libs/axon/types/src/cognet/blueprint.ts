@@ -44,6 +44,9 @@ type CognetSlot = {
     /** Declarative wake mask — overrides the definition's own default. */
     wakeOn?: Array<keyof AxonEntryEvent>
 
+    /** The streams it takes, by channel. Absent = all of them. */
+    streams?: string[]
+
     /** Input modalities the brain declares it knows how to consume. */
     stimuli?: CognetStimulusSupport
 

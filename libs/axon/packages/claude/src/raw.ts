@@ -1,9 +1,9 @@
 import { tmpdir } from "node:os"
-import { query, type Options, type SDKAssistantMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
+import { query, type Options, type SDKAssistantMessage, type SDKRateLimitInfo, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import { Collect, failure } from "@arcforge/engines"
 import type { AxonEngineDriver, AxonEngineMessage, AxonEngineRequest, ConversePicture } from "@arcforge/types"
+import { faultOf } from "./faults"
 import type { InstalledT } from "./installed"
-import { plainly } from "./plainly"
 import { worded } from "./worded"
 
 /**
@@ -25,10 +25,12 @@ export function ClaudeRaw(opts: { model: string; installed: InstalledT }): AxonE
             req.signal?.addEventListener("abort", abort, { once: true })
             let firstTokenMs: number | undefined
             let failing: SDKAssistantMessage["error"]
+            let limit: SDKRateLimitInfo | null = null
             const session = query({ prompt: once(content(req.messages)), options: options(req, cancel) })
             try {
                 for await (const message of session) {
                     if (message.type === "assistant") failing = message.error ?? failing
+                    if (message.type === "rate_limit_event") limit = message.rate_limit_info
                     if (message.type === "stream_event" && message.event.type === "content_block_delta") {
                         const { delta } = message.event
                         const event = delta.type === "text_delta" ? collect.feed({ type: "text:delta", content: delta.text })
@@ -40,7 +42,7 @@ export function ClaudeRaw(opts: { model: string; installed: InstalledT }): AxonE
                     if (message.type !== "result") continue
                     // Cut short is an answer, and is said to be: half of one is the mind's to deal with.
                     const cut = failing === "max_output_tokens" || (message.subtype === "success" && message.stop_reason === "max_tokens")
-                    if (message.is_error && !cut) throw refused(failing, message.subtype === "success" ? message.result : message.errors.join("\n") || message.subtype)
+                    if (message.is_error && !cut) throw refused(failing, message.subtype === "success" ? message.result : message.errors.join("\n") || message.subtype, limit)
                     const { input_tokens: fresh, cache_read_input_tokens: read, cache_creation_input_tokens: kept, output_tokens: out } = message.usage
                     const input = fresh + read + kept
                     yield collect.done({
@@ -51,7 +53,7 @@ export function ClaudeRaw(opts: { model: string; installed: InstalledT }): AxonE
                     })
                     return
                 }
-                throw refused(failing, "Claude stopped without answering")
+                throw refused(failing, "Claude stopped without answering", limit)
             } catch (cause) {
                 if (req.signal?.aborted) throw failure({ code: "ABORTED", message: "claude: request aborted", retryable: false, provider: "claude", model: opts.model })
                 throw cause
@@ -82,15 +84,9 @@ export function ClaudeRaw(opts: { model: string; installed: InstalledT }): AxonE
         }
     }
 
-    function refused(error: SDKAssistantMessage["error"], said: string): Error {
-        const limited = error === "rate_limit" || error === "overloaded" || error === "server_error"
-        return failure({
-            code: error === "authentication_failed" ? "AUTH" : error === "rate_limit" ? "RATE_LIMIT" : "TRANSPORT",
-            message: `claude: ${plainly(error) ?? said}`,
-            retryable: limited,
-            provider: "claude",
-            model: opts.model,
-        })
+    function refused(error: SDKAssistantMessage["error"], said: string, limit: SDKRateLimitInfo | null): Error {
+        const fault = faultOf(error, said, limit)
+        return failure({ ...fault, message: `claude: ${fault.message}`, model: opts.model })
     }
 }
 

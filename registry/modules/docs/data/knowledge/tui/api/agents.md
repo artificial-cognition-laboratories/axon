@@ -1,12 +1,13 @@
 ---
 title: agents
-description: "The agents API controls running instances: start by name, then address by instance, because one agent can have many live instances."
+description: "The agents API controls the agents this terminal runs, each addressed by its id."
 ---
 
 # agents
 
-Running instances. You **start by name** and then address **by instance** — one agent can
-have many live instances, so a verb taking a name has no answer for "which one".
+The agents this terminal runs, each addressed by its id. To start one, use
+[`tui.nav(name)`](/docs/v2/tui/api/tui): the terminal shows one agent at a time, so starting
+another is a switch.
 
 ```ts
 interface AgentsApi {
@@ -17,7 +18,6 @@ interface AgentsApi {
     focused(): AgentInstance | null
 
     // Lifecycle. Throws INSTANCE_NOT_RUNNING on an id nothing answers to.
-    spawn(name: string): Promise<AgentInstance>   // always NEW, in the background
     focus(id: string): void
     stop(id?: string): Promise<void>     // omit id for the focused instance
     reboot(id?: string): Promise<void>   // omit id for the focused instance
@@ -40,20 +40,14 @@ type AgentTarget = {
 }
 ```
 
-## Spawn, focus, send
+## Start, then send
 
 ```ts
-const reviewer = await agents.spawn("@axon/reviewer")
-agents.focus(reviewer.id)
+await tui.nav("@axon/reviewer")
 await agents.send("review main")
 ```
 
-`spawn` runs in the **background** and does not take the screen — a config booting two
-agents would otherwise have them race for it, and neither asked to be looked at. It
-returns the instance because `a.id !== b.id` for two spawns of the same agent: "the one I
-just started" cannot be recovered from the name.
-
-`send` targets whatever is **focused**, which is why the middle line is required.
+`send` goes to whichever agent is **focused**.
 
 ## send yields nothing, deliberately
 

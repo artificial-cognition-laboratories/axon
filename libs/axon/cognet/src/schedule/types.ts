@@ -43,6 +43,12 @@ export type Run = {
      * did not declare throws; calling one needs an `async` system.
      */
     services: RunServices
+    /**
+     * Say that this run is only waiting, for something that may never come:
+     * the mind is at rest while it does, and is not shown as busy. Only for
+     * an `async` system.
+     */
+    waiting(): void
 }
 
 /** Anything a system may name in `reads` or `recalls`. */

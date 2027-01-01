@@ -15,7 +15,7 @@ const WAITS_MS = [100, 250, 500, 1_000, 2_000, 2_000, 5_000, 5_000]
 const REMEMBERED = 4_000
 
 /** Nothing under way. */
-const RESTING: Talking = { queued: [], busy: false, interrupted: false, turns: [] }
+const RESTING: Talking = { queued: [], busy: false, interrupted: false, turns: [], background: 0 }
 
 /**
  * Attached — an agent the daemon runs, held here as if this process ran it: its log, its events, and
@@ -134,6 +134,7 @@ export async function Attached(opts: AttachedOpts): Promise<HeldRuntime> {
             interrupt()
             return true
         },
+        background: () => daemon.conversations.background(session),
     }
 
     function interrupt(): void {
@@ -165,6 +166,7 @@ export async function Attached(opts: AttachedOpts): Promise<HeldRuntime> {
             // One turn at a time, whoever asks: the daemon's queue starts it, and settles nothing but its beginning.
             request: () => Promise.reject(err("NOT_WIRED", { detail: "this agent is spoken to through its queue" })),
             ingest: () => Promise.reject(err("NOT_WIRED", { detail: "this agent is spoken to through its queue" })),
+            sense: () => Promise.reject(err("NOT_WIRED", { detail: "this agent is shown things through what is shared with it" })),
             interrupt: interrupt,
             run: code => daemon.conversations.run({ session: session, code: code }),
             prompts: request => daemon.conversations.prompts({ session: session, request: request }),
@@ -177,6 +179,7 @@ export async function Attached(opts: AttachedOpts): Promise<HeldRuntime> {
             onChange(listener) { wired.add(listener); return () => { wired.delete(listener) } },
         },
         ended: over.promise,
+        background: () => talk.background(),
         async reload() {
             const blueprint = await daemon.conversations.reload(session)
             agent = { ...described(), blueprint: blueprint }
@@ -272,6 +275,7 @@ function Mirror(opts: { ask(ask: EngineAsk): Promise<{ answer: EngineCapability 
         },
         async refresh(provider) { await ask({ do: "refresh", provider: provider }) },
         async select(model) { return await ask({ do: "select", model: model }) as EngineCapability | null },
+        async withhold(model) { await ask({ do: "withhold", model: model }) },
         async choices() { return (await ask({ do: "choices" }) ?? []) as readonly EngineCapability[] },
         think(effort) {
             if (engines) engines = { ...engines, effort: effort }

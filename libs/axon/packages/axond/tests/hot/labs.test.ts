@@ -10,7 +10,7 @@ import { TerraverseLab } from "../../src/labs/terraverse"
 const roots: string[] = []
 /** These tests boot no agent; a launch reaching here is a bug in the test. */
 const launcher = {
-    zeno: async (): Promise<string> => { throw new Error("this test boots no agent") },
+    relocatable: async () => {}, zeno: async (): Promise<string> => { throw new Error("this test boots no agent") },
     launch: async (): Promise<never> => { throw new Error("this test boots no agent") },
     prefer: async (): Promise<never> => { throw new Error("this test boots no agent") },
     escalations: async (): Promise<never> => { throw new Error("this test boots no agent") },

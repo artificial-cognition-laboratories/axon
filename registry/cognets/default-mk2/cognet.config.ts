@@ -8,6 +8,9 @@
 export default defineCognet({
     mode: { kind: "reactive" },
 
+    // Its model hears what is said to it, and has no use yet for a screen or a camera.
+    streams: [],
+
     uses: {
         main: { interface: "converse@1", primary: true },
     },

@@ -64,13 +64,13 @@ export type AxonConfig<EventMap extends Record<string, unknown> = Record<string,
      * model: "gpt-5.6-terra"         // whichever route supplies it
      * ```
      *
-     * A PREFERENCE, never a constraint. Resolution tries the pin first and
-     * falls back to ordinary ranking when the user's providers cannot supply
-     * it — so a published agent stays runnable by someone who has no Codex
-     * connection, rather than carrying its author's account setup as a hard
-     * dependency. An explicit pin overrides context and structured-output
-     * recommendations, consistently with live selection. Input/output
-     * compatibility is still required.
+     * This model or none. Where the user's providers cannot supply it the
+     * agent still starts, and each message is refused with the reason until
+     * another is chosen: it never goes to a model, or a provider, nobody
+     * asked for. An agent published for others is better off leaving this out.
+     * A pin overrides context and structured-output recommendations,
+     * consistently with live selection. Input/output compatibility is still
+     * required.
      *
      * A STRING, not a constructor call, because this is the one inference
      * decision a user makes by hand and a picker edits by machine. The old

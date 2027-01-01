@@ -227,6 +227,20 @@ describe("Channel — close reason construction", () => {
         expect(left.isClosed).toBe(true)
     })
 
+    it("drops an answer that comes ready after the close, and says nothing of it", async () => {
+        let finish = (): void => {}
+        const { left, right, errors } = pair({}, { call: () => new Promise(resolve => { finish = () => resolve("late") }) })
+        const asked = left.call("ask", null).catch(() => {})
+        await Bun.sleep(0)
+        let built = 0
+        right.fail(() => { built++; return new Error("closed") })
+        finish()
+        await Bun.sleep(0)
+        expect({ built: built, errors: errors }).toEqual({ built: 0, errors: [] })
+        left.fail(() => new Error("closed"))
+        await asked
+    })
+
     it("constructs it once when there are calls to reject", async () => {
         // A peer that never answers, so the call is still pending at close.
         const { left } = pair({}, { call: () => new Promise(() => {}) })

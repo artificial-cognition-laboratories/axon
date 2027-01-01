@@ -112,6 +112,9 @@ export async function Cognet(opts: CognetOpts) {
         /** Which entry types wake this brain; absent = everything. Read live, same reason as mode. */
         get wakeOn() { return current.wakeOn },
 
+        /** Which streams reach this brain; absent = all of them. */
+        get streams() { return current.streams },
+
         load: load,
 
         wake(wake: CognetWake) {

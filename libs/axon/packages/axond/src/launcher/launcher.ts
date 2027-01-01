@@ -19,13 +19,15 @@ export type Launched = {
     tier: "none" | "auto" | "container" | "hardened"
     /** What it is running now: a reload replaces it. */
     readonly blueprint: AxonBlueprint
-    link: Pick<SupervisorToAgent, "request" | "ingest" | "interrupt" | "run" | "prompts" | "serve">
+    link: Pick<SupervisorToAgent, "request" | "ingest" | "sense" | "interrupt" | "run" | "prompts" | "serve">
     /** Everything it commits to its session, as it does. */
     bus: { onAny(handler: (type: string, event: unknown) => void): () => void }
     /** What it thinks with. Null for a cognet that asks for no engine. */
     engines: EngineSelection | null
     /** Its session log: read as it stands, and written to by whoever runs it. */
     record: SessionRecord
+    /** Let what its model is waiting on go on in the background. False when there is nothing that can. */
+    background(): Promise<boolean>
     /** Take up what its project says now. */
     reload(): Promise<void>
     /** Shuts it down through its link, which drains it and closes its session log. */
@@ -39,7 +41,7 @@ export type LaunchInput = {
     connect?: string | null
     /** The id to run under, taken up where it left off if it has a log. */
     session?: string
-} & Pick<SpawnOpts, "workspace" | "env" | "host" | "control" | "onProgress" | "onTiming">
+} & Pick<SpawnOpts, "workspace" | "relocate" | "env" | "host" | "control" | "onProgress" | "onTiming">
 
 /**
  * Launcher — boots an agent the daemon was asked to run, by reference (a path,
@@ -111,6 +113,12 @@ export function Launcher(opts: { agents: AgentsT; version?: string; /** The stor
             const project = await (await current()).agents.resolve(root)
             await project.watcher.during(work, options)
         },
+        /** Throws when a session can't be put to work in another folder: it has been spoken to, or there is no such folder. */
+        async relocatable(ref: string, input: { session: string; to: string }): Promise<void> {
+            const { workplace } = await import("@arcforge/platform/build/runtime")
+            const project = await (await current()).agents.resolve(ref)
+            workplace.of({ root: project.root, session: input.session, relocate: input.to })
+        },
         async launch(ref: string, input: LaunchInput = {}): Promise<Launched> {
             const { connect, workspace, env, ...others } = input
             const host = await current()
@@ -121,7 +129,7 @@ export function Launcher(opts: { agents: AgentsT; version?: string; /** The stor
                 workspace: workspace ?? project.root,
                 env: { ...env, ...(connect === undefined ? {} : { AXON_CONNECT: connect ?? "" }) },
             })
-            if (instance.source.kind !== "linked") {
+            if (instance.source.kind !== "linked" || instance.workspace === null) {
                 throw err("CLI_AGENT_NOT_LOCAL", {
                     detail: `${ref} resolved to an agent that is not running on this machine`,
                     context: { session: instance.sessionId },
@@ -132,10 +140,12 @@ export function Launcher(opts: { agents: AgentsT; version?: string; /** The stor
                 session: instance.sessionId,
                 name: source.project.name,
                 root: source.project.root,
-                workspace: workspace ?? project.root,
+                // Not always what was asked: one taken up again keeps the folder it had.
+                workspace: instance.workspace,
                 pid: source.agent.pid,
                 tier: source.agent.tier,
                 get blueprint() { return source.agent.blueprint },
+                background: () => source.agent.background(),
                 reload: () => source.agent.reload(),
                 link: source.agent.link,
                 bus: source.agent.bus,

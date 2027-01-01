@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { AxonSession } from "../../src/session"
@@ -76,9 +76,8 @@ describe("session persistence — one file, one writer", () => {
         await session.commit("axon:boot:start", {} as never)
         await session.end()
 
-        // The file is opened (a header is written when the session is
-        // created), but nothing is APPENDED to it.
-        expect(lines(f.root, "s2")).toEqual([])
+        // Not even a header: the file is its owner's, in another process.
+        expect(existsSync(join(f.root, "data", "sessions", "s2.jsonl"))).toBe(false)
 
         await f.cleanup()
     })

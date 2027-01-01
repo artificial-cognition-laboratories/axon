@@ -83,24 +83,24 @@ local model when both can serve a role, because local ranks above declaration or
 force a specific route, pin it: `model: "anthropic:claude-sonnet-4-6"`.
 ::
 
-## Pins prefer, they never require
+## A pin is that model or none
 
-A `model:` string reorders candidates that already satisfy the role. It cannot promote one
-that does not fit, and it cannot fail a boot.
+A `model:` string names what the primary role runs on. It reaches past a cognet's own
+recommendations, but not past what makes a model unable to serve the role.
 
-A pin naming something you cannot supply is recorded rather than swallowed — the agent
-runs on whatever ranking chose, and tells you the pin was not honoured and why:
+A pin naming something you cannot supply does not fall back to anything. Another model may
+be another provider, and then someone else is paid and someone else reads the
+conversation. The agent still starts, and each message is refused with the reason until
+you choose another model:
 
 - `no "anthropic" provider is declared — the model exists on another route`
 - `"anthropic" has no model of that name that can do this`
 - `no declared provider supplies "some-model"`
 
-The distinction is the actionable part: the first means connect a provider, the others mean the
-id is wrong.
+The first means connect a provider, the others mean the id is wrong.
 
-This is what keeps a published agent runnable by someone who does not share its author's
-providers. An author's pin is a preference on *their* setup; on yours it degrades to a
-suggestion.
+An agent published for others is better off without a pin: ranking then picks from what
+each person has.
 
 ## When a role cannot be filled
 

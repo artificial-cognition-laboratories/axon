@@ -115,6 +115,7 @@ function onWorker(entry: NamedSystem, job: Job): Run {
         get stimuli(): never { return refuse("stimuli") },
         get signal(): never { return refuse("the wake's signal") },
         get services(): never { return refuse("services") },
+        waiting: () => refuse("waiting"),
         since: access.since(entry.name, streams),
     }
 }

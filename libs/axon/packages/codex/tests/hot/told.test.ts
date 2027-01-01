@@ -67,4 +67,13 @@ describe("when a turn is over", () => {
         expect(two.said).toEqual([{ kind: "ended", why: "failed", text: "Codex stopped" }])
         expect(two.told.gone).toBe("Codex stopped")
     })
+
+    test("a spent allowance is named as one, with when there is more", () => {
+        const { said, told } = hearing()
+        told.hear("turn/started", { turn: { id: "a" } })
+        told.hear("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 100, resetsAt: 1000 }, secondary: { usedPercent: 40, resetsAt: 9000 } } })
+        told.hear("account/rateLimits/updated", { rateLimits: { primary: null, secondary: null } })
+        told.hear("turn/completed", { turn: { id: "a", status: "failed", error: { message: "You've hit your usage limit.", codexErrorInfo: "usageLimitExceeded" } } })
+        expect(said).toMatchObject([{ why: "failed", text: "You've hit your usage limit.", fault: { code: "ALLOWANCE", resetsAt: 1000_000 } }])
+    })
 })

@@ -17,11 +17,13 @@ export function Outbox() {
     return {
         get owed() { return owed.size > 0 },
 
-        say(content: SDKUserMessage["message"]["content"]): void {
+        /** Put it on its way; the id it goes under, which Claude names it by when it takes it in. */
+        say(content: SDKUserMessage["message"]["content"]): string {
             const uuid = crypto.randomUUID()
             owed.add(uuid)
             waiting.push({ type: "user", uuid: uuid, message: { role: "user", content: content }, parent_tool_use_id: null })
             wake?.()
+            return uuid
         },
 
         /** A turn ended, having taken these in. Null: it did not say which, so it is taken to be all of them. */

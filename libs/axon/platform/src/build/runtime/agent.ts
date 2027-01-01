@@ -578,7 +578,7 @@ export type LinkedRuntime = {
     kind: "linked"
     /** This agent's session id — the same accessor the process variant exposes. */
     sessionId: string
-    link: Pick<SupervisorToAgent, "request" | "ingest" | "interrupt" | "run" | "prompts" | "serve">
+    link: Pick<SupervisorToAgent, "request" | "ingest" | "sense" | "interrupt" | "run" | "prompts" | "serve">
     /** The supervisor-held log. Read directly; written only by the agent's commits. */
     session: Pick<AxonSessionT, "id" | "log" | "kernelLog" | "kernelFloor" | "entries" | "commit">
     /**
@@ -620,6 +620,8 @@ export type LinkedRuntime = {
      * looking healthy for as long as its supervisor outlived it.
      */
     pid: number
+    /** Let what its model is waiting on go on in the background. False when there is nothing that can. */
+    background(): Promise<boolean>
     reload(): Promise<void>
     shutdown(): Promise<void>
 }

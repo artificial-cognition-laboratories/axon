@@ -9,6 +9,7 @@
 export { AxonSession, type AxonSessionT, type SessionBus } from "./session"
 export { KernelWindow } from "./window"
 export { home } from "./home"
+export { header, type SessionHeader } from "./header"
 export { Retention, RETENTION, type RetentionT, type Plan, type Going, type Held } from "./retention"
 export { SensoryRing, SENSORY_MAX_BYTES, type SensoryRingT } from "./sensory"
 export { Media, MEDIA_MAX_BYTES, type MediaT } from "./media"

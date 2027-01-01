@@ -28,6 +28,7 @@ the systems are written in.
 | `uses` | the services it needs, by interface — see [Services](/docs/v2/cognets/concepts/services) |
 | `suggests` | providers it recommends for those uses |
 | `wakeOn` | which stimuli wake an invocation mind — absent, all of them |
+| `streams` | which streams reach the mind, by channel: `["/screen"]` takes that and `/screen/2`, `[]` takes none — absent, all of them |
 | `maxTicksPerWake` | a ceiling on one wake, for minds that must settle in known steps |
 | `abi` | refuse kernels this mind wasn't tested against |
 

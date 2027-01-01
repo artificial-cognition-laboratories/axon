@@ -87,6 +87,7 @@ export async function main(): Promise<void> {
     const handlers = agentHandlers({
         stimulus: entry => serve().then(s => s.stimulus(entry)),
         ingest: entry => serve().then(s => s.ingest(entry)),
+        sense: sight => serve().then(s => s.sense(sight)),
         // A reload's blueprint crosses as JSON too: its server is re-scanned
         // here as boot's is, or every plugin arrives without its function.
         update: bp => serve().then(async s => {

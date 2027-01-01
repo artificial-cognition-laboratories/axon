@@ -46,6 +46,7 @@ describe("link verbs — supervisor ↔ agent", () => {
             // against a shape the real agent never has.
             stimulus: async () => ({ admitted: true }),
             ingest: async () => {},
+            sense: async () => {},
             request: async () => ({ ok: true }),
             run: async () => undefined,
             prompts: async () => undefined,

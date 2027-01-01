@@ -80,6 +80,7 @@ interface Happening {
     ok?: boolean
     usage?: Cost
     why?: string
+    running?: u32
 }
 
 /** What the model did since the last one, in order. */
@@ -104,12 +105,20 @@ export interface Conversation {
     /** Empty until there is one. */
     id: string
     working: boolean
+    /** The model is in a turn nobody asked for. */
+    own: boolean
+    /** Commands and helpers it has going beside the conversation. */
+    background: u32
+    /** It may begin a turn by itself: it has had something going beside the conversation, and no turn has ended since. */
+    expecting: boolean
     heard: u32
     round: u32
     /** Said, and not yet answered. */
     owed: Owed[]
     /** The refs the model has taken into the turn it is in. */
     taken: string[]
+    /** The messages this change found the model had read: said, and not answered yet. */
+    read: u32[]
     /** Refs whose turn was over before their delivery had landed. */
     over: string[]
     /** Those of them whose turn failed. */
@@ -127,6 +136,8 @@ export interface Conversation {
 export interface Step {
     id: string
     activity: string
+    /** A helper of the model's took it. */
+    helper: boolean
     /** "running", "done", "failed" — or "stopped", when its turn ended without it. */
     state: string
 }

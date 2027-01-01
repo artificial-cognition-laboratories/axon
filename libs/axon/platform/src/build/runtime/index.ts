@@ -9,7 +9,7 @@ export type { AgentT, LinkedRuntime } from "./agent"
 export { KernelWindow } from "@arcforge/session"
 export type { AgentRunner, AgentTalk, HeldRuntime, Message, RunInput, Talking, Turn } from "./runner"
 export { stageFor, unitFor, type BootStage, type BootProgress, type BuildUnit, type UnitTiming } from "./progress"
-export { sessionHasEntries, sessionHead, isListableSession, type SessionRecord, type SessionHead } from "./sessions"
+export { sessionHasEntries, sessionHead, sessionOpening, isListableSession, workplace, type SessionOpening, type SessionRecord, type SessionHead } from "./sessions"
 export { ZENO, type ZenoT } from "./zeno"
 export { Profile, type ProfileT } from "./profile"
 // Sessions() acts on ONE log by path (fork, rename) as well as listing them,

@@ -1,7 +1,7 @@
 import type { AxonConverseDriver, ConverseAnswer, ConverseHappened, ConverseSaid } from "@arcforge/types"
 
 /** A turn in progress: what was added to it, who waits for an answer, and how it is stopped. */
-type Turn = { added: string[]; answers: Map<string, (answer: ConverseAnswer) => void>; stop: AbortController }
+type Turn = { added: string[]; answers: Map<string, (answer: ConverseAnswer) => void>; stop: AbortController; /** Lets what it is waiting on go on beside it. */ release: (() => void) | null }
 
 /** What each step of a turn may do. */
 type Talk = {
@@ -10,6 +10,8 @@ type Talk = {
     step(tool: string, input: Record<string, unknown>, does: { activity: string; data: Record<string, unknown> }): Promise<string>
     run(code: string): Promise<string>
     wait(ms: number): Promise<void>
+    /** Wait on a command — until it is done, or let go on beside the turn. */
+    sleep(ms: number): Promise<string>
     added: string[]
 }
 
@@ -26,6 +28,7 @@ const COMMANDS: ReadonlyArray<{ is: RegExp; does(talk: Talk, rest: string): Prom
     { is: /^edit (.*)$/s, does: (talk, rest) => talk.step("Edit", { file_path: rest, old_string: "a", new_string: "b" }, { activity: "file:patch", data: { path: rest, before: "a", after: "b" } }) },
     { is: /^run (.*)$/s, does: (talk, rest) => talk.run(rest) },
     { is: /^wait (\d+)$/, does: async (talk, rest) => { await talk.wait(Number(rest)); return "waited" } },
+    { is: /^sleep (\d+)$/, does: (talk, rest) => talk.sleep(Number(rest)) },
     { is: /^fail (.*)$/s, does: async (_talk, rest) => { throw new Error(rest) } },
 ]
 
@@ -35,7 +38,8 @@ const COMMANDS: ReadonlyArray<{ is: RegExp; does(talk: Talk, rest: string): Prom
  * It behaves as the real ones do where that can catch a mind out: replies
  * come in pieces, a step is asked about before it is taken, code is answered
  * by whoever runs it, what is said mid-turn joins the turn, and a turn that
- * is stopped ends interrupted.
+ * is stopped ends interrupted. A command let go on beside its turn brings a
+ * turn of its own when it is done, which nobody asked for.
  */
 export function MockConverse(): AxonConverseDriver {
     /** Every conversation there has been, by id: what `resume` goes on with. */
@@ -55,9 +59,23 @@ export function MockConverse(): AxonConverseDriver {
             for (const entry of brief.past.missed) if (entry.kind === "said" || entry.kind === "summary") history.push(entry.text)
             past.set(id, history)
             let turn: Turn | null = null
+            /** Commands going on beside the conversation. */
+            const beside = new Set<ReturnType<typeof setTimeout>>()
+
+            function leave(ms: number): void {
+                const timer = setTimeout(() => {
+                    beside.delete(timer)
+                    tell({ kind: "background", running: beside.size })
+                    if (turn) return
+                    tell({ kind: "began", text: "a command finished" })
+                    void go({ text: "the command finished" })
+                }, ms)
+                beside.add(timer)
+                tell({ kind: "background", running: beside.size })
+            }
 
             async function go(said: ConverseSaid): Promise<void> {
-                const mine: Turn = { added: [], answers: new Map(), stop: new AbortController() }
+                const mine: Turn = { added: [], answers: new Map(), stop: new AbortController(), release: null }
                 turn = mine
                 const talk: Talk = {
                     tell: tell,
@@ -72,6 +90,17 @@ export function MockConverse(): AxonConverseDriver {
                         const verdict = host.tools ? await host.allow({ id: step, tool: tool, input: input }, mine.stop.signal) : { allow: false as const, reason: "no tools here" }
                         tell({ kind: "result", step: step, ok: verdict.allow, text: verdict.allow ? `${tool} done` : verdict.reason })
                         return verdict.allow ? `${tool} done` : `refused: ${verdict.reason}`
+                    },
+                    async sleep(ms) {
+                        const step = crypto.randomUUID()
+                        const began = Date.now()
+                        tell({ kind: "step", step: step, tool: "Bash", activity: "proc:exec", data: JSON.stringify({ command: `sleep ${ms}` }) })
+                        const released = new Promise<boolean>(resolve => { mine.release = () => resolve(true) })
+                        const left = await Promise.race([released, talk.wait(ms).then(() => false)])
+                        mine.release = null
+                        if (left) leave(Math.max(0, ms - (Date.now() - began)))
+                        tell({ kind: "result", step: step, ok: true, text: left ? "in the background" : "slept" })
+                        return left ? "it goes on" : "slept"
                     },
                     async run(code) {
                         if (!brief.runs) return "it may not run code"
@@ -116,7 +145,17 @@ export function MockConverse(): AxonConverseDriver {
                     turn?.answers.get(answer.step)?.(answer)
                 },
                 async interrupt() { turn?.stop.abort() },
-                async close() { turn?.stop.abort() },
+                async background() {
+                    if (!turn?.release) return false
+                    turn.release()
+                    return true
+                },
+                async close() {
+                    turn?.stop.abort()
+                    for (const timer of beside) clearTimeout(timer)
+                    if (beside.size > 0) tell({ kind: "background", running: 0 })
+                    beside.clear()
+                },
             }
 
             async function act(talk: Talk, line: string): Promise<string> {

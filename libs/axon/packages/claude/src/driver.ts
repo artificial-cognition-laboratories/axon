@@ -4,7 +4,8 @@ import type { AxonConverseDriver, ConverseAnswer, ConverseBrief, ConverseConvers
 import { caughtUp } from "@arcforge/air"
 import type { InstalledT } from "./installed"
 import { Outbox } from "./outbox"
-import { Told } from "./told"
+import { Tasks } from "./tasks"
+import { START, Told } from "./told"
 import { worded } from "./worded"
 
 /** The server our one tool is offered on, and the name the model knows it by. */
@@ -20,8 +21,6 @@ const DECIDING_SECONDS = 660
  */
 const SCREENS = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"]
 
-/** The `mark` of the first message: there is nothing before it to go on from. */
-const START = "start"
 
 /**
  * ClaudeDriver — conversations with Claude, through the installed `claude`.
@@ -63,23 +62,29 @@ export function ClaudeDriver(opts: { model: string; installed: InstalledT }): Ax
         const id = from.sessionId ?? from.resume!
         const outbox = Outbox()
         const answers = new Map<string, (answer: ConverseAnswer) => void>()
-        const told = Told({ tell: tell, ours: RUN, outbox: outbox })
+        const told = Told({ tell: tell, ours: RUN, outbox: outbox, resumed: goesOn })
         /** What was said to other models since Claude last had this: told to it with the next message. */
         let missed = brief.past.missed
         /** Whether we are closing it: its process ending is then no failure. */
         let closing = false
 
         const session = query({ prompt: outbox.messages(), options: { ...options(brief, host, answers, tell), ...from } })
+        const tasks = Tasks({ tell: tell, release: () => session.backgroundTasks() })
         // Fails here for a program that will not start and for a conversation that is gone.
         await session.initializationResult()
         void listen(session)
 
         async function listen(live: Query): Promise<void> {
             try {
-                for await (const message of live) told.hear(message)
+                for await (const message of live) {
+                    told.hear(message)
+                    await tasks.hear(message)
+                }
                 if (!closing) told.gone("Claude stopped without saying why")
             } catch (cause) {
                 if (!closing) told.gone(cause instanceof Error ? cause.message : String(cause))
+            } finally {
+                tasks.gone()
             }
         }
 
@@ -97,8 +102,7 @@ export function ClaudeDriver(opts: { model: string; installed: InstalledT }): Ax
                 if (told.ended) throw new Error(`this conversation with Claude is over: ${told.ended}`)
                 const content = worded(caughtUp(said, missed))
                 missed = []
-                tell({ kind: "said", ...(said.ref !== undefined ? { ref: said.ref } : {}), ...(told.last !== null ? { mark: told.last } : goesOn ? {} : { mark: START }) })
-                outbox.say(content)
+                told.sent(outbox.say(content), said.ref)
             },
 
             async answer(answer) {
@@ -109,17 +113,20 @@ export function ClaudeDriver(opts: { model: string; installed: InstalledT }): Ax
             },
 
             async interrupt() {
-                if (!outbox.owed) return
+                if (!told.turning) return
                 told.stopping()
                 abandon()
                 await session.interrupt()
             },
+
+            background: () => tasks.background(),
 
             async close() {
                 closing = true
                 abandon()
                 outbox.end()
                 session.close()
+                tasks.gone()
             },
         }
     }
@@ -133,6 +140,8 @@ export function ClaudeDriver(opts: { model: string; installed: InstalledT }): Ax
             env: opts.installed.env,
             cwd: host.cwd,
             includePartialMessages: true,
+            // Stopping a turn leaves alone what was put in the background: it was put there to go on.
+            perTaskStopAffordance: true,
             // With tools it works as it does for them anywhere, their own instructions included. Without, theirs
             // are left out too: they may name programs to run, which is what it is being kept from — and it is
             // only what the mind says it is, not a programmer whose tools are missing.

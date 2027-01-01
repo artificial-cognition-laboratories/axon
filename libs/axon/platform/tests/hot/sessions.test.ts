@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, open, rm, stat, utimes, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { sessionHasEntries, isListableSession } from "@arcforge/platform/build/runtime"
+import { sessionHasEntries, sessionHead, isListableSession } from "@arcforge/platform/build/runtime"
 import { ENTRY_EVENT_PREFIXES } from "@arcforge/types"
 
 const roots: string[] = []
@@ -36,6 +36,29 @@ describe("session palette records", () => {
         ])
 
         expect(sessionHasEntries(file)).toBe(true)
+    })
+
+    test("finds an entry wherever it falls in a long log", async () => {
+        const entry = JSON.stringify({ type: "cognet:stimulus:text", data: {} })
+        const MB = 1024 * 1024
+        // Either side of where one piece read ends and the next begins.
+        for (const at of [MB - 30, MB - 5, MB, MB + 10]) {
+            const file = await session([])
+            await writeFile(file, `${"x".repeat(at - 1)}\n${entry}\n`)
+            expect(sessionHasEntries(file)).toBe(true)
+        }
+    })
+
+    test("a name changed in place is seen, though the log's size and time were left as they were", async () => {
+        const file = await session([{ type: "session:header", title: "before" }])
+        expect(sessionHead(file).title).toBe("before")
+        const was = await stat(file)
+        const handle = await open(file, "r+")
+        await handle.write(JSON.stringify({ type: "session:header", title: "after!" }), 0)
+        await handle.close()
+        await utimes(file, was.atime, was.mtime)
+        expect((await stat(file)).size).toBe(was.size)
+        expect(sessionHead(file).title).toBe("after!")
     })
 
     /**

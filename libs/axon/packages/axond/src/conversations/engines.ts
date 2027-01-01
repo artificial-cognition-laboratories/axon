@@ -7,6 +7,7 @@ export type EngineAsk =
     | { do: "choices" }
     | { do: "refresh"; provider: string }
     | { do: "select"; model: string }
+    | { do: "withhold"; model: string }
     | { do: "think"; effort: EngineEffort | null }
 
 /** What came of that, and what it thinks with since. */
@@ -28,6 +29,7 @@ export const engines = {
             case "choices": return await selection.choices()
             case "refresh": await selection.refresh(asked.provider); return null
             case "select": return await selection.select(asked.model)
+            case "withhold": await selection.withhold(asked.model); return null
             case "think": selection.think(asked.effort); return null
         }
     },

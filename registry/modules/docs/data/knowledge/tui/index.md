@@ -66,15 +66,9 @@ picking a different row. **[Models](/docs/v2/tui/models)** covers connecting eac
 
 ## Many agents, many conversations
 
-`~` lists every agent in your profile and shows which are already running:
-
-::TerminalImage{src="/tui/axon-agents-palette.webp" alt="The agents palette listing @axon/zeno with '1 running' beside it, plus @cody/barry.mk3, @cody/dave, @axon/fragcheck and others"}
-::
-
-One agent can have many instances running at once, and each writes its own session to
-disk. `/` switches between the live ones, `^` reopens a past one. Nothing reachable from
-a palette destroys a conversation — `:agent close` is the only verb that ends one, which
-is what makes all of this safe to explore.
+`~` lists every agent in your profile. Picking one stops the agent you are on and starts the
+new one, and `^` reopens a past conversation. What was said is always kept, which is what makes
+all of this safe to explore. When your agent starts agents of its own, `/` shows them at work.
 
 ## Make it yours
 

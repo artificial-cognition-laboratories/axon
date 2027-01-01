@@ -28,8 +28,8 @@ type ModeName = BuiltinMode | (string & {})
 ```ts
 "normal"      // »   the message box
 "command"     // :   the command tree
-"agent"       // ~   start an agent
-"instance"    // /   live conversations
+"agent"       // ~   switch to an agent
+"subagent"    // /   the agents yours has started
 "session"     // ^   past conversations
 "model"       // *   set the agent's model
 "module"      // %   agent modules

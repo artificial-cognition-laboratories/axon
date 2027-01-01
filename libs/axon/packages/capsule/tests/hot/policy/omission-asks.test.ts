@@ -147,3 +147,13 @@ describe("an undeclared program asks rather than refusing", () => {
         await capsule.shutdown()
     })
 })
+
+describe("a refusal says why in words the model can act on", () => {
+    test("holding a process nobody permitted is not-allowed, never the rule's insides", async () => {
+        const capsule = Capsule({ policy: { shell: { allow: ["*"] } } } as never)
+        await capsule.boot()
+        const result = await capsule.exec(`process.spawn("sleep 1")`)
+        expect(result.denials.map(denial => denial.rule)).toEqual(["not-allowed"])
+        await capsule.shutdown()
+    })
+})

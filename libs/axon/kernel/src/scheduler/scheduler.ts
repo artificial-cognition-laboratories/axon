@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { err } from "@arcforge/err"
-import type { AxonEntry, AxonStimulusEntry, AxonStimulusInput } from "@arcforge/types"
+import { takesStream, type AxonEntry, type AxonStimulusEntry, type AxonStimulusInput } from "@arcforge/types"
 import type { KernelBus } from "../contracts"
 import type { AxonSessionT } from "@arcforge/session"
 import type { KernelCognet } from "../contracts"
@@ -176,7 +176,12 @@ export function Scheduler(opts: SchedulerOpts) {
 
     const invocation = Invocation({ session: opts.session, reserve, release, runWake, interrupt })
     const continuous = Continuous({ session: opts.session, reserve, release, runWake })
-    const ask = Ask({ session: opts.session, bus: opts.bus, interrupt: interrupt })
+    const ask = Ask({ session: opts.session, bus: opts.bus, takes: takes, interrupt: interrupt })
+
+    /** Whether the loaded mind takes a stimulus: anything said to it, and the streams it asked for. */
+    function takes({ data }: AxonStimulusEntry): boolean {
+        return takesStream(cognet?.streams, data.channel)
+    }
 
     /**
      * Wake an invocation cognet when the WORLD reaches it — the trigger that
@@ -215,6 +220,8 @@ export function Scheduler(opts: SchedulerOpts) {
 
         // The brain's own echo — never wake on it.
         if (runStorage.getStore()) return
+
+        if (!takes(entry)) return
 
         const mask = cognet.wakeOn
         if (mask && !mask.includes(entry.type)) return
@@ -318,6 +325,7 @@ export function Scheduler(opts: SchedulerOpts) {
         /** A mind has loaded, or another has taken its place: a reactive one is woken for the first time, to make ready and take what came meanwhile. */
         begin() {
             begun = true
+            opts.session.stimuli.only(takes)
             stir()
         },
 

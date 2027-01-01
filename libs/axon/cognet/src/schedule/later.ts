@@ -46,7 +46,7 @@ export function Later(opts: LaterOpts) {
     let said = ""
 
     function hold(entry: NamedSystem, owner: AbortSignal, settled: Promise<Outcome>, due: number | null): void {
-        const one: Pending = { entry: entry, owner: owner, settled: settled, done: false, due: due }
+        const one: Pending = { entry: entry, owner: owner, settled: settled, done: false, due: due, waiting: false }
         pending.set(entry.name, one)
         void settled.then(outcome => {
             one.done = true
@@ -61,13 +61,14 @@ export function Later(opts: LaterOpts) {
 
     /**
      * Say what is in flight beside the ticks, when it is not what was last
-     * said — the async runs, not the lagged ones, which land by tick count.
+     * said — the async runs, not the lagged ones, which land by tick count,
+     * nor those that said they are only waiting.
      * Said once a tick, so a system whose run lands and starts again in it
      * was never at rest between: a mind that listens in rounds is one that is
      * listening.
      */
     function report(): void {
-        const working = [...pending.values()].filter(one => one.due === null).map(one => one.entry.name)
+        const working = [...pending.values()].filter(one => one.due === null && !one.waiting).map(one => one.entry.name)
         const now = working.toSorted().join("\n")
         if (now === said) return
         said = now
@@ -94,6 +95,12 @@ export function Later(opts: LaterOpts) {
         /** Whether a run of `name` is still to land. */
         busy(name: string): boolean {
             return pending.has(name)
+        },
+
+        /** An async run is only waiting: it is no longer work in flight. */
+        waiting(name: string): void {
+            const one = pending.get(name)
+            if (one) one.waiting = true
         },
 
         /**
@@ -194,4 +201,6 @@ type Pending = {
     done: boolean
     /** The tick a lagged run lands at; null for an async run, which lands when it settles. */
     due: number | null
+    /** It said it is only waiting. */
+    waiting: boolean
 }

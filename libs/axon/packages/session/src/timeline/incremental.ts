@@ -109,6 +109,8 @@ export type TimelineInput = {
      * not outlive an interrupt.
      */
     idle: boolean
+    /** Whether the agent itself is gone, and with it anything it left running. */
+    ended: boolean
     /**
      * How many items the view will render. The per-item tail runs over this
      * window instead of the whole timeline, which is what keeps a read O(window)
@@ -153,6 +155,8 @@ export function IncrementalTimeline() {
 
     let eventLog: FoldedLog<AxonSessionEvent, TimelineItem> = emptyLog()
     let kernelLog: FoldedLog<AxonKernelEvent, TimelineItem> = emptyLog()
+    /** When the agent last started. Whatever was under way before then died with the process that ran it. */
+    let bootedAtSeq = -1
 
     /**
      * The verbosity every retained item was folded under.
@@ -306,7 +310,8 @@ export function IncrementalTimeline() {
             if (isEntryVisible(entry, input.verbosity)) absorbEntry(entry)
         })
 
-        eventLog = sync(eventLog, input.events, () => {}, entry => {
+        eventLog = sync(eventLog, input.events, () => { bootedAtSeq = -1 }, entry => {
+            if (entry.type === "axon:boot:start") bootedAtSeq = entry.time.seq
             if (isVisible(entry, input.verbosity)) eventLog.items.push({ kind: "session", entry })
         })
 
@@ -353,8 +358,8 @@ export function IncrementalTimeline() {
          */
         activityIndex = syncActivityIndex(activityIndex, input.kernelEvents)
 
-        const interruptedAtSeq = visible.reduce((seq, item) => item.kind === "entry" && item.entry.type === "axon:interrupt"
-            ? Math.max(seq, item.entry.time.seq) : seq, -1)
+        const interruptedAtSeq = input.ended ? Infinity : visible.reduce((seq, item) => item.kind === "entry" && item.entry.type === "axon:interrupt"
+            ? Math.max(seq, item.entry.time.seq) : seq, bootedAtSeq)
         const folded = applyActivities(
             groupTasks(coalesceInstalls(coalesceReloads(foldScripts(visible))), TASK_STEMS),
             activityIndex,

@@ -1,5 +1,5 @@
 import { err } from "@arcforge/err"
-import type { AxonBlueprint, AxonIngest, AxonStimulusEntry, AxonStimulusInput } from "@arcforge/types"
+import type { AxonBlueprint, AxonIngest, AxonSight, AxonStimulusEntry, AxonStimulusEvent, AxonStimulusInput, StimulusRef } from "@arcforge/types"
 import { timingSafeEqual } from "node:crypto"
 import type { ServeInput } from "@arcforge/types"
 import type { AgentServices } from "./agent"
@@ -28,6 +28,11 @@ export type RuntimeForAgent = {
         interrupt(reason: "user" | "shutdown"): void
         /** Execute code in the agent's scope, as the console/devtools eval does. */
         run(code: string, opts?: { origin?: string }): Promise<unknown>
+    }
+    /** The agent's own log, and where the bytes its senses bring are kept. */
+    session: {
+        media: { keep(bytes: Uint8Array, mime: string): Promise<StimulusRef> }
+        stimuli: { ingest(type: "cognet:stimulus:visual", data: AxonStimulusEvent["cognet:stimulus:visual"]): Promise<unknown> }
     }
     /** The composed fetch handler — routes, middleware and plugins. Read per request, so a reload is picked up without rebinding. */
     server: { readonly handler: (request: Request) => Response | Promise<Response> }
@@ -131,6 +136,12 @@ export function AgentRuntime(runtime: RuntimeForAgent): Omit<AgentServices, "set
          */
         async ingest(input: AxonIngest): Promise<void> {
             await runtime.kernel.ingest({ content: input.content, channel: input.channel, ...(input.stimuli ? { stimuli: input.stimuli } : {}) })
+        },
+
+        /** Kept first, as a body's own pictures are: the event only refers to it. */
+        async sense({ channel, mime, data, sensed }: AxonSight): Promise<void> {
+            const ref = await runtime.session.media.keep(Buffer.from(data, "base64"), mime)
+            await runtime.session.stimuli.ingest("cognet:stimulus:visual", { channel: channel, ref: ref, kind: "image", sensed: sensed })
         },
 
         interrupt(reason: "user" | "shutdown") {

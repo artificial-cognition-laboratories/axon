@@ -215,8 +215,10 @@ export function Supervise(opts: SuperviseOpts) {
                     if (measuring) return
                     measuring = true
                     sampler.measure().then(
-                        usage => { record("axon:usage", services.session.commit("axon:usage", usage)) },
+                        // Measured while it was being stopped: its log is closing.
+                        usage => { if (sampling) record("axon:usage", services.session.commit("axon:usage", usage)) },
                         cause => {
+                            if (!sampling) return
                             quiet()
                             const stopped = err("USAGE_SAMPLING_STOPPED", { cause: cause, context: { sessionId: input.sessionId } })
                             record("axon:error", services.session.commit("axon:error", { error: stopped }))
@@ -225,6 +227,13 @@ export function Supervise(opts: SuperviseOpts) {
                 }, USAGE_MS)
                 sampling.unref?.()
                 void spawned.process.exited.then(quiet)
+            }
+
+            let stopping: Promise<void> | null = null
+            async function shut(): Promise<void> {
+                quiet()
+                await spawned.dispose()
+                await services.close()
             }
 
             return {
@@ -245,11 +254,10 @@ export function Supervise(opts: SuperviseOpts) {
                 tier: spawned.tier,
                 /** The blueprint this agent booted with — the supervisor's copy. */
                 blueprint: input.blueprint,
-                /** Shut the agent down and close the log. */
-                async stop(): Promise<void> {
-                    quiet()
-                    await spawned.dispose()
-                },
+                /** Let what its model is waiting on go on in the background. */
+                background: () => services.background(),
+                /** Shut the agent down and close the log: once this resolves, all of it is on disk. Asked twice, it is done once. */
+                stop: (): Promise<void> => stopping ??= shut(),
             }
         },
     }

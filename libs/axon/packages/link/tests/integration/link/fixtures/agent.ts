@@ -17,6 +17,7 @@ let stopping = false
 const channels = await connect({
     paths,
     ...agentHandlers({
+        async sense() {},
         async ingest() {},
         async stimulus(entry) {
             const content = (entry as { data?: { content?: string } }).data?.content

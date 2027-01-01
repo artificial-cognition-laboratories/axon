@@ -1,5 +1,5 @@
 import { err } from "@arcforge/err"
-import type { AxonConverseDriver, ConverseAnswer, ConverseBrief, ConverseCalls, ConverseConversation, ConverseEntry, ConverseHappened, ConverseHost, ConverseSaid, EngineEffort } from "@arcforge/types"
+import type { AxonConverseDriver, AxonError, ConverseAnswer, ConverseBrief, ConverseCalls, ConverseConversation, ConverseEntry, ConverseHappened, ConverseHost, ConverseSaid, EngineEffort } from "@arcforge/types"
 import { Heard, type HeardT } from "./heard"
 import { Transcript, type TranscriptT } from "./transcript"
 
@@ -13,6 +13,8 @@ type ConversationsOpts = {
     watch(brief: ConverseBrief): (happened: ConverseHappened, said?: ConverseSaid) => void
     /** A conversation that was to be gone on with is no more, and a new one was begun. */
     lost(id: string): void
+    /** A transcript could not be written. */
+    failed(error: AxonError): void
 }
 
 /** What a mind opens one with. What came before is the machine's to supply. */
@@ -33,7 +35,7 @@ type Open = { driver: AxonConverseDriver; asked: Asked; conversation: ConverseCo
  * conversation is one of possibly several, each under its own id there, so the
  * model can be changed for one that has never heard of the last.
  */
-export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(): Promise<void> } {
+export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(): Promise<void>; /** Let what a turn is waiting on go on beside it. False when no turn waits on anything that can. */ background(): Promise<boolean> } {
     const open = new Map<string, Open>()
 
     /** Have the model bound now take a conversation up — from its own store where it has one, told of what that lacks. */
@@ -60,10 +62,13 @@ export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(
         let one: Open | null = null
         const conversation = await driver.open(brief, opts.host, happened => {
             if (one && happened.kind === "ended") one.turning = false
+            if (one && happened.kind === "began") one.turning = true
             const said = happened.kind === "said" && happened.within === undefined ? one?.saying ?? undefined : undefined
             const told = one ? recorded(one, happened) : happened
             if (!told) return
             watch(told, said)
+            // Summing up what is old is the machine's business, on the record; the mind goes on as it was.
+            if (told.kind === "compacting" || told.kind === "compacted") return
             const { fault: _, ...mind } = told
             heard.add(mind)
         })
@@ -85,6 +90,8 @@ export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(
             one.saying = null
             return { ...happened, mark: String(at) }
         }
+        // Another model going on with this reads why it spoke up.
+        if (kind === "began") transcript.add({ kind: "said", text: `[${text || "nobody said anything: it went on by itself"}]` })
         if (kind === "text") transcript.add({ kind: "text", text: text })
         if (kind === "run") transcript.add({ kind: "run", step: step, text: text })
         if (kind === "step") transcript.add({ kind: "step", step: step, tool: happened.tool ?? "", ...(happened.data !== undefined ? { data: happened.data } : {}) })
@@ -124,10 +131,10 @@ export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(
 
     /** Another conversation, begun from just before a message of this one. */
     async function branched(asked: Asked, resume: string, before: string): Promise<{ id: string; resumed: boolean }> {
-        const from = open.get(resume)?.transcript ?? await Transcript({ folder: opts.folder, id: resume })
+        const from = open.get(resume)?.transcript ?? await Transcript({ folder: opts.folder, id: resume, failed: opts.failed })
         const at = Number(before)
         if (!Number.isInteger(at) || at < 0 || at > from.length) throw err("SERVICE_INVALID", { detail: `"${before}" marks no message of conversation ${resume}`, context: { id: resume } })
-        const transcript = await Transcript({ folder: opts.folder, id: crypto.randomUUID() })
+        const transcript = await Transcript({ folder: opts.folder, id: crypto.randomUUID(), failed: opts.failed })
         for (const entry of from.before(at)) transcript.add(entry)
         const { keeps } = opts.driver()
         const seat = keeps === null ? null : from.seat(keeps)
@@ -139,7 +146,7 @@ export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(
 
     /** Go on with the conversation of this id — or null when nobody has it. */
     async function resumed(asked: Asked, id: string): Promise<Open | null> {
-        const transcript = await Transcript({ folder: opts.folder, id: id })
+        const transcript = await Transcript({ folder: opts.folder, id: id, failed: opts.failed })
         if (transcript.existed) return await begin(asked, transcript, Heard(), null)
         // From before transcripts were kept, an id was the name the model's own store has it by.
         if (opts.driver().keeps === null) return null
@@ -160,7 +167,7 @@ export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(
 
             const earlier = resume !== undefined ? await resumed(asked, resume) : null
             if (resume !== undefined && !earlier) opts.lost(resume)
-            const one = earlier ?? await begin(asked, await Transcript({ folder: opts.folder, id: crypto.randomUUID() }), Heard(), null)
+            const one = earlier ?? await begin(asked, await Transcript({ folder: opts.folder, id: crypto.randomUUID(), failed: opts.failed }), Heard(), null)
             open.set(one.transcript.id, one)
             return { id: one.transcript.id, resumed: earlier !== null }
         },
@@ -203,6 +210,11 @@ export function Conversations(opts: ConversationsOpts): ConverseCalls & { close(
 
         async interrupt() {
             await Promise.all([...open.values()].filter(one => one.turning).map(one => one.conversation.interrupt()))
+        },
+
+        async background() {
+            const released = await Promise.all([...open.values()].filter(one => one.turning).map(one => one.conversation.background()))
+            return released.includes(true)
         },
 
         async close() {

@@ -9,6 +9,7 @@ import { Agent, type AgentT, type LinkedRuntime } from "./agent"
 import type { AgentRunner, HeldRuntime } from "./runner"
 import type { BootProgress, UnitTiming } from "./progress"
 import type { ResolveT } from "./resolve"
+import { workplace } from "./sessions"
 import type { EscalationsT } from "./escalations"
 import type { EscalationCall, SupervisorToAgent, EngineSelection, EngineEffort } from "@arcforge/types"
 import type { AxonSessionT } from "@arcforge/session"
@@ -102,6 +103,8 @@ export type AgentSupervisor = {
         blueprint: unknown
         tier: "none" | "auto" | "container" | "hardened"
         pid: number
+        /** Let what its model is waiting on go on in the background. False when there is nothing that can. */
+        background(): Promise<boolean>
         stop(): Promise<void>
     }>
 }
@@ -159,8 +162,10 @@ export type SpawnOpts = {
     env?: Readonly<Record<string, string>>
     /** The environment of whoever asked for it. This process's own when not said. */
     host?: Readonly<Record<string, string | undefined>>
-    /** The folder its work is done in — see AgentOpts.workspace. A child's is its parent's; otherwise where this platform was started. */
+    /** The folder its work is done in — see AgentOpts.workspace. A child's is its parent's; otherwise where this platform was started. A session taken up again keeps its own: see `workplace`. */
     workspace?: string
+    /** Work in this folder from now on, in a session that had another. Refused once it has been spoken to. */
+    relocate?: string
     /** A local control channel the caller is listening on, published on the running record — see AgentOpts.control. */
     control?: { port: number; token: string }
     parentSessionId?: string
@@ -317,11 +322,15 @@ export function Instances(opts: InstancesOpts) {
                 : null
 
         const project = await resolve(target)
-        const workspace = spawnOpts.workspace ?? local?.workspace ?? opts.cwd
+        const offered = spawnOpts.workspace ?? local?.workspace ?? opts.cwd
         // Read at spawn time, not at construction: the TUI starts serving after
         // Platform() exists, so an instance booted later must still get the port.
         const control = spawnOpts.control ?? opts.control?.() ?? null
-        if (opts.runner) return register(await open(opts.runner, project, workspace, control, spawnOpts), lineage, spawnOpts.focus)
+        // Whoever runs it settles where it works, and says.
+        if (opts.runner) return register(await open(opts.runner, project, offered, control, spawnOpts), lineage, spawnOpts.focus)
+        const workspace = spawnOpts.session
+            ? workplace.of({ root: project.root, session: spawnOpts.session, workspace: offered, relocate: spawnOpts.relocate }) ?? offered
+            : offered
         // No prepare() here: Agent() owns the whole pre-runtime sequence
         // now, so it happens inside the build span that reports it. Three
         // call sites used to run it by hand and a caller that forgot got
@@ -403,6 +412,7 @@ export function Instances(opts: InstancesOpts) {
                     },
                     tier: live.tier,
                     pid: live.pid,
+                    background: () => live.background(),
                     /**
                      * A REAL reload: rescan HERE, then send the blueprint
                      * across. The daemon does not scan projects — it has no
@@ -686,9 +696,9 @@ export function Instances(opts: InstancesOpts) {
             stampFocus(sessionId)
         },
 
-        /** Be done with every instance — the exit path. Failures don't stop the sweep. */
-        async shutdown(): Promise<void> {
-            await Promise.allSettled([...instances.keys()].map(id => leave(id)))
+        /** Be done with every instance — the exit path. `detach` leaves them running. Failures don't stop the sweep. */
+        async shutdown(how: "quit" | "detach" = "quit"): Promise<void> {
+            await Promise.allSettled([...instances.keys()].map(id => leave(id, how)))
         },
 
         onSpawn(listener: (instance: InstanceT) => void): () => void {

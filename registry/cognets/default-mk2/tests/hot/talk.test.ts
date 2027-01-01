@@ -34,6 +34,16 @@ describe("where a conversation stands", () => {
         expect(stands(early, [delivery("a", 7)], [])).toMatchObject({ settled: [], failed: [7], over: [] })
     })
 
+    test("a message is read when the model takes it in, whichever is known of first", () => {
+        const asked = stands(undefined, [delivery("a", 7)], [])
+        expect(asked.read).toEqual([])
+        const taken = stands(asked, [], [batch([took("a")])])
+        expect(taken.read).toEqual([7])
+        expect(stands(taken, [], []).read).toEqual([])
+        const early = stands(undefined, [], [batch([took("b")])])
+        expect(stands(early, [delivery("b", 9)], []).read).toEqual([9])
+    })
+
     test("a message the turn did not take in is still owed when it ends", () => {
         const both = stands(undefined, [delivery("a", 1), delivery("b", 2)], [batch([took("a"), ENDED])])
         expect(both).toMatchObject({ working: true, settled: [1], owed: [{ ref: "b", seqs: [2] }] })
@@ -48,6 +58,21 @@ describe("where a conversation stands", () => {
     test("nothing is left waiting on a conversation that is gone", () => {
         const asked = stands(undefined, [delivery("a", 1), delivery("b", 2)], [batch([took("a")])])
         expect(stands(asked, [], [batch([], { gone: true })])).toMatchObject({ id: "", working: false, settled: [], failed: [1, 2] })
+    })
+
+    test("a turn it began itself is work, and settles nothing that was said", () => {
+        const asked = stands(undefined, [delivery("a", 1)], [batch([took("a"), ENDED])])
+        const own = stands(asked, [], [batch([{ kind: "began", text: "a command finished" }])])
+        expect(own).toMatchObject({ working: true, settled: [] })
+        expect(stands(own, [], [batch([ENDED])])).toMatchObject({ working: false, settled: [], failed: [] })
+    })
+
+    test("with something in the background it is at rest, and expects to hear more until a turn ends with nothing left", () => {
+        const left = stands(undefined, [delivery("a", 1)], [batch([took("a"), { kind: "background", running: 1 }, ENDED])])
+        expect(left).toMatchObject({ working: false, expecting: true, background: 1 })
+        const finished = stands(left, [], [batch([{ kind: "background", running: 0 }])])
+        expect(finished).toMatchObject({ working: false, expecting: true, background: 0 })
+        expect(stands(finished, [], [batch([{ kind: "began" }, ENDED])])).toMatchObject({ working: false, expecting: false })
     })
 
     test("a conversation opened again is heard from its beginning", () => {
@@ -65,6 +90,14 @@ describe("the work of a turn", () => {
         expect(ended.steps.map(one => one.state)).toEqual(["done", "stopped"])
         expect(ended).toMatchObject({ stopped: ["2"], over: true })
         expect(worked(ended, [batch([step("3")])])).toMatchObject({ steps: [{ id: "3", state: "running" }], stopped: [], over: false })
+    })
+
+    test("a helper's step goes on past a turn that finished, and not past one that was stopped", () => {
+        const helping: Happened = { ...step("h"), within: "1" }
+        const finished = worked(undefined, [batch([helping, step("2"), ENDED])])
+        expect(finished).toMatchObject({ stopped: ["2"], steps: [{ id: "h", state: "running" }, { id: "2", state: "stopped" }] })
+        expect(worked(finished, [batch([result("h", true)])]).steps).toMatchObject([{ id: "h", state: "done" }])
+        expect(worked(undefined, [batch([helping, { kind: "ended", why: "interrupted" }])]).stopped).toEqual(["h"])
     })
 
     test("each file it changed is named once; one it only read is not", () => {

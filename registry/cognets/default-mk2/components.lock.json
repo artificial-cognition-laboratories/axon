@@ -143,6 +143,10 @@
       "why": {
         "number": 12,
         "signature": "string|true|false|"
+      },
+      "running": {
+        "number": 13,
+        "signature": "uint32|true|false|"
       }
     },
     "component/batch": {
@@ -226,6 +230,22 @@
       "failed": {
         "number": 12,
         "signature": "repeated uint32|false|false|"
+      },
+      "own": {
+        "number": 13,
+        "signature": "bool|false|false|"
+      },
+      "background": {
+        "number": 14,
+        "signature": "uint32|false|false|"
+      },
+      "expecting": {
+        "number": 15,
+        "signature": "bool|false|false|"
+      },
+      "read": {
+        "number": 16,
+        "signature": "repeated uint32|false|false|"
       }
     },
     "component/step": {
@@ -240,6 +260,10 @@
       "state": {
         "number": 3,
         "signature": "string|false|false|"
+      },
+      "helper": {
+        "number": 4,
+        "signature": "bool|false|false|"
       }
     },
     "component/work": {

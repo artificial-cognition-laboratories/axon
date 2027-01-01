@@ -44,6 +44,8 @@ export function Held(opts: HeldOpts): ConversationsT {
             return { provider: capability.provider, model: capability.id }
         }) ?? (() => {}),
         lost: id => oversight?.lost(id),
+        // With nobody keeping a record, raised as nothing else here is caught: the writes after it still go on.
+        failed: error => oversight ? oversight.failed(error) : queueMicrotask(() => { throw error }),
     })
 }
 

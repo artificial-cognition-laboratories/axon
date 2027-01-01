@@ -10,5 +10,5 @@ export {
     coalesceInstalls, coalesceReloads, foldScripts, foldTimeline, foldWork, groupTasks, settlePending, seqOf,
     type ActivityIndex, type ActivityRow, type CookedItem, type DenialRow, type InstallItem, type ReloadItem, type ScriptItem, type TaskItem, type TimelineItem, type ToolCallItem, type WorkGroupItem,
 } from "./fold"
-export { axonWork, type WorkCall, type WorkView } from "./work"
+export { axonWork, type WorkCall, type WorkSource, type WorkView } from "./work"
 export { describe, denialReason, type Description } from "./describe"

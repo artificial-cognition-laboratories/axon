@@ -5,6 +5,7 @@ import type {
     AxonEngineRawEvent,
     AxonEventMap,
     AxonIngest,
+    AxonSight,
     AxonStimulusEntry,
     ConverseCall,
     EscalationCall,
@@ -76,6 +77,7 @@ type SupervisorLinkOpts = {
 export const VERB = {
     stimulus: "stimulus",
     ingest: "ingest",
+    sense: "sense",
     update: "update",
     interrupt: "interrupt",
     shutdown: "shutdown",
@@ -118,6 +120,10 @@ export function SupervisorLink(opts: SupervisorLinkOpts): SupervisorToAgent & { 
          */
         ingest(input: AxonIngest) {
             return channels.control.call<void>(VERB.ingest, input)
+        },
+
+        sense(input: AxonSight) {
+            return channels.control.call<void>(VERB.sense, input)
         },
 
         update(blueprint: AxonBlueprint) {

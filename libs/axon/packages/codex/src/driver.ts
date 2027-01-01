@@ -175,6 +175,9 @@ function conversation(opts: ConversationOpts): ConverseConversation {
             }
         },
 
+        // Codex waits on what it runs: there is nothing to ask it that would let it go on.
+        background: async () => false,
+
         async close() {
             abandon()
             await opts.close()

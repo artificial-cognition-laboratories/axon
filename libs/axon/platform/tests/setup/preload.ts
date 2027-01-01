@@ -12,9 +12,10 @@
  * storage backend), so no test needs to configure this itself.
  */
 import { Repo } from "@arclabs/repo"
+import { existsSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe } from "bun:test"
+import { afterAll } from "bun:test"
 
 
 /**
@@ -64,16 +65,48 @@ process.env.AXON_NO_NETWORK_INFERENCE = "true"
  * Set before any other import evaluates, so nothing can read the real path
  * first and cache it.
  */
-process.env.AXON_STORE_ROOT ??= join(
-    tmpdir(),
-    `axon-test-store-${process.env.BUN_TEST_RUN_ID ?? process.ppid}`,
-)
+const ownsStore = process.env.AXON_STORE_ROOT === undefined
+process.env.AXON_STORE_ROOT ??= join(tmpdir(), `axon-test-store-${process.pid}`)
 
 /**
  * And its own machine daemon. A terminal's agents are run by the daemon, so a test that spawns one
  * through `usePlatform()` would otherwise do it in the developer's.
  */
+const ownsDaemon = process.env.AXON_DAEMON_DIR === undefined
 process.env.AXON_DAEMON_DIR ??= join(process.env.AXON_STORE_ROOT, "daemon")
+
+/**
+ * Whoever made them takes them away. A daemon is detached so that it outlives
+ * the terminal that started it, so one a test brought up — any CLI command
+ * that needs one does — outlived the suite, and thirty had gathered on one
+ * machine. Only by the process that named them: one that was handed them by
+ * its parent is not the last to use them. `afterAll` and not the process's
+ * own exit, which `bun test` never announces.
+ */
+afterAll(async () => {
+    if (ownsDaemon) await stopDaemon(process.env.AXON_DAEMON_DIR!)
+    if (ownsStore) rmSync(process.env.AXON_STORE_ROOT!, { recursive: true, force: true })
+})
+
+/** Stop the daemon that lives here, if one does, and wait until it has gone. */
+async function stopDaemon(dir: string): Promise<void> {
+    // Named here rather than asked of axond, which depends on this package.
+    const file = join(dir, "axond.pid")
+    if (!existsSync(file)) return
+    const pid = Number.parseInt(readFileSync(file, "utf-8"), 10)
+    const running = (signal: NodeJS.Signals | 0): boolean => {
+        try { return process.kill(pid, signal) } catch (cause) {
+            if ((cause as NodeJS.ErrnoException).code === "ESRCH") return false
+            throw cause
+        }
+    }
+    if (!running("SIGTERM")) return
+    const until = Date.now() + 10_000
+    while (running(0)) {
+        if (Date.now() > until) throw new Error(`the test daemon (pid ${pid}) did not stop when asked to`)
+        await Bun.sleep(20)
+    }
+}
 
 /**
  * The suite gets its OWN resolved-tree cache, not the developer's.

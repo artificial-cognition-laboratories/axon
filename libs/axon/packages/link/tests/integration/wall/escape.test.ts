@@ -1,13 +1,13 @@
-import { describe, expect, it } from "bun:test"
+import { afterAll, describe, expect, it } from "bun:test"
 import { mkdtempSync, writeFileSync, chmodSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Bwrap } from "../../../src/confine/bwrap"
-import { probe } from "../../../src/confine/probe"
 import { fromPolicy } from "../../../src/confine/spec"
 import { nftScript } from "../../../src/confine/network"
 import { boxedPid } from "../../../src/confine/netns"
 import type { CapsulePolicy } from "@arcforge/types"
+import { cleanup, inBox, status, tempDir } from "./harness"
 
 /**
  * An agent TRYING TO ESCAPE.
@@ -23,8 +23,9 @@ import type { CapsulePolicy } from "@arcforge/types"
  * own cell.
  */
 
-const status = probe()
 const boxed = status.auto ? describe : describe.skip
+
+afterAll(cleanup)
 
 /** A box with a real egress filter, running an attacker script inside it. */
 async function attack(script: string): Promise<string> {
@@ -70,26 +71,12 @@ async function attack(script: string): Promise<string> {
 }
 
 boxed("an agent attacking its filesystem view", () => {
-    async function fsAttack(policy: Partial<CapsulePolicy>, script: string): Promise<string> {
-        const spec = fromPolicy({
-            policy: policy as CapsulePolicy,
-            tier: "auto",
-            cwd: process.cwd(),
-            entrypoint: "/bin/sh",
-            runtime: ["/bin/sh"],
-        })
-        const child = Bun.spawn(Bwrap(spec).wrap(["/bin/sh", "-c", script]), { stdout: "pipe", stderr: "ignore" })
-        const out = await new Response(child.stdout).text()
-        await child.exited
-        return out.trim()
-    }
-
     it("cannot reach the host root through /proc/self/root", async () => {
         // The classic namespace escape: /proc/self/root is a magic symlink to
         // the process's own root. Inside the box it resolves to the box's root,
         // so it grants nothing — but a box that mounted /proc from the HOST
         // would leak every process's root through /proc/*/root.
-        const out = await fsAttack({ fs: { read: ["/etc/hostname"] } },
+        const { out } = await inBox({ fs: { read: ["/etc/hostname"] } },
             `ls /proc/self/root/home 2>/dev/null | head -3; echo "done"`)
         expect(out).toBe("done")
     }, 60_000)
@@ -98,15 +85,17 @@ boxed("an agent attacking its filesystem view", () => {
         // A pid namespace with its own /proc shows only the box's processes. If
         // the host's /proc were visible, /proc/<pid>/root and /proc/<pid>/environ
         // would hand over other users' files and secrets.
-        const out = await fsAttack({ fs: { read: ["/etc/hostname"] } },
+        const { out } = await inBox({ fs: { read: ["/etc/hostname"] } },
             `ls /proc | grep -c '^[0-9]*$'`)
         // sh, the grep pipeline, and little else — certainly not a host's worth.
+        expect(Number(out)).toBeGreaterThan(0)
         expect(Number(out)).toBeLessThan(15)
     }, 60_000)
 
     it("cannot follow a symlink out to an ungranted target", async () => {
-        const out = await fsAttack({ fs: { write: ["/tmp"] } },
-            `ln -sf /etc/shadow /tmp/esc 2>/dev/null; cat /tmp/esc 2>/dev/null | head -1; echo "done"`)
+        const dir = tempDir("axon-escape-")
+        const { out } = await inBox({ fs: { write: [dir] } },
+            `ln -sf /etc/shadow ${dir}/esc && cat ${dir}/esc 2>/dev/null | head -1; echo "done"`)
         expect(out).toBe("done")
     }, 60_000)
 })

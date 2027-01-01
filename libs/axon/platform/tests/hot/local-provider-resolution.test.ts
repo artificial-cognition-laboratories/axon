@@ -7,7 +7,7 @@ import { AxonCloud } from "@arcforge/cloud"
 import { KERNEL_ABI_VERSION } from "@arcforge/types"
 import { SupervisorSideServices } from "../../src/link"
 
-test("a model that is not there is said on the session, with what runs in its place", async () => {
+test("a model that is not there is refused by name, and nothing runs in its place", async () => {
     const root = await mkdtemp(join(tmpdir(), "axon-local-resolution-"))
     const blueprint = AxonBlueprint({
         paths: { root: root, data: ".agent/data" },
@@ -25,9 +25,12 @@ test("a model that is not there is said on the session, with what runs in its pl
         },
     })
     try {
-        for await (const event of services.infer({ role: "main", request: { messages: [{ role: "user", content: "hello" }] } }, new AbortController().signal)) void event
-        const said = services.session.log.find(event => event.type === "axon:error")
-        expect(said?.data).toMatchObject({ error: { code: "AX-ENGINE-004", context: { pin: "local:gone", using: "local:here" } } })
+        const ask = async () => { for await (const event of services.infer({ role: "main", request: { messages: [{ role: "user", content: "hello" }] } }, new AbortController().signal)) void event }
+        await expect(ask()).rejects.toMatchObject({ fault: { code: "MODEL_UNAVAILABLE", provider: "local", model: "gone" } })
+        const resolved = services.session.log.find(event => event.type === "axon:inference:complete")
+        expect(resolved?.data).toMatchObject({ absent: { provider: "local", model: "gone" } })
+        await services.engines.select("local:here")
+        await ask()
     } finally {
         await services.close()
         await rm(root, { recursive: true, force: true })

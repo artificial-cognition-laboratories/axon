@@ -98,15 +98,19 @@ export function Mind(opts: MindOpts) {
 
         /**
          * Take up what this session was last told to think with. One that can no
-         * longer be had leaves the agent on the model its config names, with the
-         * failure in the log for the person to read: they can still talk to it.
+         * longer be had is still what it is set to, and what is said is refused
+         * until another is chosen: the model its config names may be another
+         * provider's, and nobody chose that for this conversation.
          */
         async restore(): Promise<void> {
             const change = remembered(record.log)
             const model = change.model !== undefined && change.model !== now() ? { model: change.model } : {}
             const effort = change.effort !== undefined && change.effort !== engines.effort ? { effort: change.effort } : {}
             if (!("model" in model || "effort" in effort)) return
-            await apply({ ...model, ...effort }).catch((cause: unknown) => { if (!isAxonError(cause) || cause.code !== errorMap.MODEL_UNAVAILABLE.code) throw cause })
+            await apply({ ...model, ...effort }).catch(async (cause: unknown) => {
+                if (change.model === undefined || !isAxonError(cause) || cause.code !== errorMap.MODEL_UNAVAILABLE.code) throw cause
+                await engines.withhold(change.model)
+            })
         },
     }
 }

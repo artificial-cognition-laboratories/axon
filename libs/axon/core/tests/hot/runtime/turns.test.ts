@@ -8,7 +8,7 @@ function record(missed: ConverseEntry[] = []) {
     const lines: Array<{ type: string; data: Record<string, unknown>; span: string }> = []
     const raised: Array<{ code: string; message: string }> = []
     const session = {
-        commit: async (type: string, data: Record<string, unknown>, ctx: { spanId: string }) => { lines.push({ type: type, data: data, span: ctx.spanId }) },
+        commit: async (type: string, data: Record<string, unknown>, ctx?: { spanId: string }) => { lines.push({ type: type, data: data, span: ctx?.spanId ?? "" }) },
         reportError: (error: { code: string; message: string }) => { raised.push(error) },
     } as unknown as AxonSessionT
     const turns = Turns({ session: session, brief: { instructions: "be brief", past: { entries: () => missed, missed: missed } }, serving: () => ({ provider: "claude", model: "haiku" }) })
@@ -16,6 +16,29 @@ function record(missed: ConverseEntry[] = []) {
 }
 
 describe("a conversation's turns on the record", () => {
+    test("summing up what is old is on the record: begun, then done with how much it held either side", async () => {
+        const { turns, lines, raised } = record()
+        turns.watch({ kind: "said", ref: "a" })
+        turns.watch({ kind: "compacting" })
+        turns.watch({ kind: "compacted", before: 180_000, after: 24_000 })
+        turns.watch({ kind: "ended", why: "done" })
+        await Bun.sleep(1)
+        const compaction = lines.filter(line => line.type.startsWith("axon:compact"))
+        expect(compaction.map(line => line.type)).toEqual(["axon:compact:start", "axon:compact:complete"])
+        expect(compaction[1]!.data).toMatchObject({ before: 180_000, after: 24_000 })
+        expect(raised).toEqual([])
+    })
+
+    test("summing up cut off by the turn ending is recorded as failed, saying why", async () => {
+        const { turns, lines } = record()
+        turns.watch({ kind: "said", ref: "a" })
+        turns.watch({ kind: "compacting" })
+        turns.watch({ kind: "ended", why: "interrupted" })
+        await Bun.sleep(1)
+        const failed = lines.find(line => line.type === "axon:compact:failed")
+        expect((failed!.data.error as Error).message).toBe("the turn was stopped while it was being summed up")
+    })
+
     test("a turn is one engine call: begun when something is taken in, whole when it ends", async () => {
         const { turns, lines, raised } = record()
         turns.watch({ kind: "said", ref: "a" })

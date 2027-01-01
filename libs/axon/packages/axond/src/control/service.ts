@@ -7,6 +7,7 @@ import type { MachineT } from "../machine/index"
 import type { ModelsT } from "../models/index"
 import type { NetT } from "../net/index"
 import type { RemoteServerT } from "./remote/index"
+import type { SharesT } from "../shares/index"
 import type { ScheduleT } from "../schedule/index"
 import type { ControlsT } from "../controls/index"
 import type { DaemonPaths } from "../../types/index"
@@ -28,6 +29,7 @@ type ServiceOpts = {
     models: ModelsT
     dictation: DictationT
     conversations: ConversationsT
+    shares: SharesT
     agents: AgentsT
     labs: LabsT
 }
@@ -145,6 +147,7 @@ export function Service(opts: ServiceOpts) {
 
     /** Stop listening and release the pidfile. Idempotent. */
     async function shutdown(): Promise<void> {
+        opts.shares.dispose()
         opts.conversations.dispose()
         await opts.agents.dispose()
         // After agents, so leases are released by agents leaving rather

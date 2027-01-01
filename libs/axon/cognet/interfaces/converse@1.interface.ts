@@ -97,6 +97,9 @@ export interface Heard {
  *   run       it asks for code to be run, and waits — `step`, and the code as `text`
  *   usage     what the turn has cost so far — `usage`
  *   ended     the turn is over — `why`, and `text` when it failed
+ *   began     it started a turn by itself, nothing having been said — `text` is what about; its `ended` follows
+ *   background  how many commands and helpers it has going beside the conversation — `running`. While there are
+ *             any it may begin a turn at any moment, so keep asking `next`
  */
 export interface Happened {
     kind: string
@@ -116,6 +119,7 @@ export interface Happened {
     data?: string
     ok?: boolean
     usage?: Usage
+    running?: u32
     /** "done", "interrupted" or "failed". */
     why?: string
 }

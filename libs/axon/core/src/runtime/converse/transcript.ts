@@ -1,7 +1,7 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { err } from "@arcforge/err"
-import type { ConverseEntry, ConversePicture } from "@arcforge/types"
+import type { AxonError, ConverseEntry, ConversePicture } from "@arcforge/types"
 
 /** The conversation as one model's own store has it: its name there, and how many of our entries it has seen. */
 type Seat = { id: string; seen: number }
@@ -20,6 +20,8 @@ type TranscriptOpts = {
     /** Where conversations are kept. */
     folder: string
     id: string
+    /** A write that could not be made. Nobody awaits one, so this is how it is raised. */
+    failed(error: AxonError): void
 }
 
 /**
@@ -89,7 +91,7 @@ export async function Transcript(opts: TranscriptOpts) {
 
     /** One write, after the ones before it. Nobody awaits it: one that fails is raised. */
     function write(work: () => Promise<unknown>): void {
-        written = written.then(work).catch(cause => { err("SESSION_WRITE_FAILED", { cause: cause, context: { type: "conversation", id: opts.id } }) })
+        written = written.then(work).catch(cause => opts.failed(err("SESSION_WRITE_FAILED", { cause: cause, context: { type: "conversation", id: opts.id } })))
     }
 
     function line(one: Line): void {

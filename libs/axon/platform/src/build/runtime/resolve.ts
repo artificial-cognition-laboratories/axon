@@ -94,7 +94,35 @@ export function Resolve(opts: ResolveOpts) {
         return agents().pools().map(pool => `${pool.root} (${pool.kind})`)
     }
 
+    /**
+     * Every agent a name could mean, narrowed to the pool that answers for it.
+     *
+     * A watched checkout shadowing its own installed copy is the normal case,
+     * not a conflict: watching a directory IS the statement that the checkout
+     * is the one being worked on. So the watched tier wins outright, and
+     * ambiguity is only ever asked WITHIN a tier — two checkouts, or two installs.
+     */
+    function named(ref: string) {
+        const matches = agents().find(ref).filter(match => isAgentDir(match.root))
+        const watched = matches.filter(match => match.kind === "watched")
+        return watched.length > 0 ? watched : matches
+    }
+
     return {
+        /**
+         * What a reference means, when that is already certain: who to show while it is on its way
+         * up. Null when only `one` can say what is wrong with it.
+         */
+        known(ref: string): { root: string; name: string } | null {
+            if (!store.profiles.active()) return null
+            if (isPathRef(ref)) {
+                const root = resolvePath(opts.cwd, expandHome(ref))
+                return agents().locations().find(location => location.root === root) ?? null
+            }
+            const found = named(ref)
+            return found.length === 1 ? found[0]! : null
+        },
+
         /**
          * Resolve one reference against local pools.
          *
@@ -114,19 +142,11 @@ export function Resolve(opts: ResolveOpts) {
                 return { root, kind: "path", ref, pool: "path" }
             }
 
-            const matches = agents().find(ref).filter(match => isAgentDir(match.root))
+            const tier = named(ref)
 
-            if (matches.length === 0) {
+            if (tier.length === 0) {
                 throw err("AGENT_NOT_FOUND", { context: { ref, searched: searched() } })
             }
-
-            // A watched checkout shadowing its own installed copy is the
-            // normal case, not a conflict: watching a directory IS the
-            // statement that the checkout is the one being worked on. So
-            // the watched tier wins outright, and ambiguity is only ever
-            // asked WITHIN a tier — two checkouts, or two installs.
-            const watched = matches.filter(match => match.kind === "watched")
-            const tier = watched.length > 0 ? watched : matches
 
             // Within a tier there is no correct way to guess. Picking by
             // search order silently runs an agent nobody asked for.

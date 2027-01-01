@@ -80,6 +80,28 @@ describe.skipIf(!asked)("Claude, as installed", () => {
         await one.conversation.close()
     }, TURN_MS)
 
+    it("goes on without a command put in the background, which outlives being stopped, and speaks up when it is done", async () => {
+        const one = await talk()
+        const working = one.turn("Use Bash to run exactly `sleep 15; echo finished-ok` in the foreground (do not set run_in_background). Whatever happens to it, then say the word plum and stop.")
+        await until(() => one.told.find(happened => happened.kind === "step" && happened.tool === "Bash"))
+        expect(await one.conversation.background()).toBe(true)
+        await until(() => one.told.find(happened => happened.kind === "background" && happened.running === 1))
+        expect((await working).ended).toMatchObject({ why: "done" })
+        expect(await one.conversation.background()).toBe(false)
+
+        const counting = one.turn("Write the numbers 1 to 3000, one per line, nothing else.")
+        const from = one.told.length
+        await until(() => one.told.slice(from).find(happened => happened.kind === "text"))
+        await one.conversation.interrupt()
+        expect((await counting).ended).toMatchObject({ why: "interrupted" })
+
+        const began = await until(() => one.told.find(happened => happened.kind === "began"))
+        expect(began.text).toContain("completed")
+        await until(() => one.told.slice(one.told.indexOf(began)).find(happened => happened.kind === "ended"))
+        expect(one.told.filter(happened => happened.kind === "background").map(happened => happened.running)).toEqual([1, 0])
+        await one.conversation.close()
+    }, TURN_MS * 2)
+
     it("stops mid-reply, and goes on after", async () => {
         const one = await talk()
         const counting = one.turn("Write the numbers 1 to 3000, one per line, nothing else.")

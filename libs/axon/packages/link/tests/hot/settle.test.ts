@@ -59,6 +59,7 @@ describe("link — settle before a completion reply", () => {
         const agentSide: AgentServices = {
             stimulus: async () => ({ admitted: true }),
             ingest: async () => {},
+            sense: async () => {},
             request: async () => ({ ok: true }),
             run: async () => undefined,
             prompts: async () => undefined,

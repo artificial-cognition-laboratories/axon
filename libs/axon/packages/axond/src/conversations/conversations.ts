@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
-import { err } from "@arcforge/err"
+import { err, errorMap, isAxonError } from "@arcforge/err"
 import type { Message } from "@arcforge/platform/build/runtime"
 import type { DuringOptions } from "@arcforge/platform/build/project"
-import type { AxonBlueprint, AxonEventMap, AxonStimulusInput, EscalationCall, PromptRequest, ServeInput } from "@arcforge/types"
+import { takesStream, type AxonBlueprint, type AxonEventMap, type AxonSight, type AxonStimulusInput, type EscalationCall, type PromptRequest, type ServeInput } from "@arcforge/types"
 import type { DoorsT, LaunchInput, LauncherT, Place } from "../launcher/index"
 import type { Verdict } from "./asks"
 import { engines, type EngineAnswer, type EngineAsk } from "./engines"
@@ -11,14 +11,17 @@ import type { Frame } from "./frames"
 import { CHANNEL, Held, shown, type HeldT, type Started, type Up } from "./held"
 import type { Change, Thinking } from "./mind"
 import type { PlacesT } from "./places"
+import { keep } from "./pictures"
 
 type ConversationsOpts = {
-    launcher: Pick<LauncherT, "launch" | "escalations" | "prefer" | "undisturbed">
+    launcher: Pick<LauncherT, "launch" | "relocatable" | "escalations" | "prefer" | "undisturbed">
     /** The agents running on this machine, whoever runs them, and word of them coming and going. */
     machine: { running(session: string): boolean; watch(listener: () => void): () => void }
     /** Which world each session was sent into, and the way back to it. */
     places: Pick<PlacesT, "of" | "keep" | "forget">
     doors: Pick<DoorsT, "ready" | "again">
+    /** A session's agent has stopped, and not to start again somewhere else. */
+    stopped?: (session: string) => void
     /** How long an agent nobody speaks to, doing nothing, is kept up. */
     idleMs?: number
 }
@@ -31,13 +34,13 @@ export type Conversation = {
     agent?: { name: string; root: string }
 }
 
-/** A picture shown with a message, whole, as a data address. */
+/** A picture shown with a message, whole, as a data address. Whoever sends one this way has kept it with the session. */
 export type Picture = { uri: string; mime: string; bytes: number }
 
 type Session = {
     agent: string
     session: string
-    /** The folder the agent's work is done in, when this is what brings it up. Its own when not said. */
+    /** The folder the agent's work is done in, when this is what begins the session. The agent's own when not said. One that has a folder keeps it. */
     workspace?: string
 }
 
@@ -51,7 +54,7 @@ export type AttachInput = Session & Pick<LaunchInput, "env" | "host" | "control"
     after?: number
 }
 
-/** Which world an agent starts in. */
+/** Where an agent starts. */
 type Bound = {
     /** Null for none: its own address is what counts, unless it was `taken out` of one. */
     place: Place | null
@@ -59,6 +62,8 @@ type Bound = {
     returning?: boolean
     /** It was taken out of the world it was in, and goes to none, its own address included. */
     out?: boolean
+    /** The folder it's started in is a new one for this session. */
+    relocated?: boolean
     /** Done once the same session is let go of elsewhere, and can be started. */
     after?: Promise<void>
 }
@@ -77,6 +82,8 @@ const IDLE_MS = 30 * 60_000
 export function Conversations(opts: ConversationsOpts) {
     const idleMs = opts.idleMs ?? IDLE_MS
     const held = new Map<string, HeldT>()
+    /** Let go of, and not stopped yet. */
+    const going = new Map<string, Promise<void>>()
     let sweeping: ReturnType<typeof setInterval> | null = null
     let unwatch: (() => void) | null = null
     let disposed = false
@@ -93,11 +100,16 @@ export function Conversations(opts: ConversationsOpts) {
         if (known && (known.up === null || opts.machine.running(input.session))) return known
         // Its process went without us: stopped from outside, or crashed.
         if (known) await release(input.session)
+        // Reopened as it stops: it starts again once it has. One that would not stop is still running, below.
+        const stopping = going.get(input.session)
+        if (stopping) await stopping.catch(() => {})
+        // Someone else may have started it meanwhile.
+        const started = held.get(input.session)
+        if (started) return started
         if (opts.machine.running(input.session)) {
             throw err("SESSION_ALREADY_RUNNING", { detail: "another process is running this session", context: { session: input.session } })
         }
-        // Someone else may have started it while that was let go of.
-        return held.get(input.session) ?? boot(input, { place: opts.places.of(input.session), returning: true })
+        return boot(input, { place: opts.places.of(input.session), returning: true })
     }
 
     async function up(input: Session): Promise<Up> {
@@ -107,7 +119,7 @@ export function Conversations(opts: ConversationsOpts) {
         return now
     }
 
-    function boot(input: Started, { place, returning, out, after }: Bound): HeldT {
+    function boot(input: Started, { place, returning, out, relocated, after }: Bound): HeldT {
         if (disposed) throw err("DAEMON_NOT_RUNNING", { detail: "the daemon is stopping" })
         const conversation = Held({
             session: input.session,
@@ -118,7 +130,7 @@ export function Conversations(opts: ConversationsOpts) {
                 const world = place && returning ? await opts.doors.again(place) : place
                 return opts.launcher.launch(input.agent, {
                     session: input.session,
-                    ...(input.workspace !== undefined ? { workspace: input.workspace } : {}),
+                    ...(input.workspace === undefined ? {} : relocated ? { relocate: input.workspace } : { workspace: input.workspace }),
                     ...(input.env ? { env: input.env } : {}),
                     ...(input.host ? { host: input.host } : {}),
                     ...(input.control ? { control: input.control } : {}),
@@ -167,23 +179,29 @@ export function Conversations(opts: ConversationsOpts) {
         const conversation = held.get(session)
         if (!conversation) return
         held.delete(session)
-        const settled = await conversation.ready.catch(() => null)
-        conversation.end("stopped")
-        await settled?.agent.stop()
+        opts.stopped?.(session)
+        const stopped = (async () => {
+            const settled = await conversation.ready.catch(() => null)
+            conversation.end("stopped")
+            await settled?.agent.stop()
+        })()
+        going.set(session, stopped)
+        try {
+            await stopped
+        } finally {
+            if (going.get(session) === stopped) going.delete(session)
+        }
     }
 
-    /** Start one again in another world, or in none: the same session, started as it was. Whoever has it open comes back to it. */
-    async function restart(session: Session, place: Place | null): Promise<void> {
+    /** Start one again somewhere else: the same session, started as it was but for what `changed` makes of that. Whoever has it open comes back to it. */
+    async function restart(session: Session, bound: Omit<Bound, "after">, changed: (started: Started) => Started): Promise<void> {
         const known = held.get(session.session)
         if (!known && opts.machine.running(session.session)) {
             throw err("SESSION_ALREADY_RUNNING", { detail: "another process is running this session", context: { session: session.session } })
         }
-        const { env, ...started }: Started = known?.started ?? session
-        // Where it was sent when it was started no longer counts.
-        const { AXON_CONNECT: _, ...kept } = env ?? {}
         const stopped = known?.ready.then(({ agent }) => agent.stop(), () => { /* it never came up */ })
         known?.end("restarting")
-        await boot({ ...started, env: kept }, { place: place, out: place === null, ...(stopped ? { after: stopped } : {}) }).ready
+        await boot(changed(known?.started ?? session), { ...bound, ...(stopped ? { after: stopped } : {}) }).ready
     }
 
     return {
@@ -221,12 +239,30 @@ export function Conversations(opts: ConversationsOpts) {
             const settle = (now: Place | null): void => now ? opts.places.keep(input.session, now) : opts.places.forget(input.session)
             settle(place)
             try {
-                await restart(session, place)
+                await restart(session, { place: place, out: place === null }, unsent)
             } catch (cause) {
                 settle(before)
                 throw cause
             }
             return place?.world ?? null
+        },
+
+        /**
+         * Have an agent work in another folder, in the same session: as with a world, it starts
+         * again there. Only before anyone has spoken to it, and what stands in the way of it is
+         * found out first, which leaves it as it was.
+         */
+        async relocate(input: { agent: string; session: string; to: string }): Promise<void> {
+            const { to, ...session } = input
+            const known = held.get(input.session)
+            // One on its way up may have been told something that is not in its log yet.
+            const now = await known?.ready.catch(() => null)
+            if (now?.agent.workspace === to) return
+            // A turn under way was begun by words. A mind on its own clock is often at something nobody said, and what it's told is in its log at once.
+            const turns = now?.agent.blueprint.cognet.mode.kind === "invocation"
+            if (now && ((turns && now.talk.state().busy) || now.talk.state().queued.length > 0)) throw err("SESSION_SETTLED", { detail: "this session has just been spoken to, and stays in the folder it was in", context: { sessionId: input.session } })
+            await opts.launcher.relocatable(input.agent, { session: input.session, to: to })
+            await restart(session, { place: opts.places.of(input.session), returning: true, relocated: true }, started => ({ ...started, workspace: to }))
         },
 
         /** The world a session's agent is in, or goes back to when it's spoken to. Null for none. */
@@ -267,7 +303,28 @@ export function Conversations(opts: ConversationsOpts) {
 
         /** Say something to an agent the speaker has open: any number of things at once, with whatever goes along. */
         async tell(input: { session: string; message: Message }): Promise<void> {
-            await (await of(input.session)).talk.say(input.message)
+            const { agent, talk } = await of(input.session)
+            await keep({ dataRoot: agent.blueprint.paths.data, session: input.session, message: input.message })
+            await talk.say(input.message)
+        },
+
+        /** Whether an agent's mind takes a stream. True for one that isn't up: it's not known not to. */
+        takes({ session, channel }: { session: string; channel: string }): boolean {
+            return takesStream(held.get(session)?.up?.agent.blueprint.cognet.streams, channel)
+        },
+
+        /** Let an agent that is up see one picture from a sense it was lent. False when it's not there to: starting, or starting again. */
+        async sense({ session, ...sight }: AxonSight & { session: string }): Promise<boolean> {
+            const agent = held.get(session)?.up?.agent
+            if (!agent) return false
+            try {
+                await agent.link.sense(sight)
+                return true
+            } catch (cause) {
+                // Stopped while it was looking. Whether that is for good is told by `stopped`.
+                if (isAxonError(cause) && cause.code === errorMap.LINK_PEER_CLOSED.code) return false
+                throw cause
+            }
         },
 
         /** Run one of its scripts, after whatever is under way. Resolves with the script. */
@@ -328,6 +385,11 @@ export function Conversations(opts: ConversationsOpts) {
             return (await of(session)).talk.interrupt()
         },
 
+        /** Let what it is waiting on go on in the background. False when there is nothing that can. */
+        async background(session: string): Promise<boolean> {
+            return (await of(session)).talk.background()
+        },
+
         /** Answer an approval. False when it is no longer being asked: the first answer is the answer. */
         async answer(input: { session: string; id: string } & Verdict): Promise<boolean> {
             await of(input.session)
@@ -386,6 +448,12 @@ function startedWith({ agent, session, attachment, workspace, env, host, control
         ...(attachment !== undefined ? { attachment: attachment } : {}), ...(workspace !== undefined ? { workspace: workspace } : {}),
         ...(env ? { env: env } : {}), ...(host ? { host: host } : {}), ...(control ? { control: control } : {}),
     }
+}
+
+/** Started as it was, but for the world it was sent into then: that no longer counts. */
+function unsent({ env, ...started }: Started): Started {
+    const { AXON_CONNECT: _, ...kept } = env ?? {}
+    return { ...started, env: kept }
 }
 
 /** A picture as the agent sees it, called what the message calls it. */

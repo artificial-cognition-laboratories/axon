@@ -3,6 +3,7 @@ import { appendFile, cp, mkdir, open, readdir, readFile, rename, rm, stat, unlin
 import type { FileHandle } from "node:fs/promises"
 import path from "node:path"
 import type { Attached } from "./attachments"
+import { header, type SessionHeader } from "./header"
 
 /**
  * On-disk session format version.
@@ -13,34 +14,6 @@ import type { Attached } from "./attachments"
  * changed before anyone had data worth keeping.
  */
 export const SESSION_FORMAT_VERSION = 2
-
-/** Line 1 of every session log — what is true of the whole file. */
-export type SessionHeader = {
-    type: "session:header"
-    version: number
-    /** Null until the build's scan reports it — see sessions.identify(). */
-    agentId: string | null
-    sessionId: string
-    startedAt: string
-    /**
-     * A name the user gave this conversation. Absent until they do.
-     *
-     * On the header rather than in a sidecar index because it is a fact about
-     * THIS file: copy the log somewhere else and the name travels with it,
-     * which is exactly what a fork needs. An index would have to be rebuilt
-     * from the logs anyway, and could disagree with them.
-     */
-    title?: string
-    /**
-     * Where this session was forked from, when it was.
-     *
-     * Written by `sessions.fork()` and never by the runtime. Lineage is
-     * recorded at the moment it is free to record — reconstructing it later
-     * from timestamps and content would be guesswork, and a fork with no
-     * parent is indistinguishable from an ordinary session.
-     */
-    forkedFrom?: { sessionId: string; at: string }
-}
 
 function sessionPath(root: string, sessionId: string): string {
     return path.join(root, "sessions", `${sessionId}.jsonl`)
@@ -117,6 +90,16 @@ function handleFor(filePath: string): Promise<FileHandle> {
 async function appendLine(filePath: string, event: unknown): Promise<void> {
     const handle = await handleFor(filePath)
     await handle.write(JSON.stringify(event) + "\n")
+}
+
+/** Give a log from before line 1 had room to change that room. Nothing may have it open: what this process does is closed first. */
+async function makeRoom(file: string): Promise<void> {
+    const found = await header.read(file)
+    if (!found || header.roomy(found.bytes)) return
+    const line = header.line(found.head)
+    if (line === null) return
+    await closeHandles(file)
+    await header.replace(file, line, found.bytes)
 }
 
 /**
@@ -233,54 +216,37 @@ export const home = {
              * placeholder name that could be mistaken for a real one.
              *
              * Must be called BEFORE the first append, since the header can
-             * only be line 1 and a session log is append-only — there is no
-             * rewriting a 300MB file to insert one.
+             * only be line 1. A log from before line 1 had room to change is
+             * given it here, while nothing has the file open to write.
              */
             async open(root: string, sessionId: string, agentId: string | null): Promise<void> {
                 const file = sessionPath(root, sessionId)
-                if (existsSync(file)) return
-                await appendLine(file, {
+                if (existsSync(file)) return await makeRoom(file)
+                const line = header.line({
                     type: "session:header",
                     version: SESSION_FORMAT_VERSION,
-                    agentId,
-                    sessionId,
+                    agentId: agentId,
+                    sessionId: sessionId,
                     startedAt: new Date().toISOString(),
                 })
+                if (line === null) throw new Error(`Session ${sessionId}: its agent's name does not fit in the log's first line`)
+                await (await handleFor(file)).write(line)
             },
 
             /**
              * Fill in the header's agent, once the build's scan knows it.
              *
-             * Rewrites ONLY the first line, and only while it is still the
-             * whole file or a small prefix — this runs during the build,
-             * within the first few hundred bytes, long before the log grows.
-             * A no-op if there is no header or the agent is already set.
+             * Written over the line where it stands, so whoever holds the file
+             * keeps it. A no-op if there is no header or the agent is already set.
              */
             async identify(root: string, sessionId: string, agentId: string): Promise<void> {
                 const file = sessionPath(root, sessionId)
                 if (!existsSync(file)) return
-                const current = await readFile(file, "utf-8")
-                const newline = current.indexOf("\n")
-                if (newline < 0) return
-                let head: SessionHeader
-                try {
-                    head = JSON.parse(current.slice(0, newline)) as SessionHeader
-                } catch {
-                    return
-                }
-                if (head.type !== "session:header" || head.agentId) return
-                const rewritten = JSON.stringify({ ...head, agentId }) + current.slice(newline)
-                // Rewritten through a temp + rename so a reader tailing the
-                // file never observes it half-written, and so a crash here
-                // cannot leave a truncated log.
-                const tmp = `${file}.${Math.random().toString(36).slice(2, 10)}.tmp`
-                await writeFile(tmp, rewritten)
-                // The cached append handle points at the OLD inode, which
-                // rename() is about to orphan — every subsequent append
-                // would land in a file nothing can see. Dropped first, so
-                // the next append reopens onto the new one.
-                await closeHandles(file)
-                await rename(tmp, file)
+                const found = await header.read(file)
+                if (!found || found.head.agentId || !header.roomy(found.bytes)) return
+                const line = header.line({ ...found.head, agentId: agentId })
+                if (line === null) throw new Error(`Session ${sessionId}: its agent's name does not fit in the log's first line`)
+                await header.write(file, line)
             },
 
             /** append one event to the session's log — the only write path */
@@ -303,19 +269,7 @@ export const home = {
             async header(root: string, sessionId: string): Promise<SessionHeader | null> {
                 const file = sessionPath(root, sessionId)
                 if (!existsSync(file)) return null
-                const handle = await open(file, "r")
-                try {
-                    const buffer = Buffer.alloc(1024)
-                    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
-                    const newline = buffer.indexOf(0x0a)
-                    if (newline < 0 || newline > bytesRead) return null
-                    const parsed = JSON.parse(buffer.subarray(0, newline).toString("utf-8"))
-                    return parsed?.type === "session:header" ? parsed as SessionHeader : null
-                } catch {
-                    return null
-                } finally {
-                    await handle.close()
-                }
+                return (await header.read(file))?.head ?? null
             },
         },
 
@@ -356,6 +310,16 @@ export const home = {
                     .filter(name => name.endsWith(".jsonl"))
                     .sort()
                     .map(name => path.join(dir, name))
+            },
+
+            /** What is on disk already, oldest first, as a resumed ring picks it up. */
+            existing(root: string, sessionId: string): Array<{ file: string; index: number; bytes: number }> {
+                const dir = sensoryDir(root, sessionId)
+                if (!existsSync(dir)) return []
+                return readdirSync(dir)
+                    .filter(name => /^\d+\.jsonl$/.test(name))
+                    .sort()
+                    .map(name => ({ file: path.join(dir, name), index: Number(name.slice(0, -".jsonl".length)), bytes: statSync(path.join(dir, name)).size }))
             },
 
             /** append one entry to a specific segment — the ring picks the index */
@@ -564,12 +528,16 @@ export const home = {
     },
 
     /**
-     * Release every append handle under one data root.
+     * Release one session's append handles.
      *
-     * Called at the end of shutdown, after writers have drained. The data
-     * is durable before this runs — closing only frees the descriptor.
+     * Called at the end of shutdown, after its writers have drained. The data
+     * is durable before this runs — closing only frees the descriptor. One
+     * session's and not the root's: an agent's other sessions write under the
+     * same root, and may be in the middle of it.
      */
-    async close(root: string): Promise<void> {
-        await closeHandles(root)
+    async close(root: string, sessionId: string): Promise<void> {
+        await closeHandles(sessionPath(root, sessionId))
+        await closeHandles(sensoryDir(root, sessionId) + path.sep)
+        await closeHandles(telemetryDir(root, sessionId) + path.sep)
     },
 }

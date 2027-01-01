@@ -20,6 +20,7 @@ import type { Dashboard, Result } from "./dashboards/index"
 import type { AgentSchedule, CreateSchedule, ScheduleState, UpdateSchedule, ScheduleResult } from "./schedule/schedule"
 import type { DictationInput, DictationState, Dictated } from "./dictation/dictation"
 import type { Loudness } from "./dictation/capture"
+import type { Sharing } from "./shares/index"
 import type { Embarked } from "./launcher/embark"
 
 export type AxonDaemonOpts = {
@@ -166,12 +167,16 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             open: (input: { agent: string; session: string; workspace?: string }) => call(["conversations", "open"], input) as Promise<void>,
             /** Send it into a world (`world://…`, `terra://localhost:<port>`), or out of the one it's in, starting it again in the same session. */
             move: (input: { agent: string; session: string; workspace?: string; to: string | null }) => call(["conversations", "move"], input) as Promise<string | null>,
+            /** Have it work in another folder, starting it again in the same session. Refused once it has been spoken to. */
+            relocate: (input: { agent: string; session: string; to: string }) => call(["conversations", "relocate"], input) as Promise<void>,
             /** The world it's in, or goes back to when it's spoken to. */
             world: (session: string) => call(["conversations", "world"], session) as Promise<string | null>,
             /** Say something: joins the turn under way or starts one, starting the agent first if it has stopped. */
             say: (input: { agent: string; session: string; workspace?: string; text: string; pictures?: Picture[] }) => call(["conversations", "say"], input) as Promise<void>,
             /** Stop what it is doing. It stays up. */
             interrupt: (session: string) => call(["conversations", "interrupt"], session) as Promise<boolean>,
+            /** Let what it is waiting on go on in the background. False when there is nothing that can. */
+            background: (session: string) => call(["conversations", "background"], session) as Promise<boolean>,
             /** Answer an approval, by the id its session log names it with. False when it is no longer asked. */
             answer: (input: { session: string; id: string; allow: boolean; always: boolean }) => call(["conversations", "answer"], input) as Promise<boolean>,
             /**
@@ -226,6 +231,16 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             /** Run it again on the same thread. Refused for an agent actor. */
             retry: (input: { ref: string; by: Actor }) => call(["jobs", "retry"], input) as Promise<Job>,
         },
+        /** The screens and windows lent to agents. */
+        shares: {
+            /** Lend one: the desktop asks which. Resolves with its channel, while the person is still choosing; `watch` says how it goes. */
+            start: (input: { agent: string; session: string; workspace?: string }) => call(["shares", "start"], input) as Promise<string>,
+            /** Take one back, or all of a session's. */
+            stop: (input: { session: string; channel?: string }) => call(["shares", "stop"], input) as Promise<void>,
+            /** What a session is being shown, now and whenever that changes. */
+            watch: (session: string, signal?: AbortSignal) => streamed(() => follow<Sharing>(["shares", "watch"], session, signal)),
+        },
+
         /** Who is signed in on this machine. */
         identity: {
             read: () => call(["identity", "read"]) as Promise<{ signedIn: boolean; email: string | null }>,

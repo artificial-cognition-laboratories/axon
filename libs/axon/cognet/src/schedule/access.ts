@@ -69,11 +69,12 @@ export const access = {
      * when it reads them, and what it streams. Asking for stimuli or a
      * stream it did not declare throws.
      */
-    run(system: string, given: { now: number; signal: AbortSignal; stimuli: readonly AxonStimulusEntry[] | null; streams: Streamed; services: RunServices }): Run {
+    run(system: string, given: { now: number; signal: AbortSignal; stimuli: readonly AxonStimulusEntry[] | null; streams: Streamed; services: RunServices; waiting(): void }): Run {
         return {
             now: given.now,
             signal: given.signal,
             services: given.services,
+            waiting: given.waiting,
             get stimuli(): readonly AxonStimulusEntry[] {
                 if (given.stimuli === null) throw err("COGNET_UNDECLARED_ACCESS", { detail: `${system} read stimuli without declaring \`reads: [stimuli]\`` })
                 return given.stimuli

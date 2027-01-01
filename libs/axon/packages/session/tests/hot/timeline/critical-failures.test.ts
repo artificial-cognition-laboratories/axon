@@ -93,6 +93,18 @@ describe("critical failures reach the user", () => {
     })
 })
 
+describe("a message that got no answer says why", () => {
+    // Every provider failure ends the turn. Hidden, the agent just goes quiet:
+    // a spent Claude allowance looked like a chat that had stopped working.
+    const provider = (Object.keys(errorMap) as (keyof typeof errorMap)[]).filter(name => errorMap[name].code.startsWith("AX-PROVIDER-"))
+
+    for (const name of provider) {
+        it(`shows ${name}`, () => {
+            expect(isVisible(realError(name), normal)).toBe(true)
+        })
+    }
+})
+
 describe("absorbed failures do not", () => {
     /**
      * Every one of these left the system running. The model sees the result

@@ -1,5 +1,5 @@
 import { err } from "@arcforge/err"
-import { addressedTo, type AxonEntry, type AxonEventMap, type AxonStimulusInput } from "@arcforge/types"
+import { addressedTo, type AxonEntry, type AxonEventMap, type AxonStimulusEntry, type AxonStimulusInput } from "@arcforge/types"
 import type { AxonSessionT } from "@arcforge/session"
 import type { KernelBus } from "../contracts"
 import { Channel } from "./channel"
@@ -28,7 +28,7 @@ type AskInput = {
  * Nothing is reserved, and nothing is locked: the mind keeps ticking, other
  * clients keep talking, and a caller that walks away leaves nothing held.
  */
-export function Ask(opts: { session: AxonSessionT; bus: KernelBus; interrupt: (reason: "user") => void }) {
+export function Ask(opts: { session: AxonSessionT; bus: KernelBus; /** Whether the mind takes it: one it doesn't is never settled, and not waited on. */ takes: (entry: AxonStimulusEntry) => boolean; interrupt: (reason: "user") => void }) {
     /** Callers waiting on a stimulus, by the seq the mind received it at. */
     const waiting = new Map<number, (failed: boolean) => void>()
 
@@ -64,7 +64,10 @@ export function Ask(opts: { session: AxonSessionT; bus: KernelBus; interrupt: (r
                     }
                     const contents = input.content === undefined ? [] : Array.isArray(input.content) ? input.content : [input.content]
                     for (const content of contents) admitted((await opts.session.stimuli.ingest("cognet:stimulus:text", { channel: channel, content: content })).time.seq)
-                    for (const stimulus of input.stimuli ?? []) admitted((await opts.session.stimuli.ingest(stimulus.type, stimulus.data as never)).time.seq)
+                    for (const stimulus of input.stimuli ?? []) {
+                        const entry = await opts.session.stimuli.ingest(stimulus.type, stimulus.data as never) as AxonStimulusEntry
+                        if (opts.takes(entry)) admitted(entry.time.seq)
+                    }
                     void Promise.all(settling).then(failed => failed.includes(true) ? out.fail(wrong ?? err("MODEL_TURN_FAILED", { detail: "the mind gave up on the message without saying why" })) : out.close())
                     yield* out
                 } finally {

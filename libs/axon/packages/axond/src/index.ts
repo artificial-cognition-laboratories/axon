@@ -54,6 +54,7 @@ export { parseSpecifier, Artifacts, INSTALLABLE_RUNTIMES, MODEL_PROTOCOL } from 
  * lab — Fleet's sidebar, its console panes — iterates it, so adding a lab is
  * one entry in the daemon rather than an edit in each consumer.
  */
+export type { Shared, Sharing } from "./shares/index"
 export { LAB_IDS } from "./labs/contract/index"
 export type { BodyClient, BodyInfo, BodyState, BridgeState, Embodiment, LabAction, LabActionResult, LabIntervention, LabId, LabKind, LabState, LabT, Lease, LeaseInput, MinecraftAction, MinecraftPlace, MinecraftPlayer, Notice, Observer, OpenWorld, RunningWorld, StudioOpened, StudioPlace, ScenarioEvent, ScenarioProgress, ScenarioRun, TerrariaAction, WorldInfo } from "./labs/index"
 export type { ParsedSpecifier } from "./models/index"

@@ -33,8 +33,7 @@ express.
 
 ## model
 
-Which model drives the agent's cortex. A **string**, and a preference rather than a
-constraint.
+Which model drives the agent's cortex. A **string**, and that model or none.
 
 ```ts
 export default defineAgent({
@@ -43,9 +42,10 @@ export default defineAgent({
 })
 ```
 
-Resolution tries the pin first and falls back to ordinary ranking when the user's
-providers cannot supply it — so a published agent stays runnable by someone who has no
-Codex connection, rather than carrying its author's account setup as a hard dependency.
+Where the user's providers cannot supply it, the agent still starts, and each message is
+refused with the reason until another model is chosen. It never goes to a model or a
+provider nobody asked for. Leave this out of an agent you publish for others, unless they
+are sure to have the model.
 
 Applies to the cognet's **primary role only**. Which model fills a percept or compression
 role is resolution's business; choosing those by hand is the wiring Axon exists to

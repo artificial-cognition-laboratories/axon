@@ -1,4 +1,4 @@
-import type { ConfinementSpec } from "./spec"
+import { SYSTEM_RO, type ConfinementSpec } from "./spec"
 
 /**
  * Bwrap — turn a confinement spec into the bubblewrap argv that scopes the box:
@@ -32,11 +32,6 @@ import type { ConfinementSpec } from "./spec"
  *                  (`--unshare-user`) and, to map to a *different* real user,
  *                  host privilege. Only the hardened path emits these.
  */
-
-// Read-only system mounts every box needs so ordinary tools (bun, git, curl,
-// shared libs, DNS) resolve. These are the OS, not the user's data — the user's
-// home, other users, and secrets are simply never bound.
-const SYSTEM_RO = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/ssl", "/etc/resolv.conf"]
 
 export function Bwrap(spec: ConfinementSpec) {
     function args(): string[] {

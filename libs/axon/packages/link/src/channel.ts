@@ -151,6 +151,8 @@ export function Channel(opts: ChannelOpts) {
      */
     let closedBy: (() => Error) | null = null
     let closedError: Error | null = null
+    /** Closed by a failure of the wire itself, not by either end finishing with it. */
+    let broken = false
 
     /** The close reason, constructed once, on first use. */
     function closedReason(): Error {
@@ -173,8 +175,15 @@ export function Channel(opts: ChannelOpts) {
         opts.socket.write(encodeMessage(message))
     }
 
-    /** Reply/end writes must never throw into unrelated code — report and move on. */
+    /**
+     * Reply/end writes must never throw into unrelated code — report and move on.
+     *
+     * An answer that comes ready after an ordinary close has nobody to go to: `fail()` aborted the
+     * work that made it, and the other end settles its own calls. Reporting it put a fatal
+     * LINK_CLOSED in the session of every agent stopped mid-turn. A link that BROKE still reports.
+     */
     function trySend(message: Wire): void {
+        if (closedBy && !broken) return
         try { send(message) } catch (cause) { opts.onError(cause as Error) }
     }
 
@@ -367,6 +376,7 @@ export function Channel(opts: ChannelOpts) {
             // reported at its own construction site — wrapping it in a thunk
             // changes nothing. A thunk is what lets a caller with no failure to
             // describe avoid creating one.
+            broken = typeof reason !== "function"
             closedBy = typeof reason === "function" ? reason : () => reason
 
             // Materialised ONCE, and only if there is somebody to hand it to.

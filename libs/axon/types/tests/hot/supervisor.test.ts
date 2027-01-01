@@ -14,6 +14,7 @@ function agentSide(over: Partial<SupervisorToAgent> = {}): SupervisorToAgent {
     return {
         stimulus: async () => ({ admitted: true }),
         ingest: async () => {},
+        sense: async () => {},
         update: async () => {},
         interrupt: () => {},
         shutdown: async () => {},

@@ -101,9 +101,20 @@ export function Mediator(opts: MediatorOpts): MediatorT {
      * Deny-by-omission is preserved: `evaluateRule` returns undefined for a
      * rule that was never declared, and a mediator must never grant capability
      * by omission.
+     *
+     * The reason is the code a refusal is recorded and told with, in the same
+     * words `decideShell` uses: `denied` when a rule names it and says no,
+     * `not-allowed` when nothing permits it. Their fixes are opposite — remove
+     * a rule, or add one — which is why the model is told which.
      */
-    function evaluate(rule: EffectiveRule | undefined, subject: string): "allow" | "deny" | "escalate" {
-        return evaluateRule(rule, subject, "agent")?.verdict ?? "deny"
+    function evaluate(rule: EffectiveRule | undefined, subject: string): { verdict: "allow" | "deny" | "escalate"; reason: string } {
+        const resolved = evaluateRule(rule, subject, "agent")
+        if (resolved === undefined) return { verdict: "deny", reason: "not-allowed" }
+        if (resolved.verdict !== "deny") return { verdict: resolved.verdict, reason: resolved.verdict }
+        // No source: no layer declared a rule, so nothing permits it.
+        const source = resolved.source
+        const named = source !== undefined && (source.pattern !== undefined || source.rule === false)
+        return { verdict: "deny", reason: named ? "denied" : "not-allowed" }
     }
 
     /**
@@ -152,15 +163,15 @@ export function Mediator(opts: MediatorOpts): MediatorT {
     async function check(fn: string, subject: string, args: unknown[], owner?: string): Promise<boolean> {
         const module = owner ?? fn.split(".")[0]!
         const rule = resolveRule(fn, owner)
-        const verdict = evaluate(rule, subject)
+        const { verdict, reason } = evaluate(rule, subject)
 
         if (verdict === "allow") return true
         if (verdict === "deny") {
-            wire.emit("process:policy:denied", { id: randomUUID(), commandId: commandId(), module, fn, args, rule: String(rule) })
+            wire.emit("process:policy:denied", { id: randomUUID(), commandId: commandId(), module, fn, args, rule: reason })
             return false
         }
 
-        return await escalate(fn, args, module, String(rule))
+        return await escalate(fn, args, module, reason)
     }
 
     /**

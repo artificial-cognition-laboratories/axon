@@ -472,6 +472,7 @@ export async function bundleCognet(opts: {
         abi: definition.abi,
         mode: definition.mode,
         ...(definition.wakeOn ? { wakeOn: definition.wakeOn } : {}),
+        ...(definition.streams ? { streams: definition.streams } : {}),
         ...(definition.stimuli ? { stimuli: definition.stimuli } : {}),
         ...(uses ? { uses: uses } : {}),
         path: outFile,

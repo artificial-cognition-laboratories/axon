@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -94,6 +95,14 @@ describe("runtime.sessions", () => {
 
             expect(record).toBeDefined()
             expect(record!.running).toBe(false)
+
+            // Stopped means its log is finished and on disk, once, however often it is asked.
+            const lines = () => readFileSync(record!.filePath, "utf8").trim().split("\n").map(line => JSON.parse(line) as { type: string })
+            const written = lines()
+            expect(written.at(-1)!.type).toBe("axon:session:closed")
+            await platform.agents.shutdown()
+            await Bun.sleep(300)
+            expect(lines()).toEqual(written)
         } finally {
             await platform.agents.shutdown()
             await rm(storeDir, { recursive: true, force: true })

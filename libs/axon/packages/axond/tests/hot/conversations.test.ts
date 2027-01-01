@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Attachments } from "@arcforge/session"
 import type { EscalationHandler } from "@arcforge/platform/build/runtime"
 import type { AxonSessionEvent, EngineCapability, EngineEffort, EngineSelection } from "@arcforge/types"
 import { Conversations, type Picture } from "../../src/conversations/index"
@@ -6,7 +10,7 @@ import type { Place } from "../../src/launcher/index"
 import { stand } from "../setup/launched"
 
 /** What the domain decides, on a stand-in launcher: a real agent is in tests/full/conversations.test.ts. */
-function setup(idleMs = 10_000) {
+function setup(idleMs = 10_000, mode: "invocation" | "continuous" = "invocation") {
     const alive = new Set<string>()
     const said: string[] = []
     const shown: number[] = []
@@ -20,24 +24,32 @@ function setup(idleMs = 10_000) {
     /** Worlds nobody can get back into. */
     const closed = new Set<string>()
     const connected: (string | null | undefined)[] = []
+    /** The folder each start was given, and whether it was a new one for its session. */
+    const folders: string[] = []
+    let settled = false
     let handler: EscalationHandler | null = null
     const escalations = { handle(next: EscalationHandler) { handler = next; return () => {} }, attached: true, ask: () => null,
         decide: async (context: { agent: string; sessionId: string }, call: { id: string; fn: string }) => (await handler!({ id: `r-${call.id}`, call: call.id, agent: context.agent, sessionId: context.sessionId, fn: call.fn, subject: call.fn })).allow }
     const tell = new Map<string, (type: string, event: unknown) => void>()
     let fail: Error | null = null
+    const stopped: string[] = []
+    const sights: string[] = []
     const conversations = Conversations({
+        stopped: session => { stopped.push(session) },
         idleMs: idleMs,
         machine: { running: session => alive.has(session), watch: listener => { gone.add(listener); return () => { gone.delete(listener) } } },
         places: { of: session => places.get(session) ?? null, keep: (session, place) => { places.set(session, place) }, forget: session => { places.delete(session) } },
         doors: { ready: async asked => { if (closed.has(asked)) throw new Error("there is no such world"); return { asked: asked, world: asked } }, again: async place => { if (closed.has(place.world)) throw new Error("it is closed"); return place } },
         launcher: {
             undisturbed: (_root, work) => work(),
+            relocatable: async () => { if (settled) throw new Error("it stays") },
             escalations: async () => escalations,
             prefer: async (agent, model) => { preferred.push(`${agent} ${model}`) },
             async launch(agent, input = {}) {
                 const session = input.session!
                 launches.push(session)
                 connected.push(input.connect)
+                folders.push(input.relocate !== undefined ? `to ${input.relocate}` : input.workspace ?? "")
                 await Bun.sleep(1)
                 if (fail) throw fail
                 alive.add(session)
@@ -45,14 +57,14 @@ function setup(idleMs = 10_000) {
                 minds.set(session, mind)
                 const log = logs.get(session) ?? []
                 logs.set(session, log)
-                const still = stand({ root: agent })
+                const still = stand({ root: agent, mode: mode, ...(input.relocate ?? input.workspace ? { workspace: input.relocate ?? input.workspace! } : {}) })
                 const hear = ({ content, stimuli }: { content?: unknown; stimuli?: unknown[] }) => { said.push(String(content)); shown.push(stimuli?.length ?? 0) }
                 return {
                     ...still,
                     engines: mind,
                     record: { ...still.record, log: log, commit: async (type, data) => { log.push({ type: type, data: data, time: { ms: 0, seq: log.length } } as unknown as AxonSessionEvent) } },
                     session: session, name: agent,
-                    link: { ...still.link, request: async input => { hear(input as { content?: unknown }); return { ok: true } }, ingest: async input => hear(input) },
+                    link: { ...still.link, request: async input => { hear(input as { content?: unknown }); return { ok: true } }, ingest: async input => hear(input), sense: async ({ channel }) => { sights.push(channel) } },
                     bus: { onAny: handler => { tell.set(session, handler); return () => { tell.delete(session) } } },
                     stop: async () => { alive.delete(session) },
                 }
@@ -60,7 +72,7 @@ function setup(idleMs = 10_000) {
         },
     })
     stops.push(() => conversations.dispose())
-    return { conversations, closed, connected, places, gone, alive, said, shown, preferred, minds, logs, launches, tell, failing: (error: Error | null) => { fail = error } }
+    return { conversations, stopped, sights, closed, connected, folders, settle: () => { settled = true }, places, gone, alive, said, shown, preferred, minds, logs, launches, tell, failing: (error: Error | null) => { fail = error } }
 }
 /** An agent with two models to its name: one that can be asked to think harder, one that cannot. */
 function engines(): EngineSelection {
@@ -74,6 +86,7 @@ function engines(): EngineSelection {
         get: role => ({ binding: { role: role, requirement: { type: "generate", in: "text", out: "text" }, capability: current, slots: 1 } }),
         refresh: async () => {},
         select: pin => { const found = all.find(one => `p:${one.id}` === pin); if (found) current = found; return found ?? null },
+        withhold: pin => { current = { ...model(pin.slice(2)), provider: "p" } },
         choices: async () => all,
         get effort() { return effort },
         think: next => { effort = next },
@@ -134,6 +147,17 @@ describe("conversations", () => {
         expect(alive.size).toBe(0)
     })
 
+    test("one with something in the background is not stopped until that is done", async () => {
+        const { conversations, alive, tell } = setup(30)
+        await conversations.open(A)
+        tell.get("one")!("axon:background", { data: { running: 1 } })
+        await Bun.sleep(120)
+        expect([...alive]).toEqual(["one"])
+        tell.get("one")!("axon:background", { data: { running: 0 } })
+        await Bun.sleep(120)
+        expect(alive.size).toBe(0)
+    })
+
     test("an agent nobody is talking to is refused rather than left asking", async () => {
         const { conversations } = setup()
         expect(await conversations.decide({ agent: "a", sessionId: "a job's" }, { id: "1", fn: "shell.run:git", args: [], rule: "no-policy" })).toBe(false)
@@ -146,6 +170,25 @@ describe("conversations", () => {
         await conversations.say({ ...A, text: "thanks" })
         expect(said).toEqual(["what is this? [Image #1]", "thanks"])
         expect(shown).toEqual([1, 0])
+    })
+
+    test("a picture said from a terminal is kept with the session before its words are said", async () => {
+        const { conversations, said } = setup()
+        const agent = await mkdtemp(join(tmpdir(), "pictures-"))
+        try {
+            const kept = Attachments({ root: agent, sessionId: "one" })
+            await conversations.open({ agent: agent, session: "one" })
+            const uri = `data:image/png;base64,${Buffer.from("a picture").toString("base64")}`
+            await conversations.tell({ session: "one", message: { content: ["look at [Image #1] "], stimuli: [{ type: "cognet:stimulus:visual", data: { channel: "terminal", kind: "image", caption: "[Image #1]", ref: { uri: uri, mime: "image/png", bytes: 9 } } }] } })
+            await conversations.tell({ session: "one", message: { content: ["thanks"], stimuli: [] } })
+            const [message, ...rest] = await kept.list()
+            expect(rest).toEqual([])
+            expect(message).toMatchObject({ words: "look at [Image #1]", attachments: [{ mime: "image/png", bytes: 9 }] })
+            expect(await readFile(message!.attachments[0]!.path, "utf8")).toBe("a picture")
+            expect(said).toHaveLength(2)
+        } finally {
+            await rm(agent, { recursive: true })
+        }
     })
 
     test("a model is changed for the session, and comes back with it", async () => {
@@ -178,7 +221,7 @@ describe("conversations", () => {
     })
 
     test("a model that is not to be had is refused, and one that has gone does not keep the agent down", async () => {
-        const { conversations, logs, said } = setup()
+        const { conversations, logs, minds, said } = setup()
         await expect(conversations.rethink({ ...A, model: "p:gone" })).rejects.toThrow("p:gone")
         expect((await conversations.thinking(A)).model?.pin).toBe("p:a")
 
@@ -186,6 +229,8 @@ describe("conversations", () => {
         await conversations.say({ agent: "/b", session: "two", text: "hello" })
         expect(said).toEqual(["hello"])
         expect(logs.get("two")!.at(-1)!.type).toBe("axon:model:failed")
+        // Not moved to what its config names: it waits to be given another.
+        expect(minds.get("two")!.get("main").binding.capability.id).toBe("gone")
     })
 
     test("one sent into a world stays while it is quiet, and goes with the world", async () => {
@@ -249,6 +294,34 @@ describe("conversations", () => {
         expect(await conversations.world("one")).toBe("world://localhost/terraverse/home")
     })
 
+    test("one nobody has spoken to is put to work in another folder, and started there from then on", async () => {
+        const { conversations, folders, alive, settle } = setup()
+        await conversations.open({ ...A, workspace: "/work" })
+        await conversations.relocate({ ...A, to: "/work" })
+        expect(folders).toEqual(["/work"])
+        await conversations.relocate({ ...A, to: "/other" })
+        expect(folders).toEqual(["/work", "to /other"])
+        expect(alive.has("one")).toBe(true)
+        // Sent into a world, it still works there.
+        await conversations.move({ ...A, to: "world://localhost/terraverse/home" })
+        expect(folders.at(-1)).toBe("/other")
+        // What stands in the way is found out before it is stopped.
+        settle()
+        await expect(conversations.relocate({ ...A, to: "/third" })).rejects.toThrow("it stays")
+        expect(folders.length).toBe(3)
+        expect(alive.has("one")).toBe(true)
+    })
+
+    test("a mind on its own clock can be put in another folder while it thinks: only words settle it", async () => {
+        const { conversations, folders, tell, settle } = setup(undefined, "continuous")
+        await conversations.open({ ...A, workspace: "/work" })
+        tell.get("one")!("cognet:activity", { data: { working: ["think"] } })
+        await conversations.relocate({ ...A, to: "/other" })
+        expect(folders).toEqual(["/work", "to /other"])
+        settle()
+        await expect(conversations.relocate({ ...A, to: "/third" })).rejects.toThrow("it stays")
+    })
+
     test("one a terminal sent somewhere is out of there once it's moved", async () => {
         const { conversations } = setup()
         const leaving = new AbortController()
@@ -272,5 +345,29 @@ describe("conversations", () => {
         await conversations.close(session)
         closed.add(place.world)
         await expect(conversations.say({ agent: "/terry", session: session, text: "anyone?" })).rejects.toThrow("it is closed")
+    })
+})
+
+describe("what an agent is shown", () => {
+    const sight = { session: "s", channel: "/screen", mime: "image/jpeg", data: "", sensed: 1 }
+
+    test("reaches it while it is up, and is refused without a fault while it is not", async () => {
+        const { conversations, sights, said } = setup()
+        expect(await conversations.sense(sight)).toBe(false)
+        const opening = conversations.open({ agent: "/a", session: "s" })
+        expect(await conversations.sense(sight)).toBe(false)
+        await opening
+        expect(await conversations.sense(sight)).toBe(true)
+        expect(sights).toEqual(["/screen"])
+        expect(said).toEqual([])
+    })
+
+    test("is told of its end when it stops, and not when it only starts again somewhere else", async () => {
+        const { conversations, stopped } = setup()
+        await conversations.open({ agent: "/a", session: "s" })
+        await conversations.move({ agent: "/a", session: "s", to: "world://here" })
+        expect(stopped).toEqual([])
+        await conversations.close("s")
+        expect(stopped).toEqual(["s"])
     })
 })

@@ -1,7 +1,7 @@
 import { err } from "@arcforge/err"
 import { Mediation } from "@arcforge/kernel"
 import type { AxonSessionT } from "@arcforge/session"
-import { Policy, type AxonBlueprint, type AxonEscalate, type ConverseBrief, type ConverseHappened, type ConverseHost, type ConverseSaid, type ConverseServing, type ConverseStep, type ConverseVerdict, type EngineEffort, type ResolvedCapsulePolicy } from "@arcforge/types"
+import { Policy, type AxonBlueprint, type AxonError, type ConverseTask, type AxonEscalate, type ConverseBrief, type ConverseHappened, type ConverseHost, type ConverseSaid, type ConverseServing, type ConverseStep, type ConverseVerdict, type EngineEffort, type ResolvedCapsulePolicy } from "@arcforge/types"
 import { Turns } from "./turns"
 
 type OversightOpts = {
@@ -73,6 +73,8 @@ export function Oversight(opts: OversightOpts) {
         ...(opts.escalate ? { escalate: opts.escalate } : {}),
     })
     const confined = resolved.isolation !== "none"
+    /** What each conversation has going beside it. */
+    const beside = new Map<object, { running: number; tasks: ConverseTask[] }>()
     /** Steps allowed and not yet finished: the span each is recorded as. */
     const running = new Map<string, { fn: string; spanId: string; began: number }>()
 
@@ -97,7 +99,20 @@ export function Oversight(opts: OversightOpts) {
         const ended = { module: OWNER, fn: step.fn, durationMs: Date.now() - step.began, spanId: step.spanId }
         const recorded = failure === null ? gate.emit.complete({ ...ended, result: null }) : gate.emit.failed({ ...ended, error: failure })
         // Nobody awaits a record. One that cannot be written is raised, as every failed write to the log is.
-        recorded.catch(cause => { err("SESSION_WRITE_FAILED", { cause: cause, context: { type: "process:fn", step: id } }) })
+        recorded.catch(cause => failed(cause, "process:fn"))
+    }
+
+    /** A record that could not be written, raised where the session's errors go: it has its own way out, apart from the log. */
+    function failed(cause: unknown, type: string): void {
+        opts.session.reportError(err("SESSION_WRITE_FAILED", { cause: cause, context: { type: type } }))
+    }
+
+    /** What is going on beside all of them, on the record. */
+    function count(of: object, running: number, tasks: ConverseTask[]): void {
+        beside.set(of, { running: running, tasks: tasks })
+        const all = [...beside.values()]
+        opts.session.commit("axon:background", { running: all.reduce((sum, one) => sum + one.running, 0), tasks: all.flatMap(one => one.tasks) })
+            .catch(cause => failed(cause, "axon:background"))
     }
 
     const host: ConverseHost = {
@@ -114,6 +129,11 @@ export function Oversight(opts: OversightOpts) {
     return {
         host: host,
 
+        /** A conversation's transcript could not be written. */
+        failed(error: AxonError): void {
+            opts.session.reportError(error)
+        },
+
         /** The person is told, or they would wonder why the model had forgotten. */
         lost(id: string): void {
             opts.session.reportError(err("CONVERSATION_LOST", { context: { id: id } }))
@@ -129,6 +149,7 @@ export function Oversight(opts: OversightOpts) {
             const mine = new Set<string>()
             return (happened, said) => {
                 turns.watch(happened, said)
+                if (happened.kind === "background") count(turns, happened.running ?? 0, happened.tasks ?? [])
                 if (happened.kind === "step" && happened.step !== undefined) mine.add(happened.step)
                 if (happened.kind === "result" && happened.step !== undefined) finish(happened.step, happened.ok ? null : (happened.text ?? "").slice(0, 400))
                 if (happened.kind !== "ended") return

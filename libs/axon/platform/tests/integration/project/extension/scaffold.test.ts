@@ -94,13 +94,11 @@ commands.register(["review", "open"], {
         const branch = await palette.pick(["main", "dev"])
         if (!branch) return
 
-        // spawn() runs in the background, so going to it is a separate,
-        // explicit act before send() (which always targets the focused
-        // instance).
-        const instance = await agents.spawn("@axon/reviewer")
-        agents.focus(instance.id)
+        // The terminal shows one agent at a time: starting another is going
+        // to it, and send() goes to the one on screen.
+        await tui.nav("@axon/reviewer")
         await agents.send(\`review \${branch}\`)
-        await agents.stop(instance.id)
+        await agents.stop()
     },
     description: "Review a branch",
 })

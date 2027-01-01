@@ -128,17 +128,17 @@ something tries to use it, naming the variable you need to set.
 
 ## Picking a model
 
-You do not have to. If you want to, `model:` on the agent is a **preference** applied to
-the cognet's primary role:
+You do not have to. If you want to, `model:` on the agent names the one the cognet's
+primary role runs on:
 
 ```ts
 export default defineAgent({ model: "anthropic:claude-sonnet-4-6" })
 ```
 
 The `provider:model` form pins the route as well as the model; a bare `claude-sonnet-4-6`
-names the model and lets your provider order choose how to reach it. Either way it is a
-preference: a pin naming something you cannot supply falls back to ranking and tells you
-it did, rather than refusing to boot.
+names the model and lets your provider order choose how to reach it. A pin naming
+something you cannot supply is never swapped for another model: the agent starts, and asks
+you to choose one.
 
 Press `*` in the terminal to override the model for the current session. See
 [Models](/docs/v2/tui/models).

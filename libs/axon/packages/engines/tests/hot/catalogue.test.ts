@@ -71,6 +71,30 @@ describe("modality classification", () => {
     })
 })
 
+describe("a model that is not to be had", () => {
+    const requirements: EngineRequirements = { main: { type: "generate", in: "text", out: "text", primary: true } }
+    const have = capability({ id: "small", provider: "ours" })
+    const pool = () => Engines({ requirements: requirements, capabilities: [have], providers: new Map([["ours", provider("ours", [have])]]), model: "theirs:big" })
+    const call = async (engines: ReturnType<typeof pool>) => { for await (const _ of (engines.get("main").driver as AxonEngineDriver).stream({ messages: [] })) { /* nothing is said */ } }
+
+    test("is refused by name when it is called, and another answers only once it is chosen", async () => {
+        const engines = pool()
+        await expect(call(engines)).rejects.toMatchObject({ fault: { code: "MODEL_UNAVAILABLE", provider: "theirs", model: "big", retryable: false } })
+        expect((await engines.choices()).map(one => one.id)).toEqual(["small"])
+        await engines.select("ours:small")
+        expect(engines.get("main").binding.absent).toBeUndefined()
+        await call(engines)
+    })
+
+    test("holds a role that had another, for a session that was on it", async () => {
+        const engines = pool()
+        await engines.select("ours:small")
+        engines.withhold("theirs:big")
+        expect(engines.get("main").binding.capability).toMatchObject({ provider: "theirs", id: "big" })
+        await expect(call(engines)).rejects.toThrow("big is not available")
+    })
+})
+
 describe("gather", () => {
     test("merges every provider's capabilities", async () => {
         const result = await gather([
@@ -104,7 +128,7 @@ describe("gather", () => {
 })
 
 describe("Engines", () => {
-    test("reports live driver effort and clears it when switching to a model without it", () => {
+    test("reports live driver effort and clears it when switching to a model without it", async () => {
         const first = capability({ id: "thinking", provider: "test" })
         const second = capability({ id: "plain", provider: "test" })
         const supplied: AxonProvider = {
@@ -118,7 +142,7 @@ describe("Engines", () => {
             model: "test:thinking",
         })
         expect(engines.get("main").binding.effort).toBe("low")
-        engines.select("test:plain")
+        await engines.select("test:plain")
         expect(engines.get("main").binding.effort).toBeUndefined()
     })
 
@@ -196,10 +220,10 @@ describe("Engines", () => {
             main: { type: "generate", in: "text", out: "text", context: 32_000, primary: true },
         }
 
-        test("repoints the primary role at the picked model", () => {
+        test("repoints the primary role at the picked model", async () => {
             const engines = Engines({ requirements, capabilities: [cloud, local], providers })
 
-            const bound = engines.select("cloud/big")
+            const bound = await engines.select("cloud/big")
 
             expect(bound?.id).toBe("cloud/big")
             expect(engines.get("main").binding.capability.id).toBe("cloud/big")
@@ -212,19 +236,19 @@ describe("Engines", () => {
             const engines = Engines({ requirements: seeing, capabilities: [sighted, small], providers })
             const offered = await engines.choices()
             expect(offered.map(choice => choice.id)).toEqual(["cloud/big"])
-            expect(engines.select("cloud/blind")).toBeNull()
+            expect(await engines.select("cloud/blind")).toBeNull()
         })
 
-        test("honours a provider-qualified pin", () => {
+        test("honours a provider-qualified pin", async () => {
             // `"provider:model"` is how the picker names a route explicitly,
             // and how a model reachable through two providers is disambiguated.
             const engines = Engines({ requirements, capabilities: [cloud, local], providers })
 
-            expect(engines.select("axon:cloud/big")?.id).toBe("cloud/big")
+            expect((await engines.select("axon:cloud/big"))?.id).toBe("cloud/big")
             expect(engines.get("main").binding.capability.id).toBe("cloud/big")
         })
 
-        test("a pin naming the wrong route for a real model is not honoured", () => {
+        test("a pin naming the wrong route for a real model is not honoured", async () => {
             // `cloud/big` exists, but on `axon` — not on `ollama`. Matching the
             // model alone would silently run it through a route the user did
             // not ask for, which is the failure a qualified pin exists to
@@ -232,28 +256,28 @@ describe("Engines", () => {
             const engines = Engines({ requirements, capabilities: [cloud, local], providers })
             const before = engines.get("main").binding.capability.id
 
-            expect(engines.select("ollama:cloud/big")).toBeNull()
+            expect(await engines.select("ollama:cloud/big")).toBeNull()
             expect(engines.get("main").binding.capability.id).toBe(before)
         })
 
-        test("returns null for a model no declared provider supplies", () => {
+        test("returns null for a model no declared provider supplies", async () => {
             // A pin PREFERS and never requires, so a model the pool cannot
             // supply is a choice that could not be honoured — not an error.
             // The binding must be left exactly as it was.
             const engines = Engines({ requirements, capabilities: [cloud, local], providers })
             const before = engines.get("main").binding.capability.id
 
-            expect(engines.select("nothing/here")).toBeNull()
+            expect(await engines.select("nothing/here")).toBeNull()
             expect(engines.get("main").binding.capability.id).toBe(before)
         })
 
-        test("picking the model already bound is a no-op that still reports it", () => {
+        test("picking the model already bound is a no-op that still reports it", async () => {
             // Rebuilding the driver would drop a warm connection for no change,
             // but the caller still needs to know the pick was honoured.
             const engines = Engines({ requirements, capabilities: [cloud, local], providers })
             const current = engines.get("main")
 
-            const bound = engines.select(current.binding.capability.id)
+            const bound = await engines.select(current.binding.capability.id)
 
             expect(bound?.id).toBe(current.binding.capability.id)
             expect(engines.get("main").driver).toBe(current.driver)
@@ -264,13 +288,13 @@ describe("Engines", () => {
             expect(engines.primary).toBe("main")
         })
 
-        test("a cognet with no primary role has nothing to pick", () => {
+        test("a cognet with no primary role has nothing to pick", async () => {
             // A pure control loop declares no generate role. Inventing one
             // would put a dead entry in the picker.
             const engines = Engines({ requirements: {}, capabilities: [], providers })
 
             expect(engines.primary).toBeNull()
-            expect(engines.select("cloud/big")).toBeNull()
+            expect(await engines.select("cloud/big")).toBeNull()
         })
     })
 
@@ -305,12 +329,12 @@ test("refreshing local inventory makes a downloaded model selectable without reb
     const before = engines.get("main").driver
     const local = capability({ id: "hf:test/chat@main/chat-Q4.gguf", provider: "local", local: true })
     installed.push(local)
-    expect(engines.select(`local:${local.id}`)).toBeNull()
+    expect(await engines.select(`local:${local.id}`)).toBeNull()
     await engines.refresh("local")
     expect(engines.get("main").driver).toBe(before)
-    expect(engines.select(`local:${local.id}`)?.id).toBe(local.id)
+    expect((await engines.select(`local:${local.id}`))?.id).toBe(local.id)
     expect(engines.get("main").binding.capability.provider).toBe("local")
     installed.splice(0)
     await engines.refresh("local")
-    expect(engines.select(`local:${local.id}`)).toBeNull()
+    expect(await engines.select(`local:${local.id}`)).toBeNull()
 })

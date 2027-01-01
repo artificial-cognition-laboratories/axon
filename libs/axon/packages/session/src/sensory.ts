@@ -66,16 +66,32 @@ export function SensoryRing(opts: SensoryRingOpts) {
     const maxBytes = opts.maxBytes ?? SENSORY_MAX_BYTES
 
     /**
-     * Segments this ring has written, oldest first, with their sizes.
+     * Segments on disk, oldest first, with their sizes — what an earlier run
+     * of this session left included. Null until the first record looks.
      *
      * Held in memory rather than re-stat'd per append: the ring appends at
      * sensor rate, and hitting the filesystem for a size on every frame
      * would make observation cost more than capture.
+     *
+     * A resumed session (an agent restarted mid-stream) carries on AFTER what
+     * is there. Starting again at segment 0 wrote the newest sensation into
+     * the oldest file, so a reader looking for the live end by name saw stale
+     * frames, and the earlier run's segments were never evicted.
      */
-    const segments: { file: string; bytes: number }[] = []
+    let segments: { file: string; bytes: number }[] | null = null
     let index = 0
     let currentBytes = 0
     let total = 0
+
+    function held(): { file: string; bytes: number }[] {
+        if (segments) return segments
+        const existing = home.data.sensory.existing(opts.root, opts.sessionId)
+        segments = existing.map(segment => ({ file: segment.file, bytes: segment.bytes }))
+        total = existing.reduce((sum, segment) => sum + segment.bytes, 0)
+        // A new segment, never the last one left: it may end in a torn line.
+        index = existing.length > 0 ? existing[existing.length - 1]!.index + 1 : 0
+        return segments
+    }
 
     /**
      * Appends are serialized through one promise chain, exactly as the
@@ -85,7 +101,7 @@ export function SensoryRing(opts: SensoryRingOpts) {
      */
     let tail: Promise<void> = Promise.resolve()
 
-    async function evictWhileOver(): Promise<void> {
+    async function evictWhileOver(segments: { file: string; bytes: number }[]): Promise<void> {
         // The newest segment is never evicted even if it alone exceeds the
         // bound: dropping it would delete the sensation that just arrived,
         // which is the one a watcher is most likely looking at.
@@ -113,6 +129,7 @@ export function SensoryRing(opts: SensoryRingOpts) {
             const bytes = Buffer.byteLength(line) + 1 // newline
 
             tail = tail.then(async () => {
+                const segments = held()
                 if (currentBytes > 0 && currentBytes + bytes > SEGMENT_BYTES) {
                     index++
                     currentBytes = 0
@@ -129,7 +146,7 @@ export function SensoryRing(opts: SensoryRingOpts) {
 
                 currentBytes += bytes
                 total += bytes
-                await evictWhileOver()
+                await evictWhileOver(segments)
             })
 
             return tail

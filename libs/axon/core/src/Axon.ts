@@ -128,6 +128,7 @@ export async function Axon(opts?: AxonOpts) {
         await session.commit("axon:boot:start", {
             version: blueprint.agent.version,
             agentRoot: blueprint.paths.root,
+            workspace: blueprint.paths.workspace,
             // an explicit cloud client means the TUI handed us the host's own
             // logged-in identity (local dev); its absence means we built one
             // from the deployed agent's own AXON_API_KEY (cloud runtime).

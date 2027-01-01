@@ -36,15 +36,14 @@ There is deliberately no `update()`: a self-update hands off to a helper that ru
 the process exits, and an extension triggering that is a way for a config to brick an
 install mid-session.
 
-## nav vs focus vs spawn
+## nav vs focus
 
 ```ts
 await tui.nav("zeno")        // this AGENT — last instance, or boot one
 agents.focus(id)             // this exact INSTANCE
-await agents.spawn("zeno")   // always a NEW instance, in the background
 ```
 
-Three real verbs. "Take me to this agent" and "focus this exact process" are different
+Two real verbs. "Take me to this agent" and "focus this exact process" are different
 questions, and only one has an answer when nothing is running yet.
 
 ## Notices are a reaction, not a message

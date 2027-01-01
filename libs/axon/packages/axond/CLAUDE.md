@@ -68,7 +68,17 @@ a binding does not survive a compositor reload, which is why `serve()`
 re-applies it at every start — and why `dictation.bound` records what was last
 bound, so changing the chord clears the old one instead of leaking it.
 
-`schedule` is the sixth and is deliberately unwired: boot-time agents and
+**shares** — screens and windows lent to an agent's session (`src/shares/`). The
+recorder needs the desktop's picker and must outlive any one editor window, so it
+is the daemon's. A share belongs to the session, not to the agent process: it goes
+on through the agent's restarts (frames wait, newest only, until it is back) and
+ends when the agent is let go, when it is taken back, or about five seconds after
+nobody is watching it, so a closed chat or a crashed editor never leaves a screen
+being recorded with nothing on show to say so. Frames go to the agent through the
+link's `sense` verb and land in its session's media store; a mind that declares
+`streams` without `/screen` is never woken by them.
+
+`schedule` is the sixth domain and is deliberately unwired: boot-time agents and
 cron-style wakeups are the reason this is a daemon rather than a library, and
 naming the domain now is what stops it arriving as a concern bolted to the side.
 It is also the closest thing to `jobs` — a schedule is a job with a trigger, and

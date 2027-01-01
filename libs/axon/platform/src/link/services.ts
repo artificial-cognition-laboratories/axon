@@ -127,6 +127,11 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
             const current = await resolve()
             return current ? current.select(model) : null
         },
+        async withhold(model: string): Promise<void> {
+            const current = await resolve()
+            if (!current) throw err("ENGINE_ROLE_UNBOUND_LINK", { detail: "this agent declares no inference roles" })
+            current.withhold(model)
+        },
         async choices(): Promise<readonly EngineCapability[]> {
             return await (await resolve())?.choices() ?? []
         },
@@ -196,6 +201,12 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
             const held = await conversationsOf(call.role)
             if (call.method === INTERRUPT_ALL) return held.interrupt()
             return held.call(call.method, call.args, signal)
+        },
+
+        /** Let what the model's turn is waiting on go on beside it. False when it waits on nothing that can. */
+        async background(): Promise<boolean> {
+            const released = await Promise.all([...conversations.values()].map(held => held.background()))
+            return released.includes(true)
         },
 
         /** End every conversation: the agent they were held for has stopped. */

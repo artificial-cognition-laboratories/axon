@@ -1,5 +1,5 @@
-import { statSync } from "node:fs"
-import { isAbsolute, resolve } from "node:path"
+import { existsSync, realpathSync, statSync } from "node:fs"
+import { isAbsolute, join, relative, resolve, sep } from "node:path"
 import type { CapsulePolicy } from "@arcforge/types"
 
 /**
@@ -136,6 +136,29 @@ export type NetworkSpec = {
     unresolved: string[]
 }
 
+/**
+ * Read-only system mounts every box needs so ordinary tools (bun, git, curl,
+ * shared libs, DNS) resolve. These are the OS, not the user's data — the user's
+ * home, other users, and secrets are simply never bound.
+ */
+export const SYSTEM_RO = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/ssl", "/etc/resolv.conf"]
+
+/**
+ * Where a path is mounted, given what else is.
+ *
+ * Its own place, unless another mount already shows a symlink there: bwrap
+ * refuses to mount over one ("Can't mount on symlink destination /bin/sh"), and
+ * the box never starts. What the link points at is mounted where it really is
+ * instead, and the link, already in the box, leads to it. Nothing more is
+ * granted: bwrap follows a link it is given to mount either way.
+ */
+function place(path: string, mounts: string[]): string {
+    if (!existsSync(path)) return path
+    const real = realpathSync(path)
+    const linked = mounts.some(mount => path.startsWith(mount + sep) && existsSync(mount) && join(realpathSync(mount), relative(mount, path)) !== real)
+    return linked ? real : path
+}
+
 /** The first entry that is an existing directory, or undefined. */
 function firstDirectory(paths: string[]): string | undefined {
     return paths.find(path => {
@@ -184,13 +207,16 @@ export function fromPolicy(opts: FromPolicyOpts): ConfinementSpec {
     // the capsule cwd HERE, at the one seam, so builders only ever see absolute
     // paths and nothing downstream re-guesses the base.
     const abs = (p: string) => (isAbsolute(p) ? p : resolve(opts.cwd, p))
-    const read = (policy.fs?.read ?? []).map(abs)
-    const write = (policy.fs?.write ?? []).map(abs)
+    const asked = { read: (policy.fs?.read ?? []).map(abs), write: (policy.fs?.write ?? []).map(abs) }
+    const fsDeclared = asked.read.length > 0 || asked.write.length > 0
+    const mounts = [...SYSTEM_RO, ...opts.runtime, ...asked.read, ...asked.write, ...(fsDeclared ? [] : [opts.cwd])]
+    const placed = (path: string) => place(path, mounts)
+    const read = asked.read.map(placed)
+    const write = asked.write.map(placed)
 
     // An fs policy makes the declared paths authoritative: cwd is not auto-bound
     // (that would expose the whole invocation tree), and the box starts in the
     // first writable declared path — or first readable, if it's read-only.
-    const fsDeclared = read.length > 0 || write.length > 0
     /**
      * The box has to start in a DIRECTORY.
      *
@@ -216,7 +242,7 @@ export function fromPolicy(opts: FromPolicyOpts): ConfinementSpec {
         bindCwd: !fsDeclared,
         cwd: opts.cwd,
         entrypoint: opts.entrypoint,
-        runtime: opts.runtime,
+        runtime: opts.runtime.map(placed),
         fs: { read, write },
         control: opts.control ?? [],
         network: opts.network ?? null,

@@ -73,10 +73,17 @@ export async function Inference(opts: InferenceOpts): Promise<EnginesT | undefin
             providers: value.providers,
             failures: value.failures,
             cached: value.cached,
+            ...missing(value.engines),
         }) as never,
     )
 
     return resolved.engines
+}
+
+/** The model asked for by name that is not to be had. Not a failure of the boot: it is said when the model is called, unless another has been chosen by then. */
+function missing(engines: EnginesT | undefined): { absent?: { provider: string; model: string; reason: string } } {
+    const held = engines?.resolution.bound.find(binding => binding.absent !== undefined)
+    return held?.absent !== undefined ? { absent: { provider: held.capability.provider, model: held.capability.id, reason: held.absent } } : {}
 }
 
 /**
@@ -124,8 +131,9 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
     // Found, not asked for — so a run that must reach no network leaves them out, where one declared is refused.
     const found = process.env.AXON_NO_NETWORK_INFERENCE !== "true" ? opts.installed ?? [] : []
     const converses = Object.values(requirements).some(requirement => requirement.type === "converse")
-    const named = new Set([opts.blueprint.config.model, ...Object.values(pins)].map(pin => parsePin(pin)?.provider))
-    const wanted = (name: string): boolean => converses || named.has(name)
+    const named = [opts.blueprint.config.model, ...Object.values(pins)].flatMap(pin => parsePin(pin) ?? [])
+    // A model named without its provider may be any of theirs.
+    const wanted = (name: string): boolean => converses || named.some(pin => pin.provider === undefined || pin.provider === name)
 
     const providers = new Map<string, AxonProvider>()
 
@@ -147,8 +155,7 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
         requirements,
         capabilities: catalogue.capabilities,
         providers,
-        // The agent's declared cortex choice. A preference on the primary
-        // role, never a constraint — see AxonConfig.model.
+        // The agent's declared cortex choice: that or none — see AxonConfig.model.
         ...(opts.blueprint.config.model !== undefined ? { model: opts.blueprint.config.model } : {}),
         // What the agent granted its uses by name — not preferences: see resolveEngines.
         granted: pins,
@@ -171,28 +178,6 @@ async function resolveRoles(opts: InferenceOpts): Promise<Resolved> {
             detail: `this cognet needs engines nothing available can supply:\n${unmet}`
                 + (failed ? `\n\nproviders that could not answer:\n${failed}` : ""),
         })
-    }
-
-    // A pin the pool could not honour is a WARNING, not a failure: the agent
-    // runs on what ranking chose and is fully usable. But it must be visible —
-    // a user who picked a model and silently got another one has no way to
-    // tell the picker worked at all. It goes to the session's error
-    // channel, which is what the TUI renders.
-    const unhonoured = engines.resolution.unhonoured
-    if (unhonoured) {
-        const bound = engines.resolution.bound.find(entry => entry.requirement.primary)
-            ?? engines.resolution.bound[0]
-
-        const unavailable = err("ENGINE_PIN_UNAVAILABLE", {
-            detail: `"${unhonoured.pin}" — ${unhonoured.reason}.`
-                + (bound ? ` Running on ${bound.capability.provider}:${bound.capability.id} instead.` : ""),
-            context: {
-                pin: unhonoured.pin,
-                ...(bound ? { using: `${bound.capability.provider}:${bound.capability.id}` } : {}),
-            },
-        })
-        // Said on the session by name: the daemon resolves for an agent outside any error scope, where building the error alone tells no one.
-        opts.session?.reportError(unavailable)
     }
 
     return {

@@ -159,8 +159,13 @@ export function Schedule(opts: ScheduleOpts) {
         const reached = opts.services ? opts.services(entry, registry.async(entry.system)) : NONE
         const heard = access.reads(entry, stimuli) ? input.take(entry.name) : null
         if (heard && heard.length > 0) holding.set(entry.name, heard)
-        const run = access.run(entry.name, { now: at.now, signal: at.signal, stimuli: heard, streams: taken.streams, services: reached.services })
+        const run = access.run(entry.name, { now: at.now, signal: at.signal, stimuli: heard, streams: taken.streams, services: reached.services, waiting: () => rests(entry) })
         return { run: run, handed: taken.handed, end: reached.end }
+    }
+
+    function rests(entry: NamedSystem): void {
+        if (!registry.async(entry.system)) throw err("COGNET_SCHEDULE_INVALID", { detail: `${entry.name} said it was waiting, and is not async — a run inside the tick has nothing to wait in` })
+        later.waiting(entry.name)
     }
 
     /** A sync run on this thread, inside its trace bracket, observed and enforced. */

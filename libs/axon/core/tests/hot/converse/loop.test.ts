@@ -4,14 +4,19 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { EnginesT } from "@arcforge/engines/catalogue"
 import type { AxonBlueprint, AxonConverseDriver, AxonEngineDriver, AxonEngineRequest, ConverseBrief, ConverseHappened, ConverseHost } from "@arcforge/types"
-import { Conversations } from "../../../src/runtime/converse/conversations"
+import { Conversations, type ConversationsT } from "../../../src/runtime/converse/conversations"
 import { Held } from "../../../src/runtime/converse/held"
 import { Loop } from "../../../src/runtime/converse/loop"
 
 /** A conversation held here, with a model that only ever answers what it is sent — and one passed between models. */
 
 const folders: string[] = []
-afterEach(async () => { for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true }) })
+/** Conversations still open: closed first, so nothing is still being written to a folder as it goes. */
+const open: ConversationsT[] = []
+afterEach(async () => {
+    for (const held of open.splice(0)) await held.close()
+    for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true })
+})
 
 const HOST: ConverseHost = { cwd: "/", tools: true, effort: () => null, allow: async () => ({ allow: true }) }
 
@@ -37,12 +42,16 @@ async function talk(first: AxonConverseDriver, folder?: string) {
     if (!folder) folders.push(at)
     let driver = first
     const lost: string[] = []
-    const held = Conversations({ driver: () => driver, host: HOST, folder: at, watch: () => () => {}, lost: id => lost.push(id) })
+    /** Everything whoever keeps the record was told, in order. */
+    const recorded: ConverseHappened[] = []
+    const held = Conversations({ driver: () => driver, host: HOST, folder: at, watch: () => happened => { recorded.push(happened) }, lost: id => lost.push(id), failed: error => { throw error } })
+    open.push(held)
     let heard = 0
     return {
         folder: at,
         held: held,
         lost: lost,
+        recorded: recorded,
         use(next: AxonConverseDriver): void { driver = next },
         async open(brief: Record<string, unknown> = {}) { return await held.call("open", { brief: { instructions: "be brief", runs: true, ...brief } }) as { id: string; resumed: boolean } },
         say: (id: string, said: object) => held.call("say", { id: id, said: said }),
@@ -140,14 +149,18 @@ describe("a model that holds no conversation", () => {
     test("sums up a conversation it has outgrown, and goes on from the summary", async () => {
         const summing = (request: AxonEngineRequest) => JSON.stringify(request.messages.at(-1)).includes("Sum up the conversation")
         const model = engine(request => summing(request) ? "they said a lot" : "ok")
-        const { folder, held, open, say, turn } = await talk(Loop({ engine: model, window: 1_000, sees: false }))
+        const { folder, held, open, say, turn, recorded } = await talk(Loop({ engine: model, window: 1_000, sees: false }))
         const { id } = await open()
         for (const text of ["a".repeat(2_000), "b".repeat(2_000), "and now?"]) {
             await say(id, { text: text })
             const all = await turn(id)
             // The machine's business, not the mind's.
-            expect(all.some(one => one.kind === "summary")).toBe(false)
+            expect(all.some(one => one.kind === "summary" || one.kind === "compacting" || one.kind === "compacted")).toBe(false)
         }
+        // It is on the record, though: begun, then done, and smaller after.
+        const compaction = recorded.filter(one => one.kind === "compacting" || one.kind === "compacted")
+        expect(compaction.map(one => one.kind)).toEqual(["compacting", "compacted"])
+        expect(compaction[1]!.after!).toBeLessThan(compaction[1]!.before!)
         const last = contents(model.sent.at(-1)!)
         expect(last[0]).toContain("they said a lot")
         expect(last.join()).not.toContain("aaa")
@@ -178,7 +191,7 @@ describe("a conversation passed between models", () => {
                 return {
                     id: id, resumed: resumed,
                     async say(said) { tell({ kind: "said", mark: "x" }); tell({ kind: "text", text: `${name} heard ${said.text}` }); tell({ kind: "ended", why: "done" }) },
-                    async answer() {}, async interrupt() {}, async close() {},
+                    async answer() {}, async interrupt() {}, background: async () => false, async close() {},
                 }
             },
         }
@@ -286,7 +299,7 @@ describe("a use with its model's own tools off", () => {
         }
         const engines = { get: () => ({ driver: driver, binding: { capability: { provider: "p", id: "m", in: ["text"] } } }) } as unknown as EnginesT
         const blueprint = { cognet: { uses: { main: { interface: "converse@1", tools: false }, other: { interface: "converse@1" } } }, paths: { root: folder, data: "data" } } as unknown as AxonBlueprint
-        const oversight = { host: HOST, watch: () => () => {}, lost: () => {} }
+        const oversight = { host: HOST, watch: () => () => {}, lost: () => {}, failed: (error: unknown) => { throw error } }
         for (const role of ["main", "other"]) await Held({ engines: engines, role: role, blueprint: blueprint, oversight: oversight }).call("open", { brief: { instructions: "" } })
         const [without, having] = hosts
         expect([without!.tools, having!.tools]).toEqual([false, true])
@@ -315,7 +328,7 @@ test("whoever keeps the record is told what a conversation was opened with, and 
     folders.push(at)
     const driver = Loop({ engine: engine(() => "ok"), sees: false })
     const seen: string[] = []
-    const held = Conversations({ driver: () => driver, host: HOST, folder: at, lost: () => {}, watch: brief => {
+    const held = Conversations({ driver: () => driver, host: HOST, folder: at, lost: () => {}, failed: error => { throw error }, watch: brief => {
         seen.push(`opened: ${brief.instructions}`)
         return (happened, said) => { if (happened.kind === "said") seen.push(`said: ${said?.text}`) }
     } })

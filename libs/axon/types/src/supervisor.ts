@@ -92,6 +92,9 @@ export type SupervisorToAgent = {
      */
     ingest(input: AxonIngest): Promise<void>
 
+    /** Let it see one picture from a sense it was lent. Resolves once the picture is kept and the mind has it, or doesn't take it. */
+    sense(input: AxonSight): Promise<void>
+
     /** Hot reload: a re-normalised blueprint replaces the live one. */
     update(blueprint: AxonBlueprint): Promise<void>
 
@@ -347,3 +350,14 @@ export type ServeInput = {
  * was shown or played along with them.
  */
 export type AxonIngest = { content: string | string[]; channel: string; stimuli?: AxonStimulusInput[] }
+
+/** One picture from a sense lent to an agent, whole: the agent keeps the bytes with its session, and its mind gets a reference. */
+export type AxonSight = {
+    /** The stream it is part of: `/screen`. */
+    channel: string
+    mime: string
+    /** The picture itself, in base64. */
+    data: string
+    /** When it was seen, ms. */
+    sensed: number
+}

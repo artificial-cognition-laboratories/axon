@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test"
-import { writeFileSync } from "node:fs"
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { cleanup, inBox, status, tempDir } from "./harness"
 
@@ -55,6 +55,29 @@ boxed("the OS wall — filesystem", () => {
             `ln -sf /etc/shadow ${dir}/escape 2>/dev/null; cat ${dir}/escape 2>&1 | head -1`,
         )
         expect(out).not.toContain("root:")
+    }, 30_000)
+})
+
+boxed("the OS wall — a granted path that is a symlink", () => {
+    const dir = tempDir("axon-wall-link-")
+    const elsewhere = tempDir("axon-wall-target-")
+    writeFileSync(join(elsewhere, "data.txt"), "through the link")
+    writeFileSync(join(elsewhere, "beside.txt"), "not granted")
+    mkdirSync(join(dir, "project"))
+    symlinkSync(join(elsewhere, "data.txt"), join(dir, "project", "link.txt"))
+
+    it("starts, and reads through it, when what holds the link is granted too", async () => {
+        // bwrap will not mount over a link that is already there, and the box never started.
+        const link = join(dir, "project", "link.txt")
+        const { out } = await inBox({ fs: { read: [join(dir, "project"), link] } }, `cat ${link}; cat ${elsewhere}/beside.txt 2>&1`)
+        expect(out).toContain("through the link")
+        expect(out).toContain("No such file")
+    }, 30_000)
+
+    it("reads it where it was granted when nothing else shows it", async () => {
+        const link = join(dir, "project", "link.txt")
+        const { out } = await inBox({ fs: { read: [link] } }, `cat ${link}`)
+        expect(out).toBe("through the link")
     }, 30_000)
 })
 

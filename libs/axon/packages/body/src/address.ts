@@ -63,7 +63,7 @@ const LOCAL = new Set(["localhost", "127.0.0.1", "::1", "[::1]"])
  * refused is a separator or a control character: anything that would change
  * where the segment ENDS.
  */
-const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9 _.-]*$/
+const SEGMENT = /^[\p{L}\p{N}][^/\\\p{Cc}]*$/u
 /** What the query may carry. Anything else is a typo, and a silently ignored typo is a body nobody wears. */
 const ASKED = new Set(["body", "as", "fit"])
 
@@ -181,6 +181,6 @@ function decoded(part: string, said: string): string {
 /** A name a place or a body may go by — refused here rather than sent to a lab to puzzle over. */
 function named(part: string, said: string): void {
     if (!SEGMENT.test(part)) {
-        throw err("WORLD_ADDRESS_INVALID", { detail: `"${part}" in ${said} is not a name — letters, digits, dots, dashes and underscores, beginning with a letter or digit` })
+        throw err("WORLD_ADDRESS_INVALID", { detail: `"${part}" in ${said} is not a name — it begins with a letter or digit, and has no slash in it` })
     }
 }

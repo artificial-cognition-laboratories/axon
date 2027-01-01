@@ -85,9 +85,12 @@ export type ConverseAnswer = {
  * - `summary`  the conversation was growing too long, and all but its last `kept` entries are now `text`. For
  *              the machine's record; a mind is not told
  * - `ended`    its turn is over: `why`, and `text` when it failed
+ * - `began`    it started a turn by itself, nothing having been said to it: `text` is what about. Its `ended` follows
+ * - `background` how many commands and helpers it has `running` beside the conversation, which outlive its
+ *              turn — told whenever that changes
  */
 export type ConverseHappened = {
-    kind: "said" | "text" | "thinking" | "step" | "result" | "run" | "usage" | "summary" | "ended"
+    kind: "said" | "text" | "thinking" | "step" | "result" | "run" | "usage" | "summary" | "ended" | "began" | "background" | "compacting" | "compacted"
     text?: string
     mark?: string
     /** With `said`: the sayer's name for the message. */
@@ -105,12 +108,27 @@ export type ConverseHappened = {
     data?: string
     ok?: boolean
     usage?: ConverseUsage
+    /** With `background`: how many are still going. */
+    running?: number
+    /** With `background`: what each of them is, where the model says. */
+    tasks?: ConverseTask[]
     /** With `summary`: how many of the newest entries it leaves as they are. */
     kept?: number
+    /** With `compacted`: the tokens the conversation held before it was summed up, and after, where the model says. */
+    before?: number
+    after?: number
     /** "done": it finished. "interrupted": it was stopped. "failed": it could not go on. */
     why?: "done" | "interrupted" | "failed"
     /** With "failed": what the provider said was wrong, where it said so in terms a machine reads. For the record; a mind is not told. */
     fault?: AxonEngineFault
+}
+
+/** Something a model has going beside the conversation: a command it put in the background, or a helper of its own. */
+export type ConverseTask = {
+    id: string
+    kind: "command" | "helper"
+    /** What it is, in the model's words. */
+    about: string
 }
 
 export type ConverseUsage = {
@@ -163,6 +181,8 @@ export type ConverseConversation = {
     answer(answer: ConverseAnswer): Promise<void>
     /** Stop the turn it is in. Its `ended` follows. Nothing, when it is in none. */
     interrupt(): Promise<void>
+    /** Let what its turn is waiting on go on beside it, so that the turn does too. False when there is nothing that can. */
+    background(): Promise<boolean>
     close(): Promise<void>
 }
 

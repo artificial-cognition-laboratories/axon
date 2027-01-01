@@ -131,6 +131,25 @@ describe("a conversation the model holds", () => {
         expect(words((await turn(call, id, heard)).happened)).toBe("you said still there")
     })
 
+    it("goes on without a command put in the background, and speaks up by itself when that is done", async () => {
+        const { services, call } = await supervisor()
+        const { id } = await opened(call)
+        expect(await services.background()).toBe(false)
+        await call("say", { id: id, said: { text: "sleep 120" } })
+        await Bun.sleep(20)
+        expect(await services.background()).toBe(true)
+        const first = await turn(call, id)
+        expect(words(first.happened)).toBe("it goes on")
+        expect(first.happened.some(one => one.kind === "background" && one.running === 1)).toBe(true)
+
+        const own = await turn(call, id, first.heard)
+        expect(own.happened.map(one => one.kind).filter(kind => kind !== "text" && kind !== "usage")).toEqual(["background", "began", "ended"])
+        expect(words(own.happened)).toBe("you said the command finished")
+        // Both turns are on the record, and how many it had going.
+        expect(services.session.kernelLog.filter(event => event.type === "kernel:engine:complete")).toHaveLength(2)
+        expect(services.session.log.flatMap(event => event.type === "axon:background" ? [event.data.running] : [])).toEqual([1, 0])
+    })
+
     it("goes on with a conversation it is reopened with, or from an earlier point in it", async () => {
         const { call } = await supervisor()
         const { id } = await opened(call)

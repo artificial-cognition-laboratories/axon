@@ -32,7 +32,7 @@ describe("a role that converses", () => {
         const engines = Engines({ requirements: NEEDS, capabilities: CODEX, providers: new Map([["codex", provider]]), model: "codex:gpt" })
         expect(engines.get("main").binding.capability.type).toBe("converse")
         expect(await engines.choices()).toEqual([CODEX[1]!])
-        expect(engines.select("codex:gpt")?.type).toBe("converse")
+        expect((await engines.select("codex:gpt"))?.type).toBe("converse")
     })
 
     test("the other way round is refused: a program that holds its own conversation is no raw model", () => {
@@ -60,6 +60,21 @@ describe("a source found on the machine", () => {
         expect((await engines.choices()).map(choice => choice.id)).toEqual(["small", "opus"])
         await engines.choices()
         expect(asked).toEqual(["claude", "broken"])
-        expect(engines.select("claude:opus")?.id).toBe("opus")
+        expect((await engines.select("claude:opus"))?.id).toBe("opus")
+    })
+
+    test("is asked when a model of its is picked by name, as a session taken up again picks the one it was on", async () => {
+        const asked: string[] = []
+        const here = one("here", "small", "generate")
+        const engines = Engines({
+            requirements: { main: { type: "generate", in: "text", out: "text", primary: true } },
+            capabilities: [here],
+            providers: new Map([["here", { name: "here", catalogue: async () => [here], resolve: async () => null, create: () => ({ kind: "generate", async *stream() {} }) }], ["claude", { name: "claude", async catalogue() { asked.push("claude"); return [one("claude", "opus", "generate")] }, resolve: async () => null, create: () => ({ kind: "generate", async *stream() {} }) }]]),
+            unasked: ["claude"],
+        })
+        expect((await engines.select("claude:opus"))?.id).toBe("opus")
+        expect(engines.get("main").binding.capability.provider).toBe("claude")
+        await engines.select("claude:opus")
+        expect(asked).toEqual(["claude"])
     })
 })

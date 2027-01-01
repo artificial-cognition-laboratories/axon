@@ -14,6 +14,8 @@ export type TalkOpts = {
     ingest: ((message: Message) => Promise<void>) | null
     script(name: string, args: Record<string, unknown>): Promise<void>
     interrupt(): void
+    /** Let what the turn is waiting on go on in the background. */
+    background(): Promise<boolean>
     /** The newest thing in the conversation, by its number in the log. */
     newest(): number | undefined
     /** Where things stand is different now. */
@@ -46,6 +48,8 @@ export function Talk(opts: TalkOpts) {
     /** When this stretch of work began, if words began it. */
     let since: number | null = null
     let turns: Turn[] = []
+    /** What it has going beside the conversation. */
+    let beside = 0
 
     const busy = (): boolean => opts.continuous ? working > 0 : active !== null || outside.size > 0
 
@@ -131,6 +135,7 @@ export function Talk(opts: TalkOpts) {
             busy: busy(),
             interrupted: interrupted,
             turns: turns,
+            background: beside,
         }),
 
         /** Say something. Resolves once it is in the agent's log, or in the queue. */
@@ -165,6 +170,11 @@ export function Talk(opts: TalkOpts) {
             return true
         },
 
+        /** Let what the turn under way is waiting on go on in the background. False when there is nothing that can. */
+        async background(): Promise<boolean> {
+            return busy() && await opts.background()
+        },
+
         /** Something the agent committed. */
         heard(type: string, event: unknown): void {
             if (type === "cognet:stimulus:text") {
@@ -174,6 +184,9 @@ export function Talk(opts: TalkOpts) {
                 const now = (event as { data: { working: string[] } }).data.working.length
                 if ((now > 0) === (working > 0)) { working = now; return }
                 working = now
+                opts.changed()
+            } else if (type === "axon:background") {
+                beside = (event as { data: { running: number } }).data.running
                 opts.changed()
             } else if (type === "cognet:tick:complete") {
                 if (queue.length > 0) void join()

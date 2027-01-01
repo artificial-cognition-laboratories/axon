@@ -44,7 +44,7 @@ function fakes(agentRoot: string, ticks: number) {
         begin: async player => { begun = player; calls.push(`begin ${player}`) },
     }
     const launcher = {
-        zeno: async () => "zeno",
+        relocatable: async () => {}, zeno: async () => "zeno",
         prefer: async (): Promise<never> => { throw new Error("these agents keep their model") },
         escalations: async (): Promise<never> => { throw new Error("these agents ask nothing") },
         undisturbed: async (): Promise<never> => { throw new Error("nobody rewrites these agents") },

@@ -159,7 +159,7 @@ export function Agents(opts: AgentsOpts) {
             supervised.delete(sessionId)
             surfaces.delete(sessionId)
             registry.stop(sessionId)
-            void live.stop()
+            void live.stop().catch(cause => { err(cause) })
             return true
         }
 

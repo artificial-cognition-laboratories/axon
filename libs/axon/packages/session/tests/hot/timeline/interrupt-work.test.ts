@@ -17,7 +17,7 @@ describe("work after an interrupt", () => {
         }
         const kernelEvents = [activity]
         const timeline = IncrementalTimeline()
-        const input = { entries, events: [], kernelEvents, verbosity: resolveVerbosity(undefined), turnTimings: [], idle: false, windowSize: 20 }
+        const input = { entries, events: [], kernelEvents, verbosity: resolveVerbosity(undefined), turnTimings: [], idle: false, ended: false, windowSize: 20 }
 
         const live = timeline.items(input)
         expect(live.find(item => item.kind === "work")).toMatchObject({ hasPendingActivity: true })

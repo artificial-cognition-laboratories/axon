@@ -1,4 +1,4 @@
-import { homedir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { query, type ModelInfo } from "@anthropic-ai/claude-agent-sdk"
 
@@ -53,7 +53,15 @@ export function Installed(opts: InstalledOpts = {}) {
             const asking = query({
                 // Never yields: a session opened to be asked about itself.
                 prompt: (async function* () { await new Promise(() => {}) })(),
-                options: { pathToClaudeCodeExecutable: this.required(), env: env, settingSources: [], tools: [], persistSession: false },
+                options: {
+                    pathToClaudeCodeExecutable: this.required(),
+                    env: env,
+                    // Not the daemon's own folder: that's wherever it was first started from, which may be gone by now.
+                    cwd: tmpdir(),
+                    settingSources: [],
+                    tools: [],
+                    persistSession: false,
+                },
             })
             let timer: ReturnType<typeof setTimeout> | undefined
             try {

@@ -308,11 +308,17 @@ describe("model pins", () => {
         expect(result.bound.find(b => b.role === "main")?.capability.id).toBe("gpt-5.6-terra")
     })
 
-    test("a pin nothing can supply falls back to ranking, never to a failure", () => {
+    test("a pin nothing can supply holds the role, and nothing else fills it", () => {
         const result = resolveEngines(requirements, [frontier], { model: "codex:not-installed" })
 
         expect(result.missing).toHaveLength(0)
-        expect(result.bound.find(b => b.role === "main")?.capability.id).toBe(frontier.id)
+        expect(result.bound.find(b => b.role === "main")).toMatchObject({ capability: { provider: "codex", id: "not-installed" }, absent: expect.any(String) })
+    })
+
+    test("a role that cannot say so when it is called is unmet instead", () => {
+        const result = resolveEngines({ main: { type: "transform", in: "audio", out: "text", primary: true } }, [frontier], { model: "codex:gone" })
+
+        expect(result.missing).toMatchObject([{ role: "main", reasons: [expect.stringContaining("codex")] }])
     })
 
     test("an explicit pin overrides context recommendations", () => {
@@ -360,7 +366,7 @@ describe("parsePin", () => {
     })
 })
 
-describe("an unhonoured pin is reported, never swallowed", () => {
+describe("a model asked for by name is that one or none", () => {
     const requirements: EngineRequirements = {
         main: { type: "generate", in: "text", out: "text", primary: true },
     }
@@ -370,30 +376,30 @@ describe("an unhonoured pin is reported, never swallowed", () => {
             model: `codex:${frontier.id}`,
         })
 
-        expect(result.bound).toHaveLength(1)
-        expect(result.unhonoured?.pin).toBe(`codex:${frontier.id}`)
-        expect(result.unhonoured?.reason).toContain("another route")
+        // The same model by another route is somebody else's bill.
+        expect(result.bound).toMatchObject([{ capability: { provider: "codex", id: frontier.id } }])
+        expect(result.bound[0]?.absent).toContain("another route")
     })
 
     test("a provider that is there is not called missing for want of one model", () => {
         const result = resolveEngines(requirements, [frontier], { model: `${frontier.provider}:gone` })
-        expect(result.unhonoured?.reason).toBe(`"${frontier.provider}" has no model of that name that can do this`)
+        expect(result.bound[0]?.absent).toBe(`"${frontier.provider}" has no model of that name that can do this`)
     })
 
     test("says so when nothing supplies the model at all", () => {
         const result = resolveEngines(requirements, [frontier], { model: "nonexistent-model" })
 
-        expect(result.unhonoured?.reason).toContain("nonexistent-model")
+        expect(result.bound[0]?.absent).toContain("nonexistent-model")
     })
 
     test("a honoured pin reports nothing", () => {
         const result = resolveEngines(requirements, [frontier], { model: `axon:${frontier.id}` })
 
-        expect(result.unhonoured).toBeUndefined()
+        expect(result.bound[0]?.absent).toBeUndefined()
     })
 
     test("no pin reports nothing", () => {
-        expect(resolveEngines(requirements, [frontier]).unhonoured).toBeUndefined()
+        expect(resolveEngines(requirements, [frontier]).bound[0]?.absent).toBeUndefined()
     })
 })
 
@@ -453,7 +459,7 @@ describe("route preference", () => {
         })
 
         expect(result.bound[0]?.capability.provider).toBe("axon")
-        expect(result.unhonoured).toBeUndefined()
+        expect(result.bound[0]?.absent).toBeUndefined()
     })
 
     test("ranking without an order still resolves", () => {
@@ -526,14 +532,14 @@ describe("the stand-in", () => {
         for (const [declared, chosen] of [[Mock(), "default"], [Mock({ hello: "hi" }), "custom"]] as const) {
             const offered = await buildProvider(declared, { env: {}, cloud: undefined }).catalogue()
             for (const model of ["mock:mock", "mock"]) {
-                const { bound, unhonoured } = resolveEngines({ main: { type: "generate", in: "text", out: "text", primary: true } }, [real, ...offered], { model: model })
+                const { bound } = resolveEngines({ main: { type: "generate", in: "text", out: "text", primary: true } }, [real, ...offered], { model: model })
                 expect(bound[0]!.capability).toMatchObject({ provider: "mock", id: chosen })
-                expect(unhonoured).toBeUndefined()
+                expect(bound[0]!.absent).toBeUndefined()
             }
         }
     })
 
     test("no other provider's name stands for its models", () => {
-        expect(resolveEngines({ main: { type: "generate", in: "text", out: "text", primary: true } }, [real], { model: "local:local" }).unhonoured).toBeDefined()
+        expect(resolveEngines({ main: { type: "generate", in: "text", out: "text", primary: true } }, [real], { model: "local:local" }).bound[0]!.absent).toBeDefined()
     })
 })

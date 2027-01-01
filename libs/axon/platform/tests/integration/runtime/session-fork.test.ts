@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Sessions } from "@arcforge/platform/build/runtime"
+import { home } from "@arcforge/session"
 
 /**
  * Forking and renaming a session — both act on ONE log, by path.
@@ -16,14 +17,14 @@ import { Sessions } from "@arcforge/platform/build/runtime"
 
 type Fixture = { dir: string; sessions: ReturnType<typeof Sessions> }
 
-async function withSessions(fn: (ctx: Fixture) => Promise<void>): Promise<void> {
+async function withSessions(fn: (ctx: Fixture) => Promise<void>, running = false): Promise<void> {
     const dir = await mkdtemp(join(tmpdir(), "axon-test-fork-"))
     try {
         // list() needs a store to enumerate profiles; fork/rename take a path
         // and never touch it, which is the point of them being path-addressed.
         const sessions = Sessions({
             store: { profiles: { active: () => null } } as never,
-            isRunning: () => false,
+            isRunning: () => running,
         })
         await fn({ dir, sessions })
     } finally {
@@ -186,6 +187,56 @@ describe("sessions.rename", () => {
             // One header line, still. A rewrite that appended would leave the
             // file with two, and every reader takes line 1.
             expect((await readFile(path, "utf-8")).trim().split("\n")).toHaveLength(1)
+        })
+    })
+
+    test("a session named while it is being written keeps what is said next", async () => {
+        await withSessions(async ({ dir, sessions }) => {
+            const logs = home.data.sessions
+            const file = logs.path(dir, "held")
+            await logs.open(dir, "held", null)
+            await logs.append(dir, "held", { type: "one" })
+            await logs.identify(dir, "held", "@axon/zeno")
+
+            // The writer keeps its handle throughout, as another process's would be kept.
+            await Promise.all([
+                ...Array.from({ length: 50 }, (_, index) => logs.append(dir, "held", { type: `said ${index}` })),
+                sessions.rename(file, "Größe"),
+            ])
+            await logs.append(dir, "held", { type: "last" })
+
+            expect(await header(file)).toMatchObject({ title: "Größe", agentId: "@axon/zeno" })
+            expect(await logs.read(dir, "held")).toHaveLength(52)
+            await home.close(dir, "held")
+        }, true)
+    })
+
+    test("an older log is not renamed under its writer, and is given room when it is next opened", async () => {
+        await withSessions(async ({ dir, sessions }) => {
+            await mkdir(join(dir, "sessions"))
+            const file = await log(join(dir, "sessions"), "old", [{ type: "one" }])
+            const before = await readFile(file, "utf-8")
+
+            await expect(sessions.rename(file, "mine")).rejects.toMatchObject({ code: "AX-SESSION-011" })
+            expect(await readFile(file, "utf-8")).toBe(before)
+
+            await home.data.sessions.open(dir, "old", "@axon/zeno")
+            await home.data.sessions.append(dir, "old", { type: "two" })
+            await sessions.rename(file, "mine")
+            await home.data.sessions.append(dir, "old", { type: "three" })
+
+            expect((await header(file)).title).toBe("mine")
+            expect(await home.data.sessions.read(dir, "old")).toEqual([{ type: "one" }, { type: "two" }, { type: "three" }])
+            await home.close(dir, "old")
+        }, true)
+    })
+
+    test("refuses a name there is no room for, and leaves the log as it was", async () => {
+        await withSessions(async ({ dir, sessions }) => {
+            const file = await log(dir, "77777777-7777-7777-7777-777777777777")
+            const before = await readFile(file, "utf-8")
+            await expect(sessions.rename(file, "x".repeat(2000))).rejects.toMatchObject({ code: "AX-SESSION-010" })
+            expect(await readFile(file, "utf-8")).toBe(before)
         })
     })
 })

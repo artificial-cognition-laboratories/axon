@@ -25,6 +25,7 @@ function runtime(over: Partial<RuntimeForAgent["kernel"]> & { update?: RuntimeFo
         // `server` and `axon` complete RuntimeForAgent. AgentRuntime dispatches
         // `serve` and `prompts` through them, so a fixture without them is a
         // runtime the adapter could never actually be handed.
+        session: { media: { keep: async (bytes, mime) => ({ uri: "file:///kept.jpg", mime: mime, bytes: bytes.byteLength }) }, stimuli: { ingest: async () => {} } },
         server: { get handler() { return () => new Response("ok") } },
         axon: {
             prompt: async () => "",
@@ -131,5 +132,22 @@ describe("AgentRuntime — the other three verbs", () => {
         const agent = AgentRuntime(runtime({ shutdown: async reason => { why = reason; return {} } }))
         await agent.shutdown()
         expect(why).toBe("supervisor")
+    })
+})
+
+describe("AgentRuntime — a sense it was lent", () => {
+    it("keeps the picture beside the session, and gives the mind only a reference to it", async () => {
+        const kept: string[] = []
+        const seen: unknown[] = []
+        const agent = AgentRuntime({
+            ...runtime(),
+            session: {
+                media: { keep: async (bytes, mime) => { kept.push(Buffer.from(bytes).toString()); return { uri: "file:///1.jpg", mime: mime, bytes: bytes.byteLength } } },
+                stimuli: { ingest: async (type, data) => { seen.push([type, data]) } },
+            },
+        })
+        await agent.sense({ channel: "/screen", mime: "image/jpeg", data: Buffer.from("a picture").toString("base64"), sensed: 12 })
+        expect(kept).toEqual(["a picture"])
+        expect(seen).toEqual([["cognet:stimulus:visual", { channel: "/screen", kind: "image", sensed: 12, ref: { uri: "file:///1.jpg", mime: "image/jpeg", bytes: 9 } }]])
     })
 })

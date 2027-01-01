@@ -34,6 +34,8 @@ export type KernelCognet = {
      * sensor names the few kinds worth a thought.
      */
     readonly wakeOn?: readonly string[]
+    /** Which streams reach this brain, by channel. Absent = all of them. */
+    readonly streams?: readonly string[]
     load(abi: KernelAbi): Promise<void>
     wake(wake: CognetWake): Promise<void>
     update(blueprint: AxonBlueprint): Promise<void> | void

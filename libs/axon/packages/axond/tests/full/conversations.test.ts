@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { workplace } from "@arcforge/platform/build/runtime"
 import { Platform } from "@arcforge/platform/platform"
 import { Axond } from "../../src/axond"
 import { Conversations } from "../../src/conversations/index"
@@ -23,7 +24,12 @@ async function scratch(): Promise<string> {
     return dir
 }
 
-async function setup() {
+/** The default mind, as it is here, around a scripted model that holds its own conversation. */
+const CONVERSING = `import mind from ${JSON.stringify(join(import.meta.dir, "../../../../../../registry/cognets/default-mk2/cognet.config"))}
+export default defineAgent({ cognet: mind, providers: [{ provider: "mock-converse" }], policy: { shell: { allow: ["*"] } } })
+`
+
+async function setup(config = `export default defineAgent({ providers: [Mock()], model: "mock:mock" })\n`) {
     const store = await scratch()
     const seed = Platform({ version: TEST_VERSION, ...TEST_FRAMEWORK, store: store })
     seed.store.profiles.save(TEST_USER.id, { user: { id: TEST_USER.id, email: TEST_USER.email }, auth: { apiKey: TEST_USER.apiKey } })
@@ -42,19 +48,23 @@ async function setup() {
         // The daemon's own launcher, on a store that is not the user's.
         launcher: {
             undisturbed: async (ref, work, options) => { await (await platform.agents.resolve(ref)).watcher.during(work, options) },
+            relocatable: async (ref, { session, to }) => { workplace.of({ root: ref, session: session, relocate: to }) },
             escalations: async () => platform.agents.escalations,
             prefer: async (ref, model) => { await (await platform.agents.resolve(ref)).model.set(model) },
             async launch(ref, input = {}): Promise<Launched> {
-                const instance = await platform.agents.spawn(await platform.agents.resolve(ref), input.session ? { session: input.session } : {})
+                const instance = await platform.agents.spawn(await platform.agents.resolve(ref), {
+                    ...(input.session ? { session: input.session } : {}),
+                    ...(input.workspace !== undefined ? { workspace: input.workspace } : {}), ...(input.relocate !== undefined ? { relocate: input.relocate } : {}),
+                })
                 if (instance.source.kind !== "linked") throw new Error("expected a linked agent")
                 const agent = instance.source.agent
                 last = agent.link as unknown as typeof last
-                return { session: instance.sessionId, name: "test", root: ref, workspace: ref, pid: agent.pid, tier: agent.tier, blueprint: agent.blueprint, reload: () => agent.reload(), link: agent.link, bus: agent.bus, engines: agent.engines ?? null, record: agent.session, stop: () => platform.agents.stop(instance.sessionId) }
+                return { session: instance.sessionId, name: "test", root: ref, workspace: instance.workspace!, pid: agent.pid, tier: agent.tier, blueprint: agent.blueprint, background: () => agent.background(), reload: () => agent.reload(), link: agent.link, bus: agent.bus, engines: agent.engines ?? null, record: agent.session, stop: () => platform.agents.stop(instance.sessionId) }
             },
         },
     })
     const project = await platform.projects.create("agent", { name: `chat-${crypto.randomUUID().slice(0, 8)}`, dir: await scratch() })
-    await writeFile(join(project.root, "axon.config.ts"), `export default defineAgent({ providers: [Mock()], model: "mock:mock" })\n`)
+    await writeFile(join(project.root, "axon.config.ts"), config)
     const session = crypto.randomUUID()
     const file = join(project.root, ".agent/data/sessions", `${session}.jsonl`)
     stops.push(async () => { conversations.dispose(); await axond.agents.dispose() })
@@ -71,6 +81,23 @@ async function setup() {
 }
 
 describe("a conversation held by the daemon", () => {
+    test("is put to work in another folder until it's spoken to, and keeps that one from wherever it's taken up", async () => {
+        const { conversations, agent, session, log, until } = await setup()
+        const [first, second, elsewhere] = [await scratch(), await scratch(), await scratch()]
+        const works = (): unknown => log().findLast(line => line.type === "axon:boot:start")?.data.workspace
+        await conversations.open({ agent: agent, session: session, workspace: first })
+        expect(works()).toBe(first)
+        await conversations.relocate({ agent: agent, session: session, to: second })
+        expect(works()).toBe(second)
+        await conversations.say({ agent: agent, session: session, text: "hello" })
+        await until("kernel:run:complete")
+        await expect(conversations.relocate({ agent: agent, session: session, to: first })).rejects.toThrow("spoken to")
+        await conversations.close(session)
+        await conversations.open({ agent: agent, session: session, workspace: elsewhere })
+        await until("axon:boot:start", 3)
+        expect(works()).toBe(second)
+    }, 60_000)
+
     test("starts under the id it is given, answers, stops, and carries on in the same log", async () => {
         const { conversations, agent, session, log, until, axond } = await setup()
         const opening = conversations.open({ agent, session })
@@ -122,4 +149,91 @@ describe("a conversation held by the daemon", () => {
         expect(await until("process:policy:decision", 2)).toMatchObject({ allow: true })
         expect(await conversations.answer({ session, id: String(id), allow: true, always: false })).toBe(false)
     }, 120_000)
+
+    test("a command put in the background leaves the agent at rest, and it says so when that is done", async () => {
+        const { conversations, agent, session, log, until } = await setup(CONVERSING)
+        await conversations.open({ agent, session })
+        const outputs = () => log().filter(line => line.type === "cognet:output:text").map(line => line.data.content).join("")
+        const working = () => (log().findLast(line => line.type === "cognet:activity")?.data.working ?? []) as string[]
+        expect(await conversations.background(session)).toBe(false)
+        await conversations.say({ agent, session, text: "sleep 3000" })
+        await until("cognet:output:step")
+        expect(await conversations.background(session)).toBe(true)
+        await until("cognet:settled")
+        for (let i = 0; i < 50 && working().length > 0; i++) await Bun.sleep(20)
+        expect(working()).toEqual([])
+        expect(outputs()).toContain("it goes on")
+        expect(outputs()).not.toContain("the command finished")
+
+        // Spoken to meanwhile, it answers as ever.
+        await conversations.say({ agent, session, text: "hello" })
+        await until("cognet:settled", 2)
+        expect(outputs()).toContain("you said hello")
+
+        await until("axon:background", 2)
+        for (let i = 0; i < 100 && !outputs().includes("the command finished"); i++) await Bun.sleep(20)
+        expect(outputs()).toContain("you said the command finished")
+        expect(log().filter(line => line.type === "axon:error")).toEqual([])
+    }, 120_000)
+
+    test("stopping one in the middle of a turn is not recorded as a failure", async () => {
+        const { conversations, agent, session, log, until } = await setup(CONVERSING)
+        await conversations.open({ agent, session })
+        await conversations.say({ agent, session, text: "sleep 60000" })
+        await until("cognet:output:step")
+        await conversations.close(session)
+        expect(log().filter(line => line.type === "axon:error")).toEqual([])
+    }, 120_000)
+
+    test("nor is stopping one that is listening for something in the background", async () => {
+        const { conversations, agent, session, log, until } = await setup(CONVERSING)
+        await conversations.open({ agent, session })
+        await conversations.say({ agent, session, text: "sleep 60000" })
+        await until("cognet:output:step")
+        await conversations.background(session)
+        await until("cognet:settled")
+        await Bun.sleep(200)
+        await conversations.close(session)
+        await Bun.sleep(200)
+        expect(log().filter(line => line.type === "axon:error")).toEqual([])
+    }, 120_000)
+
+    test("is shown a screen it doesn't look at: the pictures are kept with the session, and nothing wakes, is said or is logged", async () => {
+        const { conversations, agent, session, log } = await setup(CONVERSING)
+        await conversations.open({ agent: agent, session: session })
+        expect(conversations.takes({ session: session, channel: "/screen" })).toBe(false)
+        // Its first wake is its own, to make ready.
+        await Bun.sleep(1_000)
+        const before = log().map(line => line.type).filter(type => type !== "axon:usage")
+        for (let i = 0; i < 20; i++) expect(await conversations.sense({ session: session, channel: "/screen", mime: "image/jpeg", data: Buffer.from(`picture ${i}`).toString("base64"), sensed: i })).toBe(true)
+        await Bun.sleep(1_000)
+        expect(log().map(line => line.type).filter(type => type !== "axon:usage")).toEqual(before)
+        const data = join(agent, ".agent/data")
+        const seen = readFileSync(join(data, "sensory", session, "000000.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line) as { type: string; data: { channel: string; ref: { uri: string } } })
+        expect(seen.map(({ type, data }) => `${type} ${data.channel}`)).toEqual(Array(20).fill("cognet:stimulus:visual /screen"))
+        expect(readFileSync(new URL(seen.at(-1)!.data.ref.uri), "utf8")).toBe("picture 19")
+        // And what is said to it still arrives.
+        await conversations.say({ agent: agent, session: session, text: "hello" })
+        for (let i = 0; i < 200 && !log().some(line => line.type === "cognet:output:text"); i++) await Bun.sleep(50)
+        expect(log().some(line => line.type === "cognet:output:text")).toBe(true)
+    }, 60_000)
+
+    test("started again in the same session, is shown the newest of a screen where a reader looks for it", async () => {
+        const { conversations, agent, session } = await setup(CONVERSING)
+        const show = async (from: number, to: number) => {
+            for (let i = from; i < to; i++) expect(await conversations.sense({ session: session, channel: "/screen", mime: "image/jpeg", data: Buffer.from(`picture ${i}`).toString("base64"), sensed: i })).toBe(true)
+        }
+        await conversations.open({ agent: agent, session: session })
+        await show(0, 3)
+        await conversations.close(session)
+        await conversations.open({ agent: agent, session: session })
+        await show(3, 6)
+        await Bun.sleep(500)
+        const dir = join(agent, ".agent/data", "sensory", session)
+        const parts = readdirSync(dir).filter(name => name.endsWith(".jsonl")).sort()
+        // The live end is the last part by name: what Fleet's preview reads.
+        const newest = readFileSync(join(dir, parts.at(-1)!), "utf8").trim().split("\n").map(line => JSON.parse(line) as { data: { ref: { uri: string } } })
+        expect(readFileSync(new URL(newest.at(-1)!.data.ref.uri), "utf8")).toBe("picture 5")
+        expect(parts.length).toBe(2)
+    }, 60_000)
 })

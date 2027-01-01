@@ -5,8 +5,9 @@ import type {
     EngineResolution,
     EngineUnmet,
 } from "@arcforge/types"
+import { absent } from "./absent"
 import { preference, reject, type ProviderOrder } from "./match"
-import { matchesPin, parsePin, type ModelPin } from "./pin"
+import { matchesPin, parsePin } from "./pin"
 
 /** How many preferred modalities one candidate supplies. Admission never reads this. */
 function preferredCoverage(requirement: EngineRequirements[string], capability: EngineCapability): number {
@@ -74,7 +75,7 @@ export function resolveEngines(
         order?: ProviderOrder
         /**
          * Roles the agent granted a provider by name — `services:` in its
-         * config. Unlike `model`, a grant is not a preference: the role binds
+         * config. Like `model`, a grant is not a preference: the role binds
          * what it names or nothing, and a grant nothing supplies is missing
          * even on an optional role. The user said exactly what to use.
          */
@@ -89,7 +90,6 @@ export function resolveEngines(
 
     const bound: EngineBinding[] = []
     const unmet: EngineUnmet[] = []
-    let unhonoured: EngineResolution["unhonoured"]
 
     const grants = Object.fromEntries(Object.entries(opts.granted ?? {}).map(([role, named]) => [role, { named: named, pin: parsePin(named) }]))
     const forced: string[] = []
@@ -129,11 +129,7 @@ export function resolveEngines(
         if (named && !offered) reasons.push(`names ${named.join(", ")}, which no declared provider supplies`)
 
         // An explicit choice overrides context/structured recommendations, while
-        // input/output compatibility remains mandatory. A pin prefers candidates
-        // rather than requiring them: unavailable or incompatible choices
-        // fall through to ordinary ranking
-        // rather than failing the boot. That is what keeps a published agent
-        // runnable by someone who does not share its author's providers.
+        // input/output compatibility remains mandatory.
         // Preferred modalities rank only among otherwise admissible candidates.
         // They never turn a missing enhancement into an unmet role.
         const ranked = candidates.sort((a, b) =>
@@ -141,19 +137,19 @@ export function resolveEngines(
             || preferredCoverage(requirement, b) - preferredCoverage(requirement, a)
             || rank(a, b),
         )
-        const preferred = pin && role === pinned
-            ? ranked.find(candidate => matchesPin(pin, candidate))
-            : undefined
+        const asked = pin && role === pinned ? pin : null
+        const best = asked ? ranked.find(candidate => matchesPin(asked, candidate)) : ranked[0]
 
-        // A pin that named something the pool cannot supply is recorded, not
-        // swallowed. Distinguishing "wrong provider" from "wrong model" is
-        // what makes the message actionable: one means connect a provider,
-        // the other means the id is wrong.
-        if (pin && role === pinned && !preferred) {
-            unhonoured = { pin: opts.model ?? pin.model, reason: unavailable(pin, catalogue) }
+        // Asked for by name, and not to be had: the role waits for a choice
+        // instead of making one. Only a model that writes can say so when it is
+        // called; a role of any other kind is unmet.
+        if (asked && !best) {
+            const held = absent(role, requirement, asked, catalogue)
+            if (requirement.type === "generate" || requirement.type === "converse") bound.push(held)
+            else unmet.push({ role, requirement, reasons: [held.absent!] })
+            continue
         }
 
-        const best = preferred ?? ranked[0]
         if (!best) {
             unmet.push({ role, requirement, reasons })
             continue
@@ -171,7 +167,6 @@ export function resolveEngines(
         bound,
         unmet,
         missing: unmet.filter(entry => entry.requirement.optional !== true || forced.includes(entry.role)),
-        ...(unhonoured ? { unhonoured } : {}),
     }
 }
 
@@ -189,12 +184,4 @@ export function primaryRole(requirements: EngineRequirements): string | null {
     if (declared) return declared[0]
     if (requirements.main) return "main"
     return null
-}
-
-/** Why nothing answers to a pin. */
-function unavailable(pin: ModelPin, catalogue: readonly EngineCapability[]): string {
-    if (pin.provider === undefined) return `no declared provider supplies "${pin.model}"`
-    if (catalogue.some(candidate => candidate.provider === pin.provider)) return `"${pin.provider}" has no model of that name that can do this`
-    const elsewhere = catalogue.some(candidate => candidate.id === pin.model)
-    return `no "${pin.provider}" provider is declared${elsewhere ? " — the model exists on another route" : `, and no candidate matches "${pin.model}"`}`
 }

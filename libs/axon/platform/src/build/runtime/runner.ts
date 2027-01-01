@@ -19,6 +19,8 @@ export type Talking = {
     /** The last turn was stopped by a person. */
     interrupted: boolean
     turns: Turn[]
+    /** Commands and helpers it has going beside the conversation. */
+    background: number
 }
 
 /** Talking to an agent that others may be talking to as well: one queue, whoever speaks. */
@@ -31,6 +33,8 @@ export type AgentTalk = {
     script(name: string, args: Record<string, unknown>): Promise<void>
     /** Stop the turn under way; what is waiting starts the next. False when there is nothing to stop. */
     interrupt(): boolean
+    /** Let what the turn is waiting on go on in the background. False when there is nothing that can. */
+    background(): Promise<boolean>
 }
 
 /** An agent another process runs, as everyone who has it open holds it. */

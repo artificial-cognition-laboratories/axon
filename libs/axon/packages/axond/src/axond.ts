@@ -8,6 +8,7 @@ import { Agents, Credential, Programs, Supervise, Usage } from "./agents/index"
 import { Models, Runtimes } from "./models/index"
 import { Jobs, Runner, Workspaces, type Job } from "./jobs/index"
 import { Conversations, Places } from "./conversations/index"
+import { Shares } from "./shares/index"
 import { Doors, Embark, Launcher } from "./launcher/index"
 import { Schedule } from "./schedule/index"
 import { Controls } from "./controls/index"
@@ -281,7 +282,10 @@ export function Axond(opts: AxondOpts = {}) {
         },
         places: Places({ path: join(paths.root, "places.json") }),
         doors: doors,
+        stopped: session => shares.left(session),
     })
+    /** Screens and windows lent to them, chosen in the desktop's own picker. */
+    const shares = Shares({ conversations: conversations })
     const runner = Runner({
         launcher: launcher,
         report: {
@@ -376,6 +380,7 @@ export function Axond(opts: AxondOpts = {}) {
             machine: machine,
             agents: agents,
             conversations: conversations,
+            shares: shares,
             models: models,
             programs: { list: () => programs.list() },
             jobs: jobs,
@@ -426,6 +431,7 @@ export function Axond(opts: AxondOpts = {}) {
         models: models,
         dictation: dictation,
         conversations: conversations,
+        shares: shares,
         agents: agents,
         labs: labs,
     })
@@ -445,6 +451,7 @@ export function Axond(opts: AxondOpts = {}) {
         machine: machine,
         agents: agents,
         conversations: conversations,
+        shares: shares,
         programs: programs,
         models: models,
         jobs: jobs,

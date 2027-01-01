@@ -127,6 +127,13 @@ describe("names with spaces in them", () => {
         expect(address.parse("world://localhost/minecraft/Cave Wars").world).toBe("Cave Wars")
     })
 
+    test("a world's named as people name them, and a name still can't hold a separator", () => {
+        const connection = address.parse(`world://localhost/terraverse/${encodeURIComponent("Ana's world (2)")}`)
+        expect(connection.world).toBe("Ana's world (2)")
+        expect(address.parse(address.format(connection))).toEqual(connection)
+        expect(() => address.parse("world://localhost/terraverse/a%2Fb")).toThrow()
+    })
+
     test("a broken escape is said, not handed to a lab", () => {
         expect(() => address.parse("world://localhost/minecraft/Cave%2")).toThrow(/escaped properly/)
     })

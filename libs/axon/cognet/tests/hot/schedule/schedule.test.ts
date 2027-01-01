@@ -676,6 +676,23 @@ describe("Schedule: async systems", () => {
         expect(stage.of("cognet:activity").map(one => one.working)).toEqual([["listen"]])
     })
 
+    it("is at rest while all it has in flight is only waiting", async () => {
+        const slow = gate()
+        const stage = world()
+        let resting = false
+        const { schedule: mind } = continuous([sys("listen", { on: [clock], async run({ waiting }) {
+            if (resting) waiting()
+            await slow.shut
+        } })], stage)
+        await mind.run(at(0))
+        resting = true
+        slow.open()
+        await flush()
+        await mind.run(at(1))
+        await mind.run(at(2))
+        expect(stage.of("cognet:activity").map(one => one.working)).toEqual([["listen"], []])
+    })
+
     it("settles a stimulus only once every reader is done with it — an async reader when its run lands", async () => {
         const slow = gate()
         const stage = world()

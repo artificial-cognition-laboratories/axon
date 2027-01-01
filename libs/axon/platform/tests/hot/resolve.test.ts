@@ -96,6 +96,22 @@ describe("Resolve", () => {
         })
     })
 
+    describe("known", () => {
+        test("names the watched checkout when an installed copy has the same name", async () => {
+            const f = await fixture()
+            const elsewhere = join(f.root, "work")
+            await agentDir(f.agentsRoot, "scout")
+            const scout = await agentDir(elsewhere, "scout")
+            await f.store.profiles.active()!.agents.watch(elsewhere)
+
+            const resolve = Resolve({ store: f.store, cwd: f.root })
+            expect(resolve.known("scout")).toMatchObject({ root: scout, name: "scout" })
+            expect(resolve.known(scout)).toMatchObject({ root: scout, name: "scout" })
+            expect(resolve.known("nobody")).toBeNull()
+            await f.cleanup()
+        })
+    })
+
     describe("names", () => {
         test("finds an installed agent", async () => {
             const f = await fixture()

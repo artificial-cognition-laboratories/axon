@@ -88,6 +88,9 @@ export function Runtime(opts: RuntimeOpts) {
          */
         resolve: instances.resolve,
 
+        /** Who a target is, when that is certain without opening it — what to show while it boots. */
+        known: resolve.known,
+
         /**
          * The host surface a running agent calls into — one agent asking the
          * platform to run work on another. Exposed because it is a real part of

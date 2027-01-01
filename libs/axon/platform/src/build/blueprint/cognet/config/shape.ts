@@ -19,6 +19,7 @@ const FIELDS: { [K in keyof Required<CognetConfig>]: Field<K> } = {
         return wrong(`${path}.kind`, `"continuous", "reactive" or "invocation"`)
     },
     wakeOn: (value, path) => is.array(value, path).map((one, i) => is.string(one, `${path}[${i}]`)) as CognetConfig["wakeOn"] & {},
+    streams: (value, path) => is.array(value, path).map((one, i) => stream(one, `${path}[${i}]`)),
     stimuli: (value, path) => is.object(value, path) as CognetConfig["stimuli"] & {},
     maxTicksPerWake: (value, path) => is.positive(value, path),
     threads: (value, path) => value === "auto" ? "auto" : is.count(value, path),
@@ -52,6 +53,12 @@ function fields(value: Literal): CognetConfig {
         if (!(config.uses as Record<string, unknown> | undefined)?.[name]) wrong(`suggests.${name}`, "a use declared in `uses`")
     }
     return config as CognetConfig
+}
+
+/** A stream, named by its channel: `/screen`. */
+function stream(value: Literal, path: string): string {
+    const channel = is.string(value, path)
+    return /^(\/[\w-]+)+$/.test(channel) ? channel : wrong(path, "a stream's channel, like `/screen`")
 }
 
 function use(value: Literal, path: string): ServiceUse {

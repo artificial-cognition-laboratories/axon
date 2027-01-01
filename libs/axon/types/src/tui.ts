@@ -349,7 +349,7 @@ export type BuiltinMode =
     | "model"
     | "session"
     | "agent"
-    | "instance"
+    | "subagent"
     | "voice"
     | "help"
     | "history"
@@ -416,13 +416,10 @@ export type AgentTarget = {
 }
 
 /**
- * Agents, addressed the way the TUI addresses them: you START by name and then
- * everything else is BY INSTANCE.
+ * The agents this terminal runs: the one on screen, and any opened beside it from an editor.
  *
- * That split is not incidental. One agent can have many live instances — that
- * is what `spawn` twice gives you — so a verb taking a name has no answer for
- * "which one", and collapsing the two would make siblings unreachable from
- * extensions.
+ * Each is addressed by id, since the same agent can be open in two conversations. Starting one is
+ * `tui.nav(name)`: the terminal shows one agent, so starting is a switch.
  */
 export type AxonAgents = {
     /** Every agent that can be started, with its live instances. */
@@ -436,25 +433,6 @@ export type AxonAgents = {
 
     /** The instance currently on screen, or null when nothing is running. */
     focused: () => AgentInstance | null
-
-    /**
-     * Boot a new instance of an agent IN THE BACKGROUND, resolving once it is
-     * live. The view does not change.
-     *
-     * Always a NEW instance — this is the sibling verb.
-     *
-     * Background is the whole point: a config that booted two agents would
-     * otherwise have them race for the screen, and neither asked to be looked
-     * at. Showing one is a separate, explicit act — `tui.nav(name)` goes to an
-     * agent (booting one if none is live), and `agents.focus(id)` goes to a
-     * specific instance.
-     *
-     * Returns the instance, which is what makes a workflow composable: the id
-     * is how every other verb here addresses it, and one agent may have many
-     * live instances, so "the one I just started" cannot be recovered from the
-     * name afterwards.
-     */
-    spawn: (name: string) => Promise<AgentInstance>
 
     /** Put an instance on screen. Throws if it is not running. */
     focus: (id: string) => void
@@ -489,13 +467,6 @@ export type AxonAgents = {
      * defined in terms of what the user is looking at, so a per-instance send
      * would need its own answer to a question the focused path already answers
      * correctly.
-     *
-     * Note that `spawn()` does NOT focus what it starts, so sending to a
-     * freshly spawned agent means going to it first:
-     *
-     *     const reviewer = await agents.spawn("@axon/reviewer")
-     *     agents.focus(reviewer.id)
-     *     await agents.send("review main")
      */
     send: (content: string) => Promise<void>
 

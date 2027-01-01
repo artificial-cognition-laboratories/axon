@@ -54,7 +54,9 @@ const INFO_TYPES = new Set<string>([
     "axon:script:failed",
     "axon:script:interrupted",
 
-    "compress",         // history was rewritten — explains a shifted timeline
+    // The conversation was summed up to make room — explains a model that
+    // remembers the gist of what came before, and not the details.
+    "axon:compact:complete",
 
     // A scanner could not read something the user wrote — a tool that will not
     // compile, a module whose declarations failed, a prompt that would not

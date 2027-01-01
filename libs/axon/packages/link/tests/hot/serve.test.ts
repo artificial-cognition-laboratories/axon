@@ -10,6 +10,7 @@ import { AgentRuntime, type RuntimeForAgent } from "../../src/runtime"
 function runtime(): RuntimeForAgent {
     return {
         kernel: { request: async () => ({}), ingest: async () => {}, interrupt: () => {}, run: async () => ({}) },
+        session: { media: { keep: async (bytes, mime) => ({ uri: "file:///kept.jpg", mime: mime, bytes: bytes.byteLength }) }, stimuli: { ingest: async () => {} } },
         server: { get handler() { return () => new Response("served") } },
         axon: { prompt: async () => "", prompts: { list: () => [], renderEntry: async () => "" } },
         update: async () => ({}),

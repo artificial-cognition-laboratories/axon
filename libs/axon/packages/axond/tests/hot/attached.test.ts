@@ -23,6 +23,7 @@ async function setup() {
     let listener: ((type: string, event: unknown) => void) | null = null
     let turn: ReturnType<typeof Promise.withResolvers<{ ok: boolean; interrupted?: boolean }>> | null = null
     let handler: EscalationHandler | null = null
+    let stopping: Promise<void> | null = null
 
     /** The agent commits something: its log first, then everyone listening. */
     function commit(type: string, data: unknown): void {
@@ -37,7 +38,8 @@ async function setup() {
             places: { of: () => null, keep: () => {}, forget: () => {} },
             doors: { ready: async asked => ({ asked: asked, world: asked }), again: async place => place },
             launcher: {
-                undisturbed: (_root, work) => work(),
+                relocatable: async () => {},
+            undisturbed: (_root, work) => work(),
                 prefer: async () => {},
                 escalations: async () => ({ handle(next: EscalationHandler) { handler = next; return () => {} }, attached: true, ask: () => null,
                     decide: async (context, call) => (await handler!({ id: "r", call: call.id, agent: context.agent, sessionId: context.sessionId, fn: call.fn, subject: "x" })).allow }),
@@ -62,7 +64,7 @@ async function setup() {
                             ingest: async ({ content }) => { heard.push(`+${String(content)}`) },
                             interrupt: () => { turn?.resolve({ ok: true, interrupted: true }) },
                         },
-                        stop: async () => { alive.delete(input.session!) },
+                        stop: async () => { await stopping; alive.delete(input.session!) },
                     }
                 },
             },
@@ -92,6 +94,8 @@ async function setup() {
         open, commit, heard, hosts, alive, log, asked, until,
         finish: () => turn!.resolve({ ok: true }),
         get conversations() { return running.conversations },
+        /** Agents take until `until` to stop. */
+        slowly(until: Promise<void>) { stopping = until },
         async restart() { await running.stop(); running = daemon() },
     }
 }
@@ -186,6 +190,20 @@ describe("several interfaces on one agent", () => {
         await detached.leave("detach")
         await Bun.sleep(20)
         expect([...alive]).toEqual(["one"])
+    })
+
+    test("one reopened while it is still stopping starts again once it has", async () => {
+        const { open, hosts, slowly } = await setup()
+        const stopped = Promise.withResolvers<void>()
+        slowly(stopped.promise)
+        const first = await open()
+        await first.leave("quit")
+        const again = open()
+        await Bun.sleep(20)
+        expect(hosts).toHaveLength(1)
+        stopped.resolve()
+        await (await again).talk.say(said("still here"))
+        expect(hosts).toHaveLength(2)
     })
 
     test("everyone is told when it stops", async () => {
