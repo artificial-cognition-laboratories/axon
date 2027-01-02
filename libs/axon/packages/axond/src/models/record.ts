@@ -13,6 +13,7 @@ export function record(input: {
     /** What the source reports, when it reports one — see the defaults below. */
     type?: WeightEngineType
     capability?: ModelCapability
+    task?: string | null
     in?: Modality[]
     out?: Modality[]
     downloads?: number | null
@@ -30,6 +31,7 @@ export function record(input: {
         // no task, and filing it under a capability it may not have is worse
         // than admitting we do not know. A listing carries the real answer.
         capability: input.capability ?? "other",
+        task: input.task ?? null,
         runtime: input.runtime,
         type: input.type ?? "transform",
         in: input.in ?? [],

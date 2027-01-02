@@ -1,5 +1,6 @@
 import { err } from "@arcforge/err"
 import type { AxonEngineRequest, AxonEngineRawEvent, WeightEngineType } from "@arcforge/types"
+import type { TrialAnswering, TrialRequest } from "./trial"
 import type { ModelRuntime } from "./types"
 
 /**
@@ -47,6 +48,13 @@ export type LoadedWeight = {
     chat?(request: AxonEngineRequest): AsyncGenerator<AxonEngineRawEvent>
 
     generate?(input: { prompt: string; maxTokens?: number; temperature?: number }): Promise<string>
+
+    /**
+     * Answer whatever a person puts to it, as something that can be drawn.
+     * Present on a runtime that knows itself how each kind of model is asked;
+     * for the rest, `Trial` knows.
+     */
+    answer?(request: TrialRequest, signal: AbortSignal): TrialAnswering
 
     /**
      * One shot in, one shot out. Present when `engine` is "transform".
@@ -117,7 +125,22 @@ export type ModelAdapter = {
      * refusing to claim is a routing answer, failing to load is a fault, and
      * collapsing them would let a corrupt weight look like an unsupported one.
      */
-    load(path: string): Promise<LoadedWeight>
+    load(path: string, as?: LoadAs): Promise<LoadedWeight>
+
+    /**
+     * Whether it finds a way to fit in the `room` it is given, or refuses
+     * itself: squeezed, in turns, on the processor. Any other is loaded at the
+     * size it is, and the machine is asked for that before.
+     */
+    readonly fits?: true
+}
+
+/** What is known of a weight that its own files do not say. */
+export type LoadAs = {
+    /** What it is for, as Hugging Face names it. Null when it does not say. */
+    task: string | null
+    /** Graphics memory it may take, in bytes: what is free of what Axon may use. Null when nobody has said, or nobody can measure. */
+    room: number | null
 }
 
 /**
@@ -154,7 +177,7 @@ export function Adapters(adapters: readonly ModelAdapter[] = []) {
          * this file" is the one answer a caller can act on, and a silent null
          * would surface later as a model that is somehow never resident.
          */
-        async load(path: string): Promise<{ runtime: ModelRuntime; weight: LoadedWeight }> {
+        async load(path: string, as?: LoadAs): Promise<{ runtime: ModelRuntime; weight: LoadedWeight }> {
             const adapter = this.for(path)
             if (!adapter) {
                 throw err("MODEL_NO_RUNTIME", {
@@ -162,7 +185,7 @@ export function Adapters(adapters: readonly ModelAdapter[] = []) {
                     context: { path: path, runtimes: adapters.map(entry => entry.runtime) },
                 })
             }
-            return { runtime: adapter.runtime, weight: await adapter.load(path) }
+            return { runtime: adapter.runtime, weight: await adapter.load(path, as) }
         },
     }
 }

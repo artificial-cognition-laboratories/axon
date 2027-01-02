@@ -26,6 +26,7 @@ export type ParsedModel = {
     /** Optional provider capability metadata carried into the machine cache. */
     traits?: {
         capability?: string
+        task?: string
         type?: "generate" | "transform" | "stream"
         in?: string[]
         out?: string[]
@@ -68,9 +69,10 @@ export function parseModel(key: string, ref: ModelRef): ParsedModel {
             ...(ref.set ? { set: true } : {}),
             rev: ref.rev ?? "main",
             ...(ref.sha256 ? { sha256: ref.sha256 } : {}),
-            ...((ref.capability || ref.type || ref.in || ref.out) ? {
+            ...((ref.capability || ref.task || ref.type || ref.in || ref.out) ? {
                 traits: {
                     ...(ref.capability ? { capability: ref.capability } : {}),
+                    ...(ref.task ? { task: ref.task } : {}),
                     ...(ref.type ? { type: ref.type } : {}),
                     ...(ref.in ? { in: ref.in } : {}),
                     ...(ref.out ? { out: ref.out } : {}),

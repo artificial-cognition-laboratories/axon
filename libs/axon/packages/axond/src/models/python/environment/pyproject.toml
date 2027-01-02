@@ -1,0 +1,36 @@
+# What Python models run with. Run `uv lock` after a change: an installed environment is known by its lock.
+[project]
+name = "axon-runtime-python"
+version = "1.0.0"
+requires-python = "==3.13.*"
+dependencies = [
+    "torch",
+    "torchvision",
+    "transformers",
+    "diffusers",
+    "sentence-transformers",
+    "accelerate",
+    "bitsandbytes",
+    "safetensors",
+    "timm",
+    "pillow",
+    "sentencepiece",
+    "protobuf",
+    "tiktoken",
+    "einops",
+    "av",
+    "peft",
+    "ftfy",
+]
+
+[[tool.uv.index]]
+name = "pytorch"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch", marker = "sys_platform != 'darwin'" }
+torchvision = { index = "pytorch", marker = "sys_platform != 'darwin'" }
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'", "sys_platform == 'win32' and platform_machine == 'AMD64'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]

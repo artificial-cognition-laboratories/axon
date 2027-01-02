@@ -20,6 +20,8 @@
     "files": [
         "src/**/*.ts",
         "src/**/*.py",
+        "src/**/*.toml",
+        "src/**/*.lock",
         "types/**/*.ts",
         "bin/**/*.ts"
     ],

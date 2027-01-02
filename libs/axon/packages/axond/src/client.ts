@@ -5,8 +5,8 @@ import { Agents, type AttachResult } from "@arcforge/cloud"
 import { Caller, Connection, daemonPaths, Lifecycle, remoteClient, socketFetch, type RemoteClient } from "./control/index"
 import type { AgentRecord, AgentsState, Program } from "./agents/index"
 import type { Message } from "@arcforge/platform/build/runtime"
-import type { AttachInput, Change, Conversation, EngineAnswer, EngineAsk, Frame, Picture, Thinking } from "./conversations/index"
-import type { InstallableRuntime, ModelRecord, ModelsState } from "./models/index"
+import type { AttachInput, Carried, Change, Conversation, EngineAnswer, EngineAsk, Frame, Picture, Thinking } from "./conversations/index"
+import type { HubDetail, HubFacets, HubModel, HubPage, HubQuery, InstallableRuntime, ModelRecord, ModelsState, TrialEvent, TrialRequest } from "./models/index"
 import type { Download } from "./models/downloads"
 import type { Actor, Job, JobsState } from "./jobs/index"
 import type { Admission, MachineState } from "./machine/index"
@@ -212,6 +212,15 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             /** Make a model the one the agent starts with, in its own config. */
             prefer: (input: { agent: string; model: string }) => call(["conversations", "prefer"], input) as Promise<void>,
         },
+        /** What agents were broken off from, and going on with it. */
+        carrying: {
+            /** What a session was in the middle of when the daemon stopped, or its plan was used up. Null when nothing is left undone. */
+            of: (session: string) => call(["carrying", "of"], session) as Promise<Carried | null>,
+            /** Go on with it now. False when there is nothing to. */
+            resume: (session: string) => call(["carrying", "resume"], session) as Promise<boolean>,
+            /** Not by itself. */
+            hold: (session: string) => call(["carrying", "hold"], session) as Promise<void>,
+        },
         jobs: {
             /** Every job on this machine, newest first, plus where they live. */
             state: () => call(["jobs", "state"]) as Promise<JobsState>,
@@ -346,6 +355,30 @@ export function AxonDaemon(opts: AxonDaemonOpts = {}) {
             cancelDownload: (id: string) => call(["models", "cancelDownload"], id) as Promise<boolean>,
             /** Forget a finished transfer. */
             dismissDownload: (id: string) => call(["models", "dismissDownload"], id) as Promise<boolean>,
+
+            /** Every model a registry lists, in its own terms, each labelled with whether it runs here. */
+            hub: {
+                /** The filters a search can take, as Hugging Face classifies its models. */
+                facets: () => call(["models", "hub", "facets"]) as Promise<HubFacets>,
+                /** One page of a search. */
+                search: (query: HubQuery) => call(["models", "hub", "search"], query) as Promise<HubPage>,
+                /** One Hugging Face repository in full — `owner/name`. */
+                model: (repo: string) => call(["models", "hub", "model"], repo) as Promise<HubDetail>,
+                /** The same model converted to something a runtime here could load, by others or its maker. */
+                versions: (repo: string) => call(["models", "hub", "versions"], repo) as Promise<HubModel[]>,
+                /** Every model on this machine's disk, one for each repository. Asks no registry. */
+                held: () => call(["models", "hub", "held"]) as Promise<HubModel[]>,
+                /** Each account's picture, by name. Null for one that has none. */
+                avatars: (owners: string[]) => call(["models", "hub", "avatars"], owners) as Promise<Record<string, string | null>>,
+            },
+
+            /** Any model on this machine, asked one thing by a person. */
+            trial: {
+                /** Ask it. Ends with what it needs first, or with its answer. Leaving stops it. */
+                ask: (request: TrialRequest, signal?: AbortSignal) => streamed(() => follow<TrialEvent>(["models", "trial", "ask"], request, signal)),
+                /** Let the code a model brings with it run, as that code is now. */
+                allow: (model: string) => call(["models", "trial", "allow"], model) as Promise<void>,
+            },
 
             /** Search what can be downloaded. Cache-first — see Catalog. */
             search: (query: string | Record<string, unknown>) =>

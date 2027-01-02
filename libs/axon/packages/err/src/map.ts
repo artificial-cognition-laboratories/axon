@@ -2856,6 +2856,13 @@ export const errorMap = {
         source: "daemon",
         severity: "fatal",
     },
+    DAEMON_ANSWER_MALFORMED: {
+        code: "AX-DAEMON-011",
+        title: "The Daemon Answered Something Else",
+        description: "A request to the daemon came back with an answer of the wrong shape for what was asked — a list of models that is not a list, say. The two sides disagree about the wire, which almost always means one of them is from another build. Taking the answer as if it were empty would show nothing where there is something, so it is refused; `axon daemon restart` brings the daemon up to this build.",
+        source: "daemon",
+        severity: "fatal",
+    },
     DAEMON_ALREADY_RUNNING: {
         code: "AX-DAEMON-002",
         title: "A Daemon Is Already Running",

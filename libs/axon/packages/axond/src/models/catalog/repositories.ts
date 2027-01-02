@@ -10,7 +10,8 @@ export type RepoDetail = {
     owner: string
     type: WeightEngineType
     capability: ModelCapability
-    
+    /** What Hugging Face says it is for. Null when it says nothing. */
+    task: string | null
     in: Modality[]
     out: Modality[]
     license: string | null
@@ -74,6 +75,7 @@ async function repo(specifier: string, doFetch: typeof fetch = fetch): Promise<R
         owner: parsed.owner,
         type: metadata.engineType(raw.pipeline_tag),
         capability: metadata.capabilityOf(raw.pipeline_tag),
+        task: raw.pipeline_tag ?? null,
         in: metadata.modalitiesOf(raw.pipeline_tag).in,
         out: metadata.modalitiesOf(raw.pipeline_tag).out,
         downloads: raw.downloads ?? null,

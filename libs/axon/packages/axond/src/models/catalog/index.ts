@@ -1,4 +1,5 @@
 export { Catalog } from "./catalog"
 export type { CatalogT } from "./catalog"
 export { Artifacts } from "./artifacts"
+export { Metadata } from "./metadata"
 export type { RepoDetail } from "./repositories"

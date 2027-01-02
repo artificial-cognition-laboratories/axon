@@ -36,6 +36,7 @@ async function setup() {
         const conversations = Conversations({
             machine: { running: session => alive.has(session), watch: () => () => {} },
             places: { of: () => null, keep: () => {}, forget: () => {} },
+            unfinished: { of: () => null, keep: () => {}, forget: () => {} },
             doors: { ready: async asked => ({ asked: asked, world: asked }), again: async place => place },
             launcher: {
                 relocatable: async () => {},

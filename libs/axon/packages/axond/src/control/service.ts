@@ -1,6 +1,6 @@
 import { err } from "@arcforge/err"
 import type { AgentsT } from "../agents/index"
-import type { ConversationsT } from "../conversations/index"
+import type { CarryingT, ConversationsT } from "../conversations/index"
 import type { DictationT } from "../dictation/index"
 import type { LabsT } from "../labs/index"
 import type { MachineT } from "../machine/index"
@@ -29,6 +29,7 @@ type ServiceOpts = {
     models: ModelsT
     dictation: DictationT
     conversations: ConversationsT
+    carrying: CarryingT
     shares: SharesT
     agents: AgentsT
     labs: LabsT
@@ -93,6 +94,7 @@ export function Service(opts: ServiceOpts) {
         opts.machine.start()
         opts.schedule.start()
         opts.controls.start()
+        opts.carrying.start()
         // What is on disk, read once at start rather than per render —
         // see Models.state(). Not awaited: a model store that cannot be
         // read must not keep the daemon (and every agent) from starting.
@@ -148,6 +150,7 @@ export function Service(opts: ServiceOpts) {
     /** Stop listening and release the pidfile. Idempotent. */
     async function shutdown(): Promise<void> {
         opts.shares.dispose()
+        opts.carrying.dispose()
         opts.conversations.dispose()
         await opts.agents.dispose()
         // After agents, so leases are released by agents leaving rather

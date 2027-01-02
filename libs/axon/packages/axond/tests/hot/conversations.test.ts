@@ -5,12 +5,12 @@ import { join } from "node:path"
 import { Attachments } from "@arcforge/session"
 import type { EscalationHandler } from "@arcforge/platform/build/runtime"
 import type { AxonSessionEvent, EngineCapability, EngineEffort, EngineSelection } from "@arcforge/types"
-import { Conversations, type Picture } from "../../src/conversations/index"
+import { Carrying, Conversations, type Picture, type Unfinished } from "../../src/conversations/index"
 import type { Place } from "../../src/launcher/index"
 import { stand } from "../setup/launched"
 
 /** What the domain decides, on a stand-in launcher: a real agent is in tests/full/conversations.test.ts. */
-function setup(idleMs = 10_000, mode: "invocation" | "continuous" = "invocation") {
+function setup(idleMs = 10_000, mode: "invocation" | "continuous" = "invocation", kept = new Map<string, Unfinished>()) {
     const alive = new Set<string>()
     const said: string[] = []
     const shown: number[] = []
@@ -34,11 +34,14 @@ function setup(idleMs = 10_000, mode: "invocation" | "continuous" = "invocation"
     let fail: Error | null = null
     const stopped: string[] = []
     const sights: string[] = []
+    /** A turn ends at once, unless the test holds it. */
+    let turn = { promise: Promise.resolve() as Promise<unknown>, resolve: () => {} }
     const conversations = Conversations({
         stopped: session => { stopped.push(session) },
         idleMs: idleMs,
         machine: { running: session => alive.has(session), watch: listener => { gone.add(listener); return () => { gone.delete(listener) } } },
         places: { of: session => places.get(session) ?? null, keep: (session, place) => { places.set(session, place) }, forget: session => { places.delete(session) } },
+        unfinished: { of: session => kept.get(session) ?? null, keep: work => { kept.set(work.session, structuredClone(work)) }, forget: session => { kept.delete(session) } },
         doors: { ready: async asked => { if (closed.has(asked)) throw new Error("there is no such world"); return { asked: asked, world: asked } }, again: async place => { if (closed.has(place.world)) throw new Error("it is closed"); return place } },
         launcher: {
             undisturbed: (_root, work) => work(),
@@ -64,7 +67,7 @@ function setup(idleMs = 10_000, mode: "invocation" | "continuous" = "invocation"
                     engines: mind,
                     record: { ...still.record, log: log, commit: async (type, data) => { log.push({ type: type, data: data, time: { ms: 0, seq: log.length } } as unknown as AxonSessionEvent) } },
                     session: session, name: agent,
-                    link: { ...still.link, request: async input => { hear(input as { content?: unknown }); return { ok: true } }, ingest: async input => hear(input), sense: async ({ channel }) => { sights.push(channel) } },
+                    link: { ...still.link, request: async input => { hear(input as { content?: unknown }); await turn.promise; return { ok: true } }, ingest: async input => hear(input), sense: async ({ channel }) => { sights.push(channel) } },
                     bus: { onAny: handler => { tell.set(session, handler); return () => { tell.delete(session) } } },
                     stop: async () => { alive.delete(session) },
                 }
@@ -72,7 +75,8 @@ function setup(idleMs = 10_000, mode: "invocation" | "continuous" = "invocation"
         },
     })
     stops.push(() => conversations.dispose())
-    return { conversations, stopped, sights, closed, connected, folders, settle: () => { settled = true }, places, gone, alive, said, shown, preferred, minds, logs, launches, tell, failing: (error: Error | null) => { fail = error } }
+    const holdTurn = () => { const next = Promise.withResolvers<void>(); turn = next; return () => next.resolve() }
+    return { kept, holdTurn, conversations, stopped, sights, closed, connected, folders, settle: () => { settled = true }, places, gone, alive, said, shown, preferred, minds, logs, launches, tell, failing: (error: Error | null) => { fail = error } }
 }
 /** An agent with two models to its name: one that can be asked to think harder, one that cannot. */
 function engines(): EngineSelection {
@@ -345,6 +349,150 @@ describe("conversations", () => {
         await conversations.close(session)
         closed.add(place.world)
         await expect(conversations.say({ agent: "/terry", session: session, text: "anyone?" })).rejects.toThrow("it is closed")
+    })
+})
+
+describe("what was broken off", () => {
+    const LIMIT = (until: number | null) => ({ data: { error: { code: "AX-PROVIDER-009", context: until === null ? {} : { resetsAt: until } } } })
+    /** The same machine, with the next daemon on it. */
+    function after(kept: Map<string, Unfinished>, { now = Date.now, allowed = true }: { now?: () => number; allowed?: boolean } = {}) {
+        const next = setup(10_000, "invocation", kept)
+        const store = { of: (session: string) => kept.get(session) ?? null, list: () => [...kept.values()], keep: (work: Unfinished) => { kept.set(work.session, work) }, forget: (session: string) => { kept.delete(session) } }
+        const carrying = Carrying({ conversations: next.conversations, store: store, allowed: () => allowed, now: now, settleMs: 1, apartMs: 0 })
+        stops.push(() => carrying.dispose())
+        return { ...next, carrying }
+    }
+    async function cutOff(kept = new Map<string, Unfinished>()) {
+        const first = setup(10_000, "invocation", kept)
+        first.holdTurn()
+        void first.conversations.say({ ...A, text: "build it" })
+        await Bun.sleep(10)
+        await first.conversations.say({ ...A, text: "and test it" })
+        first.conversations.dispose()
+        return kept
+    }
+
+    test("a turn the daemon stopped in goes on with the next one, and what waited is still said", async () => {
+        const kept = await cutOff()
+        expect(kept.get("one")).toMatchObject({ why: "cut", ask: false, queued: [{ content: ["and test it"] }] })
+        const { carrying, said, kept: left } = after(kept)
+        carrying.start()
+        await Bun.sleep(40)
+        expect(said).toHaveLength(2)
+        expect(said[0]).toContain("daemon stopped while you were working")
+        expect(said[1]).toBe("and test it")
+        expect(left.size).toBe(0)
+    })
+
+    test("cut off again while it went on, it waits for a person", async () => {
+        const kept = await cutOff()
+        const second = after(kept)
+        second.holdTurn()
+        second.carrying.start()
+        await Bun.sleep(30)
+        second.conversations.dispose()
+        second.carrying.dispose()
+        expect(kept.get("one")).toMatchObject({ why: "cut", ask: true })
+        const third = after(kept)
+        third.carrying.start()
+        await Bun.sleep(30)
+        expect(third.said).toEqual([])
+        expect(await third.carrying.of("one")).toMatchObject({ why: "cut", by: null })
+        expect(await third.carrying.resume("one")).toBe(true)
+        expect(third.said[0]).toContain("daemon stopped")
+    })
+
+    test("long after, or told not to, it waits for a person; and what they say then comes after what waited", async () => {
+        for (const late of [{ now: () => Date.now() + 2 * 3_600_000 }, { allowed: false }]) {
+            const { carrying, conversations, said } = after(await cutOff(), late)
+            carrying.start()
+            await Bun.sleep(20)
+            expect(said).toEqual([])
+            await conversations.say({ ...A, text: "never mind, do this" })
+            await Bun.sleep(5)
+            expect(said).toEqual(["and test it", "never mind, do this"])
+        }
+    })
+
+    test("one a surface came back to first still goes on", async () => {
+        const { carrying, conversations, said } = after(await cutOff())
+        await conversations.open(A)
+        carrying.start()
+        await Bun.sleep(30)
+        expect(said[0]).toContain("daemon stopped")
+    })
+
+    test("a turn that ended, was stopped, or whose agent was shut down leaves nothing", async () => {
+        for (const how of ["ends", "stopped", "closed"]) {
+            const { conversations, holdTurn, kept } = setup()
+            const end = holdTurn()
+            void conversations.say({ ...A, text: "go" })
+            await Bun.sleep(10)
+            expect(kept.size).toBe(1)
+            if (how === "closed") await conversations.close("one")
+            if (how === "stopped") await conversations.interrupt("one")
+            end()
+            await Bun.sleep(5)
+            expect(kept.size).toBe(0)
+        }
+    })
+
+    test("out of its plan, it goes on once that resets, and not before", async () => {
+        let clock = Date.now()
+        const until = clock + 3_600_000
+        const kept = new Map<string, Unfinished>()
+        const one = after(kept, { now: () => clock })
+        const end = one.holdTurn()
+        void one.conversations.say({ ...A, text: "go" })
+        await Bun.sleep(10)
+        one.tell.get("one")!("axon:error", LIMIT(until))
+        end()
+        await Bun.sleep(5)
+        expect(kept.get("one")).toMatchObject({ why: "limit", until: until, ask: false })
+        expect((await one.carrying.of("one"))!.by).toBeGreaterThan(until)
+        one.carrying.start()
+        await Bun.sleep(20)
+        expect(one.said).toEqual(["go"])
+        one.carrying.dispose()
+        clock = until + 60_000
+        const later = after(kept, { now: () => clock })
+        later.carrying.start()
+        await Bun.sleep(30)
+        expect(later.said[0]).toContain("usage limit")
+        expect(kept.size).toBe(0)
+    })
+
+    test("out of its plan with no word of when it resets, or told not to, it does not go on by itself", async () => {
+        const { carrying, conversations, holdTurn, tell } = after(new Map())
+        const end = holdTurn()
+        void conversations.say({ ...A, text: "go" })
+        await Bun.sleep(10)
+        tell.get("one")!("axon:error", LIMIT(null))
+        end()
+        await Bun.sleep(5)
+        expect(await carrying.of("one")).toMatchObject({ why: "limit", until: null, by: null })
+    })
+
+    test("a mind on its own clock is followed only if it takes turns, and what its model had not read is told again", async () => {
+        for (const holds of [true, false]) {
+            const kept = new Map<string, Unfinished>()
+            const { conversations, tell } = setup(10_000, "continuous", kept)
+            await conversations.open(A)
+            const hear = tell.get("one")!
+            hear("cognet:schedule:declare", { data: { systems: [{ holds: holds }] } })
+            hear("cognet:stimulus:text", { time: { ms: 1, seq: 1 }, data: { channel: "terminal", content: "first" } })
+            hear("cognet:activity", { data: { working: ["say"] } })
+            hear("cognet:taken", { data: { seqs: [1] } })
+            hear("cognet:stimulus:text", { time: { ms: 2, seq: 2 }, data: { channel: "terminal", content: "second" } })
+            conversations.dispose()
+            expect(kept.size).toBe(holds ? 1 : 0)
+            if (!holds) continue
+            expect(kept.get("one")!.unread).toEqual(["second"])
+            const next = after(kept)
+            next.carrying.start()
+            await Bun.sleep(30)
+            expect(next.said[0]).toContain("may not have reached you:\n\nsecond")
+        }
     })
 })
 

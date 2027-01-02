@@ -39,7 +39,7 @@ export type {
     MachineState,
     MachineUsage,
 } from "./machine/index"
-export type { Ask, Change, Conversation, Described, Frame, ModelChoice, Picture, Standing, Thinking } from "./conversations/index"
+export type { Ask, Carried, Change, Conversation, Described, Frame, ModelChoice, Picture, Standing, Thinking } from "./conversations/index"
 export { Runner, Talk, type TalkT } from "./conversations/index"
 export type { Loudness } from "./dictation/index"
 export type { AgentRecord, AgentsState, AxonInstance, Program } from "./agents/index"
@@ -47,7 +47,7 @@ export { RepositoryJobs, RepositoryWork, Workspaces } from "./jobs/index"
 export { Credential } from "./agents/index"
 export type { CredentialT } from "./agents/index"
 export type { Actor, Attachment, ChangeSet, ChangedFile, JobCheck, Job, JobEntry, JobEvent, JobRun, JobRunOutcome, JobRunStatus, JobRunTrigger, JobSchedule, JobVerdict, RepositoryJobsT, RepositoryWorkT, WorkspacesT } from "./jobs/index"
-export type { InstallableRuntime, ModelRecord, ModelRuntime, ModelsState } from "./models/index"
+export type { HubDetail, HubFacet, HubFacets, HubFile, HubLocal, HubModel, HubPage, HubQuery, HubSort, HubSource, HubVariant, HubVerdict, InstallableRuntime, ModelRecord, ModelRuntime, ModelsState, RuntimeState, TrialAnswer, TrialEvent, TrialInput, TrialMedium, TrialNeed, TrialQuestion, TrialRan, TrialRequest, TrialResult, TrialSettings, TrialTiming } from "./models/index"
 export { parseSpecifier, Artifacts, INSTALLABLE_RUNTIMES, MODEL_PROTOCOL } from "./models/index"
 /**
  * `LAB_IDS` is a VALUE, not only a type: every surface that has to cover each

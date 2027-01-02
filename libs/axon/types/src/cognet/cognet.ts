@@ -227,6 +227,8 @@ export type ModelRef =
         sha256?: string
         /** Optional capability metadata for Axond's local provider catalogue. */
         capability?: string
+        /** What it is for, as Hugging Face names it — `depth-estimation`. */
+        task?: string
         /** Engine handle shape: generate, transform, or stream. */
         type?: "generate" | "transform" | "stream"
         /** Accepted input modalities. */
@@ -341,6 +343,13 @@ export type CognetUse = ServiceUse & {
     /** Where its conformance cases are, on this machine — absent for an interface that ships none. */
     conformance?: string
 }
+
+/**
+ * The channel an agent is told on that it was broken off, and can go on: by the
+ * daemon, and by nobody who is waiting for an answer there. A surface shows it as
+ * something that happened, not as something the person said.
+ */
+export const CARRIED = "daemon"
 
 /** Whether a mind that declared `streams` takes what arrives on a channel: anything said to it, and the streams it asked for. */
 export function takesStream(streams: readonly string[] | undefined, channel: string): boolean {

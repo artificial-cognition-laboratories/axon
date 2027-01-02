@@ -157,6 +157,7 @@ export function LlamaAdapter(runtimes?: RuntimesT): ModelAdapter {
                                 // Left alone it drops its oldest words and writes on, so a small model can go on forever.
                                 maxTokens: request.maxTokens ?? context.contextSize,
                                 ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+                                ...(request.topP !== undefined ? { topP: request.topP } : {}),
                             })
                             return result.metadata.stopReason === "maxTokens" ? "length" : "end"
                         } finally {

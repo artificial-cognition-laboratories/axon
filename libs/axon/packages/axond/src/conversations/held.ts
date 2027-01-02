@@ -7,15 +7,20 @@ import { Feed, type Following } from "./feed"
 import type { Described, FeedEvent, Frame, Standing } from "./frames"
 import { Mind, type MindT } from "./mind"
 import { Talk, type TalkT } from "./talk"
+import type { UnfinishedT } from "./unfinished"
+import { Work, type WorkT } from "./work"
 
 /** The surface a chat's words arrive on: the one a person at this machine speaks through. */
 export const CHANNEL = "terminal"
+
+/** A mind on its own clock was told something, or has read it. */
+const READING: ReadonlySet<string> = new Set(["cognet:stimulus:text", "cognet:taken", "cognet:settled"])
 
 /** Events a joining follower is sent at a time. */
 const PAGE = 1_000
 
 /** An agent that is up: talking to it, and what it thinks with. `mind` is null for one with no model to choose. */
-export type Up = { agent: Launched; mind: MindT | null; talk: TalkT }
+export type Up = { agent: Launched; mind: MindT | null; talk: TalkT; work: WorkT }
 
 type HeldOpts = {
     session: string
@@ -25,6 +30,8 @@ type HeldOpts = {
     place: Place | null
     /** How it was started: what starts it the same way again. */
     started: Started
+    /** Where what it is in the middle of is kept. */
+    unfinished: Pick<UnfinishedT, "of" | "keep" | "forget">
 }
 
 /** What an agent was started with. `attachment`: who started it, when whoever did has it open. */
@@ -32,9 +39,9 @@ export type Started = { agent: string; session: string; attachment?: string } & 
 
 /**
  * How it ends: `stopped` for good; `restarting`, when whoever follows it is to come back and find
- * it up again; `cut`, when the daemon goes and leaves it be.
+ * it up again; `idle`, when nobody was speaking to it; `cut`, when the daemon goes and leaves it be.
  */
-export type Ending = "stopped" | "restarting" | "cut"
+export type Ending = "stopped" | "idle" | "restarting" | "cut"
 
 /**
  * Held — one agent the daemon runs for whoever talks to it: its queue, its approvals, and the feed
@@ -61,22 +68,28 @@ export function Held(opts: HeldOpts) {
         const mind = agent.engines ? Mind({ engines: agent.engines, record: agent.record }) : null
         const talk = Talk({
             continuous: agent.blueprint.cognet.mode.kind !== "invocation",
-            request: message => agent.link.request({ ...message, channel: CHANNEL }),
-            ingest: message => agent.link.ingest({ ...words(message), channel: CHANNEL }),
+            request: message => agent.link.request({ ...message, channel: message.channel ?? CHANNEL }),
+            ingest: message => agent.link.ingest({ ...words(message), channel: message.channel ?? CHANNEL }),
             script: (name, args) => script(agent, name, args),
             interrupt: () => agent.link.interrupt("user"),
             background: () => agent.background(),
             newest: () => agent.record.entries.at(-1)?.time.seq,
             changed: changed,
         })
-        unwatch = agent.bus.onAny((type, event) => observe(talk, agent, type, event))
+        const work = Work({
+            agent: opts.started.agent, session: opts.session, ...(opts.started.workspace === undefined ? {} : { workspace: opts.started.workspace }),
+            store: opts.unfinished, turns: agent.blueprint.cognet.mode.kind === "invocation" ? true : null,
+        })
+        // What its mind is made of is said as it starts, before anyone could listen.
+        for (const event of [...agent.record.log, ...agent.record.kernelLog] as readonly FeedEvent[]) if (event.type === "cognet:schedule:declare") work.heard(event.type, event)
+        unwatch = agent.bus.onAny((type, event) => observe({ talk: talk, work: work, agent: agent }, type, event))
         await mind?.restore()
-        up = { agent: agent, mind: mind, talk: talk }
+        up = { agent: agent, mind: mind, talk: talk, work: work }
         touched = Date.now()
         return up
     }
 
-    function observe(talk: TalkT, agent: Launched, type: string, event: unknown): void {
+    function observe({ talk, work, agent }: Omit<Up, "mind">, type: string, event: unknown): void {
         if (type === "agent:printed") return feed.tell({ kind: "printed", text: (event as { data: { text: string } }).data.text })
         // Before word of the reload that brought it, so whoever hears that finds it changed.
         if (type === "axon:reload:complete") feed.tell({ kind: "blueprint", blueprint: shown(agent.blueprint) })
@@ -84,12 +97,17 @@ export function Held(opts: HeldOpts) {
         // Sampled on a timer whether or not it does anything.
         if (type === "axon:usage") return
         touched = Date.now()
+        work.heard(type, event)
         talk.heard(type, event)
+        // What it has read and what it has not is part of what is kept.
+        if (READING.has(type)) work.stands(talk.state(), talk.waiting())
         if (type.startsWith("axon:model:") || type.startsWith("axon:reload:")) changed()
     }
 
     /** Tell everyone where things stand, once for however much just changed. */
     function changed(): void {
+        // At once, and not with the telling: the daemon may be gone before that.
+        if (up) up.work.stands(up.talk.state(), up.talk.waiting())
         if (telling) return
         telling = true
         queueMicrotask(() => {
@@ -160,12 +178,13 @@ export function Held(opts: HeldOpts) {
         /** Let it go. */
         end(how: Ending): void {
             unwatch?.()
+            up?.work.end(how === "restarting" ? "stopped" : how)
             asks.refuse()
             const working = up?.talk.state().busy === true
             up?.talk.dispose()
             // Nobody is waiting for the rest of it, and it would be waited out.
             if (how !== "cut" && working && up) cut(up.agent)
-            feed.end(how === "stopped")
+            feed.end(how === "stopped" || how === "idle")
         },
     }
 }

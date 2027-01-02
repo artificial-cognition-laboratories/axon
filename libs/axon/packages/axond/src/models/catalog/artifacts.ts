@@ -1,15 +1,17 @@
 import { onnx } from "@arcforge/platform/onnx"
 import { RUNNABLE, SHARD } from "./formats"
+import { pytorch } from "./pytorch"
 
 /** Plan one supported artifact or one coherent ONNX set. */
 export function Artifacts() {
     // One coherent ONNX set, and the dtype to load it as, are the model
     // toolchain's (see @arcforge/platform onnx) — one copy, so what is
     // downloaded and what is loaded cannot disagree.
-    return { preferred: preferred, plan: onnx.plan, dtype: onnx.dtype, chat: chat, gguf: gguf }
+    return { preferred: preferred, plan: onnx.plan, dtype: onnx.dtype, chat: chat, gguf: gguf, pytorch: pytorch }
 
+/** A whole language model: not one part of a split one, and not a file that only helps another (a projector, a draft head, an adapter, an importance matrix). */
 function gguf(name: string): boolean {
-    return /\.gguf$/i.test(name) && !SHARD.test(name) && !/(^|\/)mmproj[-_.]/i.test(name)
+    return /\.gguf$/i.test(name) && !SHARD.test(name) && !/mmproj|imatrix|(^|[/_.-])(mtp|dflash|eagle3?|lora)[-_./]/i.test(name)
 }
 function chat(names: string[], sizes: Record<string, number> = {}) {
     const weights = names.filter(gguf)

@@ -38,15 +38,23 @@ export function Residence(opts: { inventory: InventoryT; adapters: AdaptersT; ma
         if (pending) return pending
         const work = opts.activity.run("load", input.model, async () => {
             const estimate = opts.inventory.current.find(model => model.id === input.model)?.bytes
-            if (estimate !== undefined && estimate !== null) {
-                const verdict = opts.machine.admit(estimate)
-                if (!verdict.ok) throw err("MODEL_WILL_NOT_FIT", { detail: `${input.model} needs at least ${estimate} bytes; ${verdict.available} are available` })
+            const fits = opts.adapters.for(input.path)?.fits ?? false
+            const asked = fits ? 0 : estimate ?? 0
+            if (asked > 0) {
+                const verdict = opts.machine.admit(asked)
+                if (!verdict.ok) throw err("MODEL_WILL_NOT_FIT", { detail: tight(input.model, `at least ${size(asked)}`, verdict.available) })
             }
-            const { runtime, weight } = await opts.adapters.load(input.path)
+            const free = opts.machine.admit(0)
+            const { runtime, weight } = await opts.adapters.load(input.path, {
+                task: opts.inventory.current.find(model => model.id === input.model)?.task ?? null,
+                room: free.ok ? free.headroom : 0,
+            })
             try {
-                const verdict = opts.machine.admit(weight.bytes)
+                // It is loaded, so what it was admitted for is in use already: only what it took beyond that is still to be asked for.
+                // One that runs on the processor took none of what is being counted.
+                const verdict = opts.machine.admit(fits || weight.device === "cpu" ? 0 : Math.max(0, weight.bytes - asked))
                 if (!verdict.ok) throw err("MODEL_WILL_NOT_FIT", {
-                    detail: `${input.model} needs ${weight.bytes} bytes; ${verdict.available} are available`,
+                    detail: tight(input.model, size(weight.bytes), verdict.available),
                     context: { holders: verdict.holders.map(hold => `${hold.agent}:${hold.model}`) },
                 })
                 const hold = opts.machine.residency.take({ agent: input.agent, role: input.role, model: input.model, bytes: weight.bytes })
@@ -143,7 +151,7 @@ export function Residence(opts: { inventory: InventoryT; adapters: AdaptersT; ma
     }
     return {
         get current() { return [...resident.values()].map(entry => entry.record) },
-        has: (model: string) => resident.has(model), load: load,
+        has: (model: string) => resident.has(model), busy: execution.busy, load: load,
         /** A person loading a weight makes it theirs: it no longer expires. */
         pin: (model: string) => { autoloaded.delete(model); return pin(model) },
         unload: unload, remove: remove, dispose: dispose, expire: expire,
@@ -151,8 +159,20 @@ export function Residence(opts: { inventory: InventoryT; adapters: AdaptersT; ma
         stream: async function* (input: Parameters<typeof execution.stream>[0], signal?: AbortSignal) {
             const mark = () => { if (autoloaded.has(input.model)) autoloaded.set(input.model, now()) }
             mark()
-            try { yield* opts.activity.stream(input.model, () => execution.stream(input, signal)) } finally { mark() }
+            try { yield* opts.activity.stream(input.model, () => execution.stream(input, signal), "done") } finally { mark() }
+        },
+        /** Hold a weight, loading it if need be, for as long as `work` goes on with it. `work` ends with an `answer`. */
+        use: async function* <T extends { type: string }>(model: string, work: (weight: LoadedWeight) => AsyncGenerator<T>, signal?: AbortSignal) {
+            const mark = () => { if (autoloaded.has(model)) autoloaded.set(model, now()) }
+            mark()
+            try { yield* opts.activity.stream(model, () => execution.use(model, work, signal), "answer") } finally { mark() }
         },
     }
 }
 export type ResidenceT = ReturnType<typeof Residence>
+
+const size = (bytes: number): string => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`
+/** Why it was refused, counting everything on the card and not only what was loaded here. */
+function tight(model: string, needs: string, available: number): string {
+    return `${model} needs ${needs} of graphics memory, and ${available > 0 ? `only ${size(available)} is` : "none is"} free of what Axon may use`
+}

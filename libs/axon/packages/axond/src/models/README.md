@@ -25,9 +25,9 @@ The current agent's model cannot be removed through the palette until it switche
 The daemon also refuses removal while inference is queued, active or loading.
 
 Supported chat artifacts are whole GGUF files through llama.cpp and complete
-causal-language-model ONNX repositories through transformers.js. Sharded GGUF,
-PyTorch/safetensors repositories and encoder-decoder chat are not acquisition
-choices. Registry discovery establishes format/task eligibility; successful load
+causal-language-model ONNX repositories through transformers.js. Sharded GGUF and
+encoder-decoder chat are not choices for an agent, and neither is anything that
+runs in Python: those can be tried (below), not chatted with. Registry discovery establishes format/task eligibility; successful load
 is the final compatibility check before selection.
 
 ## Responsibilities
@@ -41,6 +41,9 @@ is the final compatibility check before selection.
 - `generation`: preserve conversation roles and convert runtime callbacks to streams.
 - `runtime`: explicitly provision execution packages in Axon-owned environments.
 - `activity`: journal lifecycle start/outcome records in `events.jsonl`, without prompts.
+- `hub`: every model a registry lists, judged against this machine and never hidden. `verdict` says what would run it, or what is missing.
+- `trial`: ask any model one thing and get an answer that can be drawn. `results` keeps how each one last did.
+- `python`: PyTorch models, each in a process of its own.
 - `state`: project inventory, residency and transfers for clients.
 
 The platform streams downloads into temporary files, verifies SHA-256 before
@@ -52,7 +55,7 @@ a final response and explicit errors. Disconnecting cancels the native call and
 releases its execution lease. Runtime import/load failures propagate; they do not
 trigger an implicit installation or turn into empty inventories.
 
-`protocol()` currently returns `7`. The TUI coalesces compatibility checks per
+`MODEL_PROTOCOL` goes up when a client needs something an older daemon lacks. The TUI coalesces compatibility checks per
 process and automatically replaces an incompatible daemon with the matching Axon
 build before acquisition or inference. CLI startup also replaces stale versions.
 Transport failures propagate instead of triggering restarts. Restarting stops
@@ -63,3 +66,35 @@ GGUF inference preserves the complete request history, including assistant-endin
 Daemon HTTP idle expiry is disabled: cold loading, prompt evaluation and gaps between generated tokens are bounded by request cancellation rather than a socket idle timer.
 
 Request messages are complete conversation turns. Each GGUF call starts a new assistant response, even when the last history message is an assistant reply.
+
+## Trying a model
+
+`models.trial.ask` takes the same request for every model, whatever runs it, and
+streams what comes of it. It ends with `done` or, when a person has something to
+decide first, with `needs`: a download, a runtime, or the model's own code. Nothing
+is fetched, installed or allowed by asking.
+
+Models are compared one after another. What was loaded to be tried goes before the
+next one loads; what an agent or a person loaded is never touched. Letting go of
+the stream stops the model.
+
+Each model's last result is in `trials.json` in the store, and on the model itself
+as `local.tried`: how long it took, what it ran on, or why it failed. What was
+asked and answered is not kept. A wrong question and a stopped answer do not count.
+
+## Models that run in Python
+
+`python/host` is the program, `python/environment` the locked packages it runs with,
+installed by `uv` as the `python` runtime (about 6 GB). Its version is the hash of
+the lock file, so changing the lock is a new install. The TUI build copies both.
+
+- **Fitting.** `host/fit.py` places each model: whole on the graphics card, at half
+  precision, at four bits, or on the processor. The answer says which. When nothing
+  fits it refuses, with the numbers.
+- **Its own code.** A model that ships Python does not run until a person allows it,
+  having seen which files. What is allowed is the hash of that code: a change asks again.
+- **No network.** The process runs offline and with hub kernels off, which are
+  compiled code that transformers would otherwise fetch from other repositories.
+- **Adding a task.** One entry in `TASKS` (`host/tasks.py`), `TALKS` (`host/talk.py`)
+  or `MAKES` (`host/pipelines.py`), and its kind in Fleet's `features/models/try/kinds.ts`.
+  Anything unnamed can still be asked in JSON.

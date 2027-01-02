@@ -212,6 +212,7 @@ async function fetchModel(model: ParsedModel, opts: FetchOpts): Promise<StoredMo
  */
 export type ModelTraitsInput = {
     capability?: string
+    task?: string
     type?: "generate" | "transform" | "stream"
     in?: string[]
     out?: string[]

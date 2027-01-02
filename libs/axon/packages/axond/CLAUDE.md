@@ -68,6 +68,17 @@ a binding does not survive a compositor reload, which is why `serve()`
 re-applies it at every start — and why `dictation.bound` records what was last
 bound, so changing the chord clears the old one instead of leaking it.
 
+**What an agent was in the middle of outlives the daemon** (`src/conversations/`).
+`Work` keeps one small file per session under `<root>/unfinished` for as long as
+its agent is at something: what was said and not read, and what waits in the
+queue, which no log has. `Carrying` reads them: an agent cut off by the daemon
+stopping goes on with the next one (within an hour), and one out of its plan
+goes on when that resets (within a day). Each is off with a preference,
+`carry.restart` and `carry.limit`. Cut off twice in a row, it waits for a
+person: what it does may be what brings the daemon down. It is told on the
+channel `CARRIED`, which a surface shows as something that happened and not as
+the person's words. A mind that never finishes anything is not followed.
+
 **shares** — screens and windows lent to an agent's session (`src/shares/`). The
 recorder needs the desktop's picker and must outlive any one editor window, so it
 is the daemon's. A share belongs to the session, not to the agent process: it goes

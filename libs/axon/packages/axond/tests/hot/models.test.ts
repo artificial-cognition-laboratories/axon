@@ -131,7 +131,7 @@ describe("admission", () => {
 
         await expect(m.load({
             path: await weight(root, "big.onnx"), model: "hf:x/big", agent: "@t/a", role: "main",
-        })).rejects.toThrow(/available/i)
+        })).rejects.toThrow(/graphics memory/i)
 
         expect(m.state().resident).toEqual([])
     })
@@ -143,7 +143,7 @@ describe("admission", () => {
 
         await expect(m.load({
             path: await weight(root, "big.onnx"), model: "hf:x/big", agent: "@t/a", role: "main",
-        })).rejects.toThrow(/available/i)
+        })).rejects.toThrow(/graphics memory/i)
     })
 
     test("a successful load takes a hold the machine can see", async () => {

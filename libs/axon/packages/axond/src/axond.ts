@@ -7,7 +7,7 @@ import { Directory, Net, type SidecarMode } from "./net/index"
 import { Agents, Credential, Programs, Supervise, Usage } from "./agents/index"
 import { Models, Runtimes } from "./models/index"
 import { Jobs, Runner, Workspaces, type Job } from "./jobs/index"
-import { Conversations, Places } from "./conversations/index"
+import { Carrying, Conversations, Places, UnfinishedWork } from "./conversations/index"
 import { Shares } from "./shares/index"
 import { Doors, Embark, Launcher } from "./launcher/index"
 import { Schedule } from "./schedule/index"
@@ -273,6 +273,8 @@ export function Axond(opts: AxondOpts = {}) {
     })
     /** The way into a world. The labs are built below, and first needed when someone goes to one. */
     const doors = Doors({ labs: () => labs.all })
+    /** What each of them is in the middle of, for the daemon after this one. */
+    const unfinished = UnfinishedWork({ root: join(paths.root, "unfinished") })
     /** Agents run for whoever talks to them: a terminal, an editor, the game. */
     const conversations = Conversations({
         launcher: launcher,
@@ -282,7 +284,14 @@ export function Axond(opts: AxondOpts = {}) {
         },
         places: Places({ path: join(paths.root, "places.json") }),
         doors: doors,
+        unfinished: unfinished,
         stopped: session => shares.left(session),
+    })
+    /** Those that were broken off going on again. On unless the person turned it off: `axon daemon preference carry.restart false`. */
+    const carrying = Carrying({
+        conversations: conversations,
+        store: unfinished,
+        allowed: why => preferences.flag(why === "cut" ? "carry.restart" : "carry.limit", true),
     })
     /** Screens and windows lent to them, chosen in the desktop's own picker. */
     const shares = Shares({ conversations: conversations })
@@ -380,6 +389,7 @@ export function Axond(opts: AxondOpts = {}) {
             machine: machine,
             agents: agents,
             conversations: conversations,
+            carrying: { of: carrying.of, resume: carrying.resume, hold: carrying.hold },
             shares: shares,
             models: models,
             programs: { list: () => programs.list() },
@@ -431,6 +441,7 @@ export function Axond(opts: AxondOpts = {}) {
         models: models,
         dictation: dictation,
         conversations: conversations,
+        carrying: carrying,
         shares: shares,
         agents: agents,
         labs: labs,
@@ -451,6 +462,7 @@ export function Axond(opts: AxondOpts = {}) {
         machine: machine,
         agents: agents,
         conversations: conversations,
+        carrying: carrying,
         shares: shares,
         programs: programs,
         models: models,

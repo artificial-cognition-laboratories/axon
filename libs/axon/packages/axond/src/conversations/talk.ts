@@ -3,15 +3,18 @@ import type { Message, Talking, Turn } from "@arcforge/platform/build/runtime"
 
 type Script = { name: string; args: Record<string, unknown>; settle(cause?: unknown): void }
 
-type Job = { kind: "messages"; message: Message } | { kind: "script"; script: Script }
+/** A message, and the channel it comes on when that is not the person's own. */
+export type Said = Message & { channel?: string }
+
+type Job = { kind: "messages"; message: Said } | { kind: "script"; script: Script }
 
 export type TalkOpts = {
     /** A mind on its own clock takes what it's told at any moment: nothing waits. */
     continuous: boolean
     /** Start a turn with something said. Settles when the turn does. */
-    request(message: Message): Promise<{ interrupted?: boolean } | void>
+    request(message: Said): Promise<{ interrupted?: boolean } | void>
     /** Add something to the turn under way. Null where an agent can't be told mid-turn. */
-    ingest: ((message: Message) => Promise<void>) | null
+    ingest: ((message: Said) => Promise<void>) | null
     script(name: string, args: Record<string, unknown>): Promise<void>
     interrupt(): void
     /** Let what the turn is waiting on go on in the background. */
@@ -48,6 +51,8 @@ export function Talk(opts: TalkOpts) {
     /** When this stretch of work began, if words began it. */
     let since: number | null = null
     let turns: Turn[] = []
+    /** Something has been said to it here. */
+    let spoken = false
     /** What it has going beside the conversation. */
     let beside = 0
 
@@ -56,8 +61,8 @@ export function Talk(opts: TalkOpts) {
     function enqueue(job: Job): void {
         const tail = queue.at(-1)
         // Said one after another, they are one thing said. Pictures are numbered within their own message, so those stay apart.
-        const joins = job.kind === "messages" && tail?.kind === "messages" && job.message.stimuli.length === 0 && tail.message.stimuli.length === 0
-        if (joins) queue = [...queue.slice(0, -1), { kind: "messages", message: { content: [...tail.message.content, ...job.message.content], stimuli: [] } }]
+        const joins = job.kind === "messages" && tail?.kind === "messages" && job.message.stimuli.length === 0 && tail.message.stimuli.length === 0 && job.message.channel === tail.message.channel
+        if (joins) queue = [...queue.slice(0, -1), { kind: "messages", message: { ...tail.message, content: [...tail.message.content, ...job.message.content] } }]
         else queue = [...queue, job]
         opts.changed()
     }
@@ -138,8 +143,15 @@ export function Talk(opts: TalkOpts) {
             background: beside,
         }),
 
+        /** What is said and waits, whole. A script is not: whoever asked for it is told it did not run. */
+        waiting: (): Said[] => queue.flatMap(job => job.kind === "messages" ? [job.message] : []),
+
+        /** Whether anything has been said to it since it came up, in its log yet or not. */
+        get spoken(): boolean { return spoken },
+
         /** Say something. Resolves once it is in the agent's log, or in the queue. */
-        async say(message: Message): Promise<void> {
+        async say(message: Said): Promise<void> {
+            spoken = true
             if (opts.continuous) {
                 if (!opts.ingest) throw err("NOT_WIRED", { detail: "this agent runs on its own clock, and can't be told things from here" })
                 interrupted = false

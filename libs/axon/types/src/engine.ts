@@ -439,6 +439,8 @@ export type AxonEngineRequest = {
     model?: string
     maxTokens?: number
     temperature?: number
+    /** Keep to the likeliest words that together hold this share, 0 to 1. Only for what runs on this machine. */
+    topP?: number
     /** What it may ask to have called. Only for a driver that `calls`. */
     tools?: readonly AxonEngineTool[]
     /**

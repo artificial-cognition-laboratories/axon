@@ -1,7 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 import { randomUUID } from "node:crypto"
-import type { AxonEngineRawEvent } from "@arcforge/types"
 
 /** Journal model lifecycle outcomes without recording prompts or generated content. */
 export function Activity(opts: { path: string }) {
@@ -19,13 +18,14 @@ export function Activity(opts: { path: string }) {
             return result
         } catch (cause) { emit(operation, "error", id, subject, cause); throw cause }
     }
-    async function* stream(subject: string, work: () => AsyncGenerator<AxonEngineRawEvent>): AsyncGenerator<AxonEngineRawEvent> {
+    /** Work that ends with an event of the type `ends`. Anything else is a reader who left. */
+    async function* stream<T extends { type: string }>(subject: string, work: () => AsyncGenerator<T>, ends: string): AsyncGenerator<T> {
         const id = randomUUID()
         emit("inference", "start", id, subject)
         let completed = false
         let failure: unknown
         try {
-            for await (const event of work()) { completed ||= event.type === "done"; yield event }
+            for await (const event of work()) { completed ||= event.type === ends; yield event }
         } catch (cause) { failure = cause; throw cause }
         finally { emit("inference", completed ? "done" : "error", id, subject, completed ? undefined : failure ?? "consumer left before completion") }
     }

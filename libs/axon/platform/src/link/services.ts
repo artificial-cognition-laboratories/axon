@@ -133,7 +133,9 @@ export async function SupervisorSideServices(opts: ServicesOpts) {
             current.withhold(model)
         },
         async choices(): Promise<readonly EngineCapability[]> {
-            return await (await resolve())?.choices() ?? []
+            const current = await resolve()
+            if (!current) throw err("ENGINE_ROLE_UNBOUND_LINK", { detail: "this agent declares no inference roles" })
+            return await current.choices()
         },
         get effort() { return effort },
         think(next: EngineEffort | null): void {

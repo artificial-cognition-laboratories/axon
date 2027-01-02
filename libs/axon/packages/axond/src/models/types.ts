@@ -29,7 +29,7 @@ export type ModelSource = "huggingface" | "ollama"
 export type ModelRuntime = InstallableRuntime | "ollama"
 
 /** The runtimes the daemon installs itself — every one but Ollama, which is its own server. The one list. */
-export const INSTALLABLE_RUNTIMES = ["onnx", "llama.cpp", "transformers", "kokoro"] as const
+export const INSTALLABLE_RUNTIMES = ["onnx", "llama.cpp", "transformers", "kokoro", "python"] as const
 export type InstallableRuntime = (typeof INSTALLABLE_RUNTIMES)[number]
 
 /**
@@ -85,6 +85,8 @@ export type ModelRecord = {
     type: WeightEngineType
     /** What the model is for, in a browsing vocabulary. See ModelCapability. */
     capability: ModelCapability
+    /** The same in Hugging Face's own word for it. Null when it did not say, and for what was fetched before this was kept. */
+    task: string | null
     in: Modality[]
     out: Modality[]
     /** Bytes on disk. Null when only a catalogue entry knows of it. */
@@ -154,5 +156,5 @@ export type ModelsState = {
     root: string
 }
 
-/** Streaming chat plus catalogue eligibility for complete executable chat artifacts. */
-export const MODEL_PROTOCOL = 7
+/** Streaming chat, catalogue eligibility for complete executable chat artifacts, and `hub` — every model a registry lists. */
+export const MODEL_PROTOCOL = 9

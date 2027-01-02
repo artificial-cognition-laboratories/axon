@@ -13,6 +13,9 @@ import { Inventory } from "./inventory"
 import { Residence } from "./residence"
 import { Acquisition } from "./acquisition"
 import { Discovery } from "./discovery"
+import { Hub, Verdict } from "./hub"
+import { Code, PythonAdapter } from "./python"
+import { Results, Trial } from "./trial"
 import { Activity } from "./activity"
 import { Runtime } from "./runtime"
 import { State } from "./state"
@@ -58,17 +61,22 @@ export function Models(opts: ModelsOpts) {
     // A phrase once spoken is kept: an agent's fixed openings cost a file read at every boot, not a minute of CPU.
     const kokoro = Rendered({ adapter: voice, dir: join(store.root, "rendered"), renderer: () => runtimes.version("kokoro") })
     const transformers = Hosted({ adapter: TransformersAdapter(runtimes), runtime: "transformers", root: runtimes.root, when: hearing })
-    const adapters = opts.adapters ?? Adapters([kokoro, transformers, OnnxAdapter(runtimes), LlamaAdapter(runtimes)])
+    const code = Code({ path: join(store.root, "allowed-code.json") })
+    const adapters = opts.adapters ?? Adapters([kokoro, transformers, OnnxAdapter(runtimes), LlamaAdapter(runtimes), PythonAdapter({ runtimes: runtimes, code: code })])
     const catalog = opts.catalog ?? Catalog()
     const activity = Activity({ path: join(store.root, "events.jsonl") })
     const inventory = Inventory({ store: store, adapters: adapters })
     const residence = Residence({ inventory: inventory, adapters: adapters, machine: opts.machine, activity: activity, autoload: opts.autoload })
-    const acquisition = Acquisition({ store: store, catalog: catalog, inventory: inventory, residence: residence, activity: activity })
+    const verdict = Verdict({ installed: () => new Set(runtimes.state().filter(({ installed }) => installed).map(({ id }) => id)) })
+    const acquisition = Acquisition({ store: store, catalog: catalog, inventory: inventory, residence: residence, activity: activity, verdict: verdict })
     const discovery = Discovery({ catalog: catalog, machine: opts.machine, inventory: inventory, residence: residence })
+    const results = Results({ path: join(store.root, "trials.json") })
+    const hub = Hub({ machine: opts.machine, inventory: inventory, residence: residence, verdict: verdict, results: results })
+    const trial = Trial({ inventory: inventory, residence: residence, runtimes: runtimes, hub: hub, code: code, results: results })
     const runtime = Runtime({ runtimes: runtimes, activity: activity, residence: residence })
     const state = State({ root: store.root, inventory: inventory, residence: residence, acquisition: acquisition })
     return {
-        adapters: adapters, catalog: catalog,
+        adapters: adapters, catalog: catalog, hub: hub, trial: trial,
         protocol: state.protocol,
         search: discovery.search, more: discovery.more, hasMore: discovery.hasMore, at: discovery.at, searchFresh: discovery.searchFresh,
         state: state.read, refresh: inventory.refresh, local: inventory.local,

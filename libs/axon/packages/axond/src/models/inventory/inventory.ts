@@ -37,7 +37,7 @@ export function Inventory(opts: { store: ModelStoreT; adapters: AdaptersT }) {
             // Older GGUF records declared chat/generate but did not persist modalities.
             const legacyChat = runtime === "llama.cpp" && kind === "generate" && ability === "chat"
             return record({ model: entry.specifier, bytes: entry.bytes, path: entry.path, runtime: runtime,
-                type: kind, capability: ability, in: legacyChat && input.length === 0 ? ["text"] : input,
+                type: kind, capability: ability, task: entry.traits?.task ?? null, in: legacyChat && input.length === 0 ? ["text"] : input,
                 out: legacyChat && output.length === 0 ? ["text"] : output, cached: true, resident: false })
         })
         return current
@@ -72,6 +72,8 @@ export type InventoryT = ReturnType<typeof Inventory>
 
 /** Whether a runnable record is something a role could be filled with. */
 function offered(model: ModelRecord): boolean {
+    // Python answers a person trying a model. It does not yet speak the shapes an engine's caller is written against.
+    if (model.runtime === "python") return false
     if (model.type === "generate") {
         return model.capability === "chat" && model.in.includes("text") && model.out.includes("text")
             && (model.runtime === "llama.cpp" || model.runtime === "transformers")

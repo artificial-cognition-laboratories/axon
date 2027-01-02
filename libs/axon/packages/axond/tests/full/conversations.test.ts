@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { workplace } from "@arcforge/platform/build/runtime"
 import { Platform } from "@arcforge/platform/platform"
 import { Axond } from "../../src/axond"
-import { Conversations } from "../../src/conversations/index"
+import { Carrying, Conversations, UnfinishedWork } from "../../src/conversations/index"
 import type { Launched } from "../../src/launcher/index"
 import { seedMockProvider } from "../setup/supervised"
 import { TEST_FRAMEWORK, TEST_USER, TEST_VERSION } from "../setup/user"
@@ -35,15 +35,18 @@ async function setup(config = `export default defineAgent({ providers: [Mock()],
     seed.store.profiles.save(TEST_USER.id, { user: { id: TEST_USER.id, email: TEST_USER.email }, auth: { apiKey: TEST_USER.apiKey } })
     seedMockProvider(store)
 
+    const unfinished = UnfinishedWork({ root: join(await scratch(), "unfinished") })
     let conversations: ReturnType<typeof Conversations>
     // eslint-disable-next-line prefer-const -- read through the thunks, after both exist.
     let platform: ReturnType<typeof Platform>
     const axond = Axond({ root: await scratch(), cloud: () => platform.cloud.client, decide: (context, call) => conversations.decide(context, call) })
-    platform = Platform({ version: TEST_VERSION, ...TEST_FRAMEWORK, store: store, daemon: axond.agents })
+    const start = () => Platform({ version: TEST_VERSION, ...TEST_FRAMEWORK, store: store, daemon: axond.agents })
+    platform = start()
     let last: { run(code: string): Promise<unknown> } | null = null
-    conversations = Conversations({
+    const manager = () => Conversations({
         machine: { running: session => axond.agents.list().some(record => record.sessionId === session), watch: listener => axond.agents.watch(() => listener()) },
         places: { of: () => null, keep: () => {}, forget: () => {} },
+        unfinished: unfinished,
         doors: { ready: async asked => ({ asked: asked, world: asked }), again: async place => place },
         // The daemon's own launcher, on a store that is not the user's.
         launcher: {
@@ -63,12 +66,24 @@ async function setup(config = `export default defineAgent({ providers: [Mock()],
             },
         },
     })
+    conversations = manager()
+    /** The daemon goes without a word, and its agents with it; the next one takes over what it left. */
+    async function outage() {
+        conversations.dispose()
+        for (const record of axond.agents.list()) process.kill(record.pid, "SIGKILL")
+        while (axond.agents.list().length > 0) await Bun.sleep(20)
+        platform = start()
+        conversations = manager()
+        const carrying = Carrying({ conversations: conversations, store: unfinished, allowed: () => true, settleMs: 50 })
+        stops.push(async () => carrying.dispose())
+        return { conversations: conversations, carrying: carrying }
+    }
     const project = await platform.projects.create("agent", { name: `chat-${crypto.randomUUID().slice(0, 8)}`, dir: await scratch() })
     await writeFile(join(project.root, "axon.config.ts"), config)
     const session = crypto.randomUUID()
     const file = join(project.root, ".agent/data/sessions", `${session}.jsonl`)
     stops.push(async () => { conversations.dispose(); await axond.agents.dispose() })
-    const log = () => existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line) as { type: string; data: Record<string, unknown> }) : []
+    const log = () => existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1).map(line => JSON.parse(line) as { type: string; data: Record<string, unknown> }) : []
     async function until(type: string, count = 1): Promise<Record<string, unknown>> {
         for (let i = 0; i < 300; i++) {
             const found = log().filter(line => line.type === type)
@@ -77,7 +92,7 @@ async function setup(config = `export default defineAgent({ providers: [Mock()],
         }
         throw new Error(`never saw ${count} of ${type}; the log has ${[...new Set(log().map(line => line.type))].join(", ")}`)
     }
-    return { conversations, axond, agent: project.root, session, log, until, run: (code: string) => last!.run(code), grants: () => platform.store.profiles.active()!.grants }
+    return { conversations, outage, unfinished, axond, agent: project.root, session, log, until, run: (code: string) => last!.run(code), grants: () => platform.store.profiles.active()!.grants }
 }
 
 describe("a conversation held by the daemon", () => {
@@ -86,8 +101,10 @@ describe("a conversation held by the daemon", () => {
         const [first, second, elsewhere] = [await scratch(), await scratch(), await scratch()]
         const works = (): unknown => log().findLast(line => line.type === "axon:boot:start")?.data.workspace
         await conversations.open({ agent: agent, session: session, workspace: first })
+        await until("axon:boot:start")
         expect(works()).toBe(first)
         await conversations.relocate({ agent: agent, session: session, to: second })
+        await until("axon:boot:start", 2)
         expect(works()).toBe(second)
         await conversations.say({ agent: agent, session: session, text: "hello" })
         await until("kernel:run:complete")
@@ -174,6 +191,28 @@ describe("a conversation held by the daemon", () => {
         for (let i = 0; i < 100 && !outputs().includes("the command finished"); i++) await Bun.sleep(20)
         expect(outputs()).toContain("you said the command finished")
         expect(log().filter(line => line.type === "axon:error")).toEqual([])
+    }, 120_000)
+
+    test("one the daemon stopped under goes on with the next daemon, and one that was done does not", async () => {
+        const { conversations, outage, unfinished, agent, session, log, until } = await setup(CONVERSING)
+        const outputs = () => log().filter(line => line.type === "cognet:output:text").map(line => line.data.content).join("")
+        await conversations.say({ agent, session, text: "hello" })
+        await until("cognet:settled")
+        for (let i = 0; i < 100 && unfinished.of(session); i++) await Bun.sleep(20)
+        expect(unfinished.list()).toEqual([])
+        await conversations.say({ agent, session, text: "sleep 60000" })
+        await until("cognet:output:step")
+        expect(unfinished.of(session)).toMatchObject({ why: "cut", ask: false, unread: [] })
+
+        const next = await outage()
+        expect(await next.carrying.of(session)).toMatchObject({ why: "cut" })
+        next.carrying.start()
+        for (let i = 0; i < 200 && !outputs().includes("you said The Axon daemon stopped"); i++) await Bun.sleep(50)
+        expect(outputs()).toContain("you said The Axon daemon stopped")
+        expect(log().findLast(line => line.type === "cognet:stimulus:text")!.data.channel).toBe("daemon")
+        for (let i = 0; i < 100 && unfinished.of(session); i++) await Bun.sleep(20)
+        expect(unfinished.list()).toEqual([])
+        expect(await next.carrying.of(session)).toBeNull()
     }, 120_000)
 
     test("stopping one in the middle of a turn is not recorded as a failure", async () => {

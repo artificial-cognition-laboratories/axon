@@ -53,5 +53,14 @@ export function Execution(opts: ExecutionOpts) {
             }
         } finally { release() }
     }
-    return { run: run, stream: stream, assertIdle: assertIdle, busy: (model: string) => users.has(model) }
+    /** Hold a weight for as long as `work` goes on with it, whatever that is. */
+    async function* use<T>(model: string, work: (weight: LoadedWeight) => AsyncGenerator<T>, signal?: AbortSignal): AsyncGenerator<T> {
+        const release = await lease(model, signal)
+        try {
+            const weight = await opts.acquire(model)
+            signal?.throwIfAborted()
+            yield* work(weight)
+        } finally { release() }
+    }
+    return { run: run, stream: stream, use: use, assertIdle: assertIdle, busy: (model: string) => users.has(model) }
 }

@@ -73,6 +73,8 @@ export type ModelFile = {
  */
 export type ModelTraits = {
     capability?: string
+    /** What it is for, as Hugging Face names it. */
+    task?: string
     type?: string
     in?: string[]
     out?: string[]

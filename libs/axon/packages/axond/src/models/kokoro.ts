@@ -13,7 +13,7 @@ type KokoroModule = {
     KokoroTTS: {
         from_pretrained(path: string, opts: { dtype: string; device: "cpu" | "webgpu" }): Promise<{
             voices: Record<string, unknown>
-            generate(text: string, opts: { voice: string }): Promise<{ audio: Float32Array; sampling_rate: number }>
+            generate(text: string, opts: { voice: string; speed?: number }): Promise<{ audio: Float32Array; sampling_rate: number }>
         }>
     }
 }
@@ -98,14 +98,16 @@ export function KokoroAdapter(runtimes?: RuntimesT): ModelAdapter {
 
             /** Text in, a `SoundData` out, at the model's own rate. */
             async function speak(input: unknown): Promise<unknown> {
-                const given = input as { text?: unknown; voice?: unknown } | null
-                if (typeof given?.text !== "string" || given.text.trim() === "") throw err("MODEL_INPUT_INVALID", { detail: "speech synthesis takes { text, voice? } with something to say" })
+                const given = input as { text?: unknown; voice?: unknown; speed?: unknown } | null
+                if (typeof given?.text !== "string" || given.text.trim() === "") throw err("MODEL_INPUT_INVALID", { detail: "speech synthesis takes { text, voice?, speed? } with something to say" })
                 const voice = given.voice ?? VOICE
                 if (typeof voice !== "string" || !(voice in tts.voices)) {
                     throw err("MODEL_INPUT_INVALID", { detail: `no voice "${String(voice)}" — it speaks in ${Object.keys(tts.voices).join(", ")}` })
                 }
+                const speed = given.speed ?? 1
+                if (typeof speed !== "number" || !(speed > 0)) throw err("MODEL_INPUT_INVALID", { detail: "`speed` is a number over nothing: 1 is its own" })
                 try {
-                    const spoken = await tts.generate(given.text, { voice: voice })
+                    const spoken = await tts.generate(given.text, { voice: voice, speed: speed })
                     return sound.encode(spoken.audio, spoken.sampling_rate)
                 } catch (cause) {
                     throw err("MODEL_RUN_FAILED", { detail: `${path} — ${cause instanceof Error ? cause.message : String(cause)}`, context: { runtime: "kokoro", path: path }, cause: cause })

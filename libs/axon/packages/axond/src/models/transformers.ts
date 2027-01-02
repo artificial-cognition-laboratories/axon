@@ -149,9 +149,9 @@ export function TransformersAdapter(runtimes?: RuntimesT): ModelAdapter {
              */
             async function call(input: unknown, opts?: Record<string, unknown>): Promise<unknown> {
                 if (IMAGE_TASKS.has(task)) {
-                    const { images, extra } = imageCall(transformers, task, input)
+                    const { images, extras } = imageCall(transformers, task, input)
                     try {
-                        return plain(await pipe(images as never, (extra ?? opts) as never))
+                        return plain(await pipe(images as never, ...(extras.length > 0 ? extras : [opts]) as never[]))
                     } catch (cause) {
                         throw err("MODEL_RUN_FAILED", { cause, context: { runtime: "transformers", path: path, task: task } })
                     }
@@ -218,6 +218,7 @@ export function TransformersAdapter(runtimes?: RuntimesT): ModelAdapter {
                                             stopping_criteria: [stopping],
                                             ...(request.maxTokens !== undefined ? { max_new_tokens: request.maxTokens } : {}),
                                             ...(request.temperature !== undefined ? { temperature: request.temperature, do_sample: request.temperature > 0 } : {}),
+                                            ...(request.topP !== undefined ? { top_p: request.topP } : {}),
                                         } as never)
                                         signal.throwIfAborted()
                                         return request.maxTokens !== undefined && tokens >= request.maxTokens ? "length" : "end"
@@ -501,7 +502,7 @@ type PipelineTask =
 /** Tasks whose input is an image, which crosses the socket as an ImageInput. */
 const IMAGE_TASKS = new Set<PipelineTask>(["image-classification", "object-detection", "zero-shot-object-detection"])
 
-type Pipeline = ((input: never, opts?: never) => Promise<unknown>) & { tokenizer: unknown; dispose?(): Promise<void> }
+type Pipeline = ((input: never, ...opts: never[]) => Promise<unknown>) & { tokenizer: unknown; dispose?(): Promise<void> }
 
 /**
  * The slice of `@huggingface/transformers` this uses.
@@ -524,11 +525,15 @@ type TransformersModule = VisionLibrary & {
  * the common perception call. Zero-shot detection also needs the words it is
  * looking for, so it takes `{ images, labels }`.
  *
+ * Any of them may say `threshold`, the surest it must be of something to speak
+ * of it, in `{ images, threshold }`. Left out, the library's own hides a good
+ * deal of what a model saw.
+ *
  * Anything else is refused at the seam: a malformed image handed to the
  * library fails deep inside it with a message about tensors, far from the
  * caller that sent the wrong thing.
  */
-function imageCall(transformers: TransformersModule, task: PipelineTask, input: unknown): { images: unknown; extra?: unknown } {
+function imageCall(transformers: TransformersModule, task: PipelineTask, input: unknown): { images: unknown; extras: unknown[] } {
     const toRaw = (value: unknown): unknown => {
         const image = value as { kind?: unknown; width?: unknown; height?: unknown; channels?: unknown; data?: unknown }
         if (image?.kind !== "image" || typeof image.width !== "number" || typeof image.height !== "number" || image.channels !== 3 || typeof image.data !== "string") {
@@ -543,13 +548,18 @@ function imageCall(transformers: TransformersModule, task: PipelineTask, input: 
     const many = (value: unknown) => (Array.isArray(value) ? value.map(toRaw) : toRaw(value))
 
     if (task === "zero-shot-object-detection") {
-        const call = input as { images?: unknown; labels?: unknown }
+        const call = input as { images?: unknown; labels?: unknown; threshold?: unknown }
         if (!Array.isArray(call?.labels) || call.labels.some(label => typeof label !== "string")) {
             throw err("MODEL_INPUT_INVALID", { detail: "zero-shot detection takes { images, labels: string[] }", context: { task: task } })
         }
-        return { images: many(call.images), extra: call.labels }
+        return { images: many(call.images), extras: [call.labels, ...limit(call)] }
     }
-    return { images: many(input) }
+    return typeof input === "object" && input !== null && "images" in input ? { images: many(input.images), extras: limit({ threshold: "threshold" in input ? input.threshold : undefined }) } : { images: many(input), extras: [] }
+}
+
+/** What to hide, as the library is told it. */
+function limit(call: { threshold?: unknown }): [{ threshold: number }] | [] {
+    return typeof call.threshold === "number" ? [{ threshold: call.threshold }] : []
 }
 
 /**

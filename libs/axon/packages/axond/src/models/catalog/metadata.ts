@@ -2,7 +2,15 @@ import { shapeOfPipelineTag, type WeightEngineType, type Modality } from "@arcfo
 import type { ModelCapability, ModelRuntime } from "../types"
 
 export function Metadata() {
-    return { engineType: engineType, modalitiesOf: modalitiesOf, capabilityOf: capabilityOf, runtimeFromTags: runtimeFromTags }
+    return { engineType: engineType, modalitiesOf: modalitiesOf, capabilityOf: capabilityOf, runtimeFromTags: runtimeFromTags, speaks: speaks }
+}
+
+/** Tasks whose GGUF is a language model with other senses beside it. llama.cpp here loads the language half: words in, words out. */
+const LANGUAGE = new Set(["text-generation", "image-text-to-text", "video-text-to-text", "audio-text-to-text", "any-to-any"])
+
+/** Whether a GGUF for this task holds a conversation. One that names no task is nearly always a converted language model, and is taken as one. */
+function speaks(task: string | null): boolean {
+    return task === null || LANGUAGE.has(task)
 }
 
 function engineType(tag: string | undefined): WeightEngineType {

@@ -34,7 +34,7 @@ test("unloading is coalesced and blocks inference until disposal completes", asy
     let finish!: () => void
     const disposing = new Promise<void>(resolve => { finish = resolve })
     let disposals = 0
-    const models = Models({ root: root, machine: Machine({ residencyRoot: join(root, "holds") }), adapters: Adapters([{
+    const models = Models({ root: root, machine: Machine({ residencyRoot: join(root, "holds"), budget: () => Number.MAX_SAFE_INTEGER }), adapters: Adapters([{
         runtime: "llama.cpp", claims: () => true,
         load: async () => ({ bytes: 1, engine: "generate", run: async () => "hello", unload: async () => { disposals++; await disposing } }),
     }]) })

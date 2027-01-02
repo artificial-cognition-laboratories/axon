@@ -12,7 +12,7 @@ type CatalogOpts = {
     
     fetch?: typeof fetch
 }
-const SHAPE = 6
+const SHAPE = 7
 
 /** Cache registry queries and details without turning failures into empty results. */
 export function Catalog(opts: CatalogOpts = {}) {

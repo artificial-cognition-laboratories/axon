@@ -11,6 +11,8 @@ import type { Frame } from "./frames"
 import { CHANNEL, Held, shown, type HeldT, type Started, type Up } from "./held"
 import type { Change, Thinking } from "./mind"
 import type { PlacesT } from "./places"
+import type { Said } from "./talk"
+import type { UnfinishedT } from "./unfinished"
 import { keep } from "./pictures"
 
 type ConversationsOpts = {
@@ -20,6 +22,8 @@ type ConversationsOpts = {
     /** Which world each session was sent into, and the way back to it. */
     places: Pick<PlacesT, "of" | "keep" | "forget">
     doors: Pick<DoorsT, "ready" | "again">
+    /** What each was in the middle of, for the next daemon. */
+    unfinished: Pick<UnfinishedT, "of" | "keep" | "forget">
     /** A session's agent has stopped, and not to start again somewhere else. */
     stopped?: (session: string) => void
     /** How long an agent nobody speaks to, doing nothing, is kept up. */
@@ -125,6 +129,7 @@ export function Conversations(opts: ConversationsOpts) {
             session: input.session,
             place: place,
             started: startedWith(input),
+            unfinished: opts.unfinished,
             async launch(tell) {
                 await after
                 const world = place && returning ? await opts.doors.again(place) : place
@@ -159,8 +164,8 @@ export function Conversations(opts: ConversationsOpts) {
         unwatch = null
     }
 
-    function letGo(session: string): void {
-        release(session).catch(cause => console.error(`[axond] conversation ${session} did not close: ${cause instanceof Error ? cause.message : String(cause)}`))
+    function letGo(session: string, how: "stopped" | "idle" = "stopped"): void {
+        release(session, how).catch(cause => console.error(`[axond] conversation ${session} did not close: ${cause instanceof Error ? cause.message : String(cause)}`))
     }
 
     /** Whoever has a gone agent open is told so now, not when they next speak. */
@@ -170,19 +175,20 @@ export function Conversations(opts: ConversationsOpts) {
 
     function sweep(): void {
         reap()
-        for (const [session, conversation] of held) if (!conversation.wanted() && Date.now() - conversation.touched >= idleMs) letGo(session)
+        for (const [session, conversation] of held) if (!conversation.wanted() && Date.now() - conversation.touched >= idleMs) letGo(session, "idle")
+        for (const { up } of held.values()) up?.work.beat()
         if (held.size === 0) rest()
     }
 
     /** Let one go: what it was asking is refused, and it shuts down through its link, which closes its log. */
-    async function release(session: string): Promise<void> {
+    async function release(session: string, how: "stopped" | "idle" = "stopped"): Promise<void> {
         const conversation = held.get(session)
         if (!conversation) return
         held.delete(session)
         opts.stopped?.(session)
         const stopped = (async () => {
             const settled = await conversation.ready.catch(() => null)
-            conversation.end("stopped")
+            conversation.end(how)
             await settled?.agent.stop()
         })()
         going.set(session, stopped)
@@ -191,6 +197,15 @@ export function Conversations(opts: ConversationsOpts) {
         } finally {
             if (going.get(session) === stopped) going.delete(session)
         }
+    }
+
+    /** Say something to one that is up, after whatever an earlier daemon left waiting to be said to it. */
+    async function tell({ talk, work }: Up, message: Said, alone = false): Promise<void> {
+        const waited = work.before?.queued ?? []
+        work.take(alone)
+        // What it is told of having been broken off comes first; what a person says now came last.
+        const all = message.channel === undefined ? [...waited, message] : [message, ...waited]
+        for (const one of all) await talk.say(one)
     }
 
     /** Start one again somewhere else: the same session, started as it was but for what `changed` makes of that. Whoever has it open comes back to it. */
@@ -258,9 +273,9 @@ export function Conversations(opts: ConversationsOpts) {
             // One on its way up may have been told something that is not in its log yet.
             const now = await known?.ready.catch(() => null)
             if (now?.agent.workspace === to) return
-            // A turn under way was begun by words. A mind on its own clock is often at something nobody said, and what it's told is in its log at once.
+            // Words just said may not be in its log yet, which is what is looked at below. A turn under way was begun by words too; a mind on its own clock is often at something nobody said.
             const turns = now?.agent.blueprint.cognet.mode.kind === "invocation"
-            if (now && ((turns && now.talk.state().busy) || now.talk.state().queued.length > 0)) throw err("SESSION_SETTLED", { detail: "this session has just been spoken to, and stays in the folder it was in", context: { sessionId: input.session } })
+            if (now && (now.talk.spoken || (turns && now.talk.state().busy))) throw err("SESSION_SETTLED", { detail: "this session has just been spoken to, and stays in the folder it was in", context: { sessionId: input.session } })
             await opts.launcher.relocatable(input.agent, { session: input.session, to: to })
             await restart(session, { place: opts.places.of(input.session), returning: true, relocated: true }, started => ({ ...started, workspace: to }))
         },
@@ -297,15 +312,28 @@ export function Conversations(opts: ConversationsOpts) {
 
         /** Say something: it joins the turn under way at its next step, or starts one. Resolves once it is in the agent's log, or in its queue. */
         async say(input: Session & { text: string; pictures?: Picture[]; stimuli?: AxonStimulusInput[] }): Promise<void> {
-            const { talk } = await up(input)
-            await talk.say({ content: [input.text], stimuli: [...(input.stimuli ?? []), ...(input.pictures ?? []).map(pictured)] })
+            await tell(await up(input), { content: [input.text], stimuli: [...(input.stimuli ?? []), ...(input.pictures ?? []).map(pictured)] })
         },
 
         /** Say something to an agent the speaker has open: any number of things at once, with whatever goes along. */
         async tell(input: { session: string; message: Message }): Promise<void> {
-            const { agent, talk } = await of(input.session)
+            const now = await of(input.session)
+            const { agent } = now
             await keep({ dataRoot: agent.blueprint.paths.data, session: input.session, message: input.message })
-            await talk.say(input.message)
+            await tell(now, input.message)
+        },
+
+        /** Whether what a session has unfinished is being done by an agent that is up, and not left by one that went. */
+        doing(session: string): boolean {
+            const now = held.get(session)?.up
+            return !!now && now.work.before === null
+        },
+
+        /** Have an agent go on with what it was in the middle of, starting it if it is not up. `alone`: nobody asked for it. */
+        async carry(input: { session: string; message: Said; alone: boolean }): Promise<void> {
+            const work = opts.unfinished.of(input.session)
+            if (!work) return
+            await tell(await up({ agent: work.agent, session: work.session, ...(work.workspace === undefined ? {} : { workspace: work.workspace }) }), input.message, input.alone)
         },
 
         /** Whether an agent's mind takes a stream. True for one that isn't up: it's not known not to. */
@@ -397,7 +425,7 @@ export function Conversations(opts: ConversationsOpts) {
         },
 
         /** Shut the agent down, whoever has it open. */
-        close: release,
+        close: (session: string): Promise<void> => release(session),
 
         /** Leave an agent's folder be for as long as this is followed: someone is rewriting it. */
         async *undisturbed(input: { root: string } & DuringOptions, signal?: AbortSignal): AsyncGenerator<"held"> {

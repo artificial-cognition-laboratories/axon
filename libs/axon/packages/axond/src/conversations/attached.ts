@@ -276,7 +276,11 @@ function Mirror(opts: { ask(ask: EngineAsk): Promise<{ answer: EngineCapability 
         async refresh(provider) { await ask({ do: "refresh", provider: provider }) },
         async select(model) { return await ask({ do: "select", model: model }) as EngineCapability | null },
         async withhold(model) { await ask({ do: "withhold", model: model }) },
-        async choices() { return (await ask({ do: "choices" }) ?? []) as readonly EngineCapability[] },
+        async choices() {
+            const answer = await ask({ do: "choices" })
+            if (!Array.isArray(answer)) throw err("DAEMON_ANSWER_MALFORMED", { detail: `asked for the models it can choose from, and was answered ${answer === null ? "nothing" : "one model"}` })
+            return answer
+        },
         think(effort) {
             if (engines) engines = { ...engines, effort: effort }
             // What it settled on comes back with where things stand.

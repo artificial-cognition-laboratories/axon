@@ -35,6 +35,7 @@ describe("local runtime environments", () => {
             expect.objectContaining({ id: "llama.cpp", installed: false }),
             expect.objectContaining({ id: "transformers", installed: false }),
             expect.objectContaining({ id: "kokoro", installed: false }),
+            expect.objectContaining({ id: "python", installed: false }),
         ])
     })
 
@@ -64,6 +65,27 @@ describe("local runtime environments", () => {
         expect(existsSync(join(root, "onnx", "1.29.0", "manifest.json"))).toBe(true)
         expect(existsSync(join(root, ".staging"))).toBe(true)
         expect(runtimes.state().find(entry => entry.id === "llama.cpp")?.installed).toBe(false)
+    })
+
+    test("the Python environment is made from its lock alone, and is another one when that changes", async () => {
+        const root = await mkdtemp(join(tmpdir(), "axond-runtimes-"))
+        roots.push(root)
+        let asked: { command: string[]; lock: string; into: string | undefined } | null = null
+        const runtimes = Runtimes({
+            root,
+            run: async (command, cwd, env) => {
+                asked = { command: command, lock: await Bun.file(join(cwd, "uv.lock")).text(), into: env.UV_PROJECT_ENVIRONMENT }
+                await Bun.write(join(cwd, ".venv", "bin", "python"), "")
+                await Bun.write(join(cwd, ".venv", "Scripts", "python.exe"), "")
+                return { ok: true, output: "" }
+            },
+        })
+        const installed = await runtimes.install("python")
+        const { command, lock, into } = asked!
+        expect(command).toContain("--locked")
+        expect(into).toContain(".staging")
+        expect(installed.version).toBe(new Bun.CryptoHasher("sha256").update(lock).digest("hex").slice(0, 12))
+        expect(runtimes.resolve("python")).toStartWith(installed.path)
     })
 
     test("deduplicates concurrent requests for one backend", async () => {
